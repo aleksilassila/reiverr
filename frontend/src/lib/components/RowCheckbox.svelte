@@ -1,6 +1,6 @@
 <script lang="ts">
 	import classNames from 'classnames';
-	import { Check, Minus } from 'radix-icons-svelte';
+	import { Check, DrawingPinFilled, Minus } from 'radix-icons-svelte';
 
 	interface Props {
 		onToggle?: () => void;
@@ -10,6 +10,8 @@
 		 */
 		checked?: boolean;
 		partiallyChecked?: boolean;
+		/** What is checked is pinned, shown with a pin in place of the check mark */
+		pinned?: boolean;
 		/** The focus of the row */
 		hasFocus?: boolean;
 		/** Whether a click anywhere on the row toggles the box, so that hovering the row (the nearest `group`) highlights it too */
@@ -20,6 +22,7 @@
 	let {
 		checked = false,
 		partiallyChecked = false,
+		pinned = false,
 		hasFocus = false,
 		rowToggles = false,
 		size = 'md',
@@ -55,7 +58,9 @@
 		/* For a11y */
 	}}
 >
-	{#if checked}
+	{#if checked && pinned}
+		<DrawingPinFilled size={iconSize} />
+	{:else if checked}
 		<Check size={iconSize} />
 	{:else if partiallyChecked}
 		<Minus size={iconSize} />

@@ -14,6 +14,8 @@ export type SeriesData = {
 
 export type EpisodeRequestStatus = {
 	requested: boolean;
+	/** The keep settings leave the request alone once the episode is watched */
+	pinned: boolean;
 	onDisk: boolean;
 	/** The torrent of the request, or else the selected one: the episode's own, or the season pack */
 	infoHash?: string;
@@ -54,6 +56,7 @@ export function getEpisodeRequestStatus(
 
 	return {
 		requested: !!request,
+		pinned: !!request?.pinned,
 		onDisk: files.length > 0,
 		infoHash,
 		sourceName: torrent?.title ?? release?.title ?? file?.fileName,

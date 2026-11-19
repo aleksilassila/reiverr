@@ -66,12 +66,17 @@ export const requestsChangedKeys = (mediaType: MediaType, tmdbId: string): Query
 	catalogKeys.all
 ];
 
+/**
+ * Requests the episodes or deletes their requests. With `pinned`, the requests of the episodes are
+ * pinned or unpinned as well; unpinning a watched one hands it back to the rule, which may delete it
+ */
 export async function setSeriesRequests(
 	tmdbId: string,
 	episodes: EpisodeRefDto[],
-	requested: boolean
+	requested: boolean,
+	pinned?: boolean
 ) {
-	await reiverrApi.requests.setSeriesRequests(tmdbId, { episodes, requested });
+	await reiverrApi.requests.setSeriesRequests(tmdbId, { episodes, requested, pinned });
 	await invalidate(...requestsChangedKeys('series', tmdbId));
 }
 

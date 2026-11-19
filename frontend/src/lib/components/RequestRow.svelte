@@ -5,13 +5,15 @@
 	import type { MediaStatusTags } from '$lib/components/status-tags';
 	import StatusTags from '$lib/components/StatusTags.svelte';
 	import classNames from 'classnames';
-	import { ChevronRight } from 'radix-icons-svelte';
+	import { ChevronRight, DrawingPin, DrawingPinFilled } from 'radix-icons-svelte';
 
 	interface Props {
 		onMounted?: ComponentProps<typeof ListRow>['onMounted'];
 		onEnter?: ComponentProps<typeof ListRow>['onEnter'];
 		defaultFocus?: boolean;
 		onToggle?: () => void;
+		/** Makes the row pinnable: a long press, or for the mouse a pin after the title of a checked row */
+		onPin?: () => void;
 		onOpen?: () => void;
 		title?: string;
 		subtitle?: string;
@@ -24,6 +26,7 @@
 		watched?: boolean;
 		checked?: boolean;
 		partiallyChecked?: boolean;
+		pinned?: boolean;
 		children?: Snippet;
 	}
 
@@ -37,8 +40,10 @@
 		watched = false,
 		checked = false,
 		partiallyChecked = false,
+		pinned = false,
 		children: content,
 		onToggle,
+		onPin,
 		onOpen,
 		onMounted,
 		onEnter,
@@ -46,12 +51,13 @@
 	}: Props = $props();
 </script>
 
-<!-- Enter toggles the checkbox; right, or a click outside the checkbox, opens the row -->
+<!-- Enter toggles the checkbox and a long press pins; right, or a click outside the checkbox, opens the row -->
 <ListRow
 	{onMounted}
 	{onEnter}
 	{defaultFocus}
 	onSelect={() => onToggle?.()}
+	onLongPress={onPin && (() => onPin())}
 	onclick={() => onOpen?.()}
 	onNavigate={(e) => {
 		if (e.direction === 'right') {
@@ -62,15 +68,36 @@
 	}}
 >
 	{#snippet children({ hasFocus })}
-		<RowCheckbox {checked} {partiallyChecked} {hasFocus} {onToggle} />
+		<RowCheckbox {checked} {partiallyChecked} {pinned} {hasFocus} {onToggle} />
 		<!-- What a click opens, without the checkbox -->
 		<div class="group/open flex-1 min-w-0 flex items-center pl-4">
 			<div class="flex-1 min-w-0">
-				<div class={classNames('text-2xl font-semibold line-clamp-1', { 'opacity-60': watched })}>
-					{#if title}
-						{title}
-					{:else}
-						{@render content?.()}
+				<div class="flex items-center text-2xl font-semibold">
+					<div class={classNames('min-w-0 line-clamp-1', { 'opacity-60': watched })}>
+						{#if title}
+							{title}
+						{:else}
+							{@render content?.()}
+						{/if}
+					</div>
+					{#if onPin && checked}
+						<!-- The mouse has no long press: a click on the pin is the pin's, not the row's -->
+						<div
+							class="flex-shrink-0 ml-3 p-1 rounded-lg opacity-0 group-hover:opacity-100 hover:bg-primary-500/20 hover:text-primary-500 transition-colors"
+							onclick={(e) => {
+								e.stopPropagation();
+								onPin();
+							}}
+							onkeypress={() => {
+								/* For a11y */
+							}}
+						>
+							{#if pinned}
+								<DrawingPinFilled size={20} />
+							{:else}
+								<DrawingPin size={20} />
+							{/if}
+						</div>
 					{/if}
 				</div>
 				{#if subtitle}

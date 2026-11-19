@@ -173,10 +173,12 @@ export class RequestsController {
       Array.isArray(body.episodes) &&
       body.episodes.every(
         (e) => Number.isInteger(e?.season) && Number.isInteger(e?.episode),
-      );
+      ) &&
+      (body.pinned === undefined ||
+        (typeof body.pinned === 'boolean' && body.requested));
     if (!isValid) {
       throw new BadRequestException(
-        'Expected { episodes: [{ season, episode }], requested }',
+        'Expected { episodes: [{ season, episode }], requested }, with pinned only when requested',
       );
     }
 
@@ -185,6 +187,7 @@ export class RequestsController {
       tmdbId,
       episodes: body.episodes,
       requested: body.requested,
+      pinned: body.pinned,
     });
   }
 

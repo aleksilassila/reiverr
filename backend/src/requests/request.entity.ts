@@ -61,6 +61,11 @@ export class MediaRequest {
   @Property({ nullable: true })
   neededSince?: Date;
 
+  /** The keep settings of the rule of its user do not delete a pinned request once it is watched */
+  @ApiProperty({ type: 'boolean' })
+  @Property({ default: false })
+  pinned: boolean = false;
+
   @ApiProperty({ type: 'string' })
   @Property()
   createdAt: Date = new Date();

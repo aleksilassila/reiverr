@@ -13,7 +13,11 @@
 
 	interface Props {
 		onEnter?: ComponentProps<typeof RequestRow>['onEnter'];
-		onRequest?: (detail: { episodes: EpisodeRefDto[]; requested: boolean }) => void;
+		onRequest?: (detail: {
+			episodes: EpisodeRefDto[];
+			requested: boolean;
+			pinned?: boolean;
+		}) => void;
 		onTorrents?: (detail: { season: number; episode?: number; name: string }) => void;
 		season: TmdbSeason;
 		data?: SeriesData;
@@ -101,7 +105,8 @@
 	</RequestRow>
 
 	{#each episodes as episode (episode.episode)}
-		{@const requested = !!data.requests?.requests.has(episodeKey(episode.season, episode.episode))}
+		{@const request = data.requests?.requests.get(episodeKey(episode.season, episode.episode))}
+		{@const episodes = [{ season: episode.season, episode: episode.episode }]}
 		<EpisodeItem
 			seasonNumber={episode.season}
 			episodeNumber={episode.episode}
@@ -109,10 +114,13 @@
 			watched={watchedEpisodes.has(episodeKey(episode.season, episode.episode))}
 			{data}
 			onToggle={() =>
-				onRequest?.({
-					episodes: [{ season: episode.season, episode: episode.episode }],
-					requested: !requested
-				})}
+				// A pinned request is unpinned first
+				onRequest?.(
+					request?.pinned
+						? { episodes, requested: true, pinned: false }
+						: { episodes, requested: !request }
+				)}
+			onPin={() => onRequest?.({ episodes, requested: true, pinned: !request?.pinned })}
 			onOpen={() =>
 				onTorrents?.({
 					season: episode.season,

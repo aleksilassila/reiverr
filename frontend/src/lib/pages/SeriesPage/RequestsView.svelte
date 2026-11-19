@@ -153,7 +153,7 @@
 		return pack ? expectedBytes(pack.size, false, episodesInSeason) : 0;
 	}
 
-	async function request(episodes: EpisodeRefDto[], requested: boolean) {
+	async function request(episodes: EpisodeRefDto[], requested: boolean, pinned?: boolean) {
 		const bytes = !requested
 			? 0
 			: episodes
@@ -161,7 +161,7 @@
 					.reduce((sum, e) => sum + sourceBytes(e), 0);
 		if (!(await confirmQuota(bytes))) return;
 
-		await setSeriesRequests(tmdbId, episodes, requested);
+		await setSeriesRequests(tmdbId, episodes, requested, pinned);
 	}
 </script>
 
@@ -201,7 +201,11 @@
 				<div class="min-w-0">
 					<HeroTitleInfo
 						overview=""
-						properties={[{ label: 'Select to request' }, { label: 'Right to choose a torrent' }]}
+						properties={[
+							{ label: 'Select to request' },
+							{ label: 'Hold to pin' },
+							{ label: 'Right to choose a torrent' }
+						]}
 					>
 						{#snippet title()}
 							<span class="block truncate leading-tight">
@@ -258,7 +262,7 @@
 						{watchedEpisodes}
 						openAtHeading={season.season_number === nextSeason}
 						onRequest={(e) =>
-							request(e.episodes, e.requested).catch((e) =>
+							request(e.episodes, e.requested, e.pinned).catch((e) =>
 								createErrorNotification(
 									'Could not update the request',
 									e?.response?.data?.message ?? e?.message

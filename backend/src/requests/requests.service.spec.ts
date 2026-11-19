@@ -60,13 +60,14 @@ describe('RequestsService', () => {
     })),
   };
 
-  const requestEpisodes = (episodes: number[]) =>
+  const requestEpisodes = (episodes: number[], pinned?: boolean) =>
     request(() =>
       requests.setEpisodeRequests({
         userId,
         tmdbId: SERIES,
         episodes: episodes.map((episode) => ({ season: 1, episode })),
         requested: true,
+        pinned,
       }),
     );
 
@@ -598,6 +599,47 @@ describe('RequestsService', () => {
     expect(await gates()).toEqual([
       [2, 'needed'],
       [4, 'needed'],
+    ]);
+  });
+
+  it('keeps a pinned request whatever the keep settings say, and counts it among the last watched ones', async () => {
+    await setRule({ keepWatched: 1, keepWatchedHours: 24 });
+    await select(0, 'pack');
+    await requestEpisodes([1, 2, 3, 4]);
+    // Pins the request of an episode that has one, and requests the other pinned
+    await unrequestEpisodes([3]);
+    await requestEpisodes([1, 3], true);
+    expect((await rows()).map((r) => [r.episode, r.pinned])).toEqual([
+      [1, true],
+      [2, false],
+      [3, true],
+      [4, false],
+    ]);
+
+    // Requesting again leaves the pin
+    await requestEpisodes([1]);
+    await watch(1, hoursAgo(30));
+    await watch(2, hoursAgo(30));
+    await watch(3, hoursAgo(30));
+    // Episode 3 is the last watched one, pinned or not, so episode 2 goes
+    expect(await gates()).toEqual([
+      [1, 'needed'],
+      [3, 'needed'],
+      [4, 'needed'],
+    ]);
+
+    // Unpinned, a request is the rule's again, at once
+    await forgetJobs();
+    await requestEpisodes([1], false);
+    expect(await gates()).toEqual([
+      [3, 'needed'],
+      [4, 'needed'],
+    ]);
+    expect(await reconciled()).toEqual([expect.stringMatching(/^gone:/)]);
+
+    await watch(4, hoursAgo(30));
+    expect((await rows()).map((r) => [r.episode, r.pinned])).toEqual([
+      [3, true],
     ]);
   });
 

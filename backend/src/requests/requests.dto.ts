@@ -100,6 +100,13 @@ export class UpdateSeriesRequestsDto {
 
   @ApiProperty({ description: 'Whether the episodes are requested' })
   requested: boolean;
+
+  @ApiProperty({
+    required: false,
+    description:
+      'Pins or unpins the requests of the episodes, the ones they had included. Left out, the requests stay as they are. Only with requested',
+  })
+  pinned?: boolean;
 }
 
 /** A release from an indexer search, or for an episode or a movie a file of it in the library */

@@ -5,6 +5,7 @@
 
 	interface Props {
 		onToggle?: ComponentProps<typeof RequestRow>['onToggle'];
+		onPin?: ComponentProps<typeof RequestRow>['onPin'];
 		onOpen?: ComponentProps<typeof RequestRow>['onOpen'];
 		onEnter?: ComponentProps<typeof RequestRow>['onEnter'];
 		seasonNumber: number;
@@ -21,6 +22,7 @@
 		watched = false,
 		data = {},
 		onToggle,
+		onPin,
 		onOpen,
 		onEnter
 	}: Props = $props();
@@ -35,7 +37,9 @@
 	statusTags={status.tags}
 	{watched}
 	checked={status.requested}
+	pinned={status.pinned}
 	{onToggle}
+	{onPin}
 	{onOpen}
 	{onEnter}
 >

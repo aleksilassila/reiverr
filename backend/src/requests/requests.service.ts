@@ -130,12 +130,13 @@ export class RequestsService {
         const state = watchedStates.find(
           (p) => p.season === request.season && p.episode === request.episode,
         );
+        const { id, pinned } = request;
         // Marked watched before the time was stored: watched long ago
         return state
-          ? [{ id: request.id, at: state.watchedAt?.getTime() ?? 0 }]
+          ? [{ id, pinned, at: state.watchedAt?.getTime() ?? 0 }]
           : [];
       });
-      watched.forEach(({ id, at }, index) => {
+      watched.forEach(({ id, pinned, at }, index) => {
         // keepWatched: the last watched ones, while there is more to watch
         const isAmongLast =
           rule.keepWatched !== null &&
@@ -145,7 +146,8 @@ export class RequestsService {
         const isRecent =
           rule.keepWatchedHours !== null &&
           now.getTime() - at < rule.keepWatchedHours * HOUR;
-        if (!isAmongLast && !isRecent) deleted.add(id);
+        // A pinned request is among the last ones as any other, and stays whatever they say
+        if (!isAmongLast && !isRecent && !pinned) deleted.add(id);
       });
     }
 
@@ -361,13 +363,20 @@ export class RequestsService {
     );
   }
 
+  /**
+   * Requests the episodes or deletes their requests. With `pinned`, the
+   * requests of the episodes, new and old, are pinned or unpinned; without
+   * it they stay as they are. An unpinned request is the rule's again, which
+   * deletes it at once when it is watched and nothing keeps it.
+   */
   async setEpisodeRequests(options: {
     userId: string;
     tmdbId: string;
     episodes: EpisodeRefDto[];
     requested: boolean;
+    pinned?: boolean;
   }): Promise<MediaRequestDto[]> {
-    const { userId, tmdbId, episodes, requested } = options;
+    const { userId, tmdbId, episodes, requested, pinned } = options;
     const pair = { userId, mediaType: MediaType.Series, tmdbId };
 
     const series = await this.assertSeriesExists(tmdbId);
@@ -382,6 +391,10 @@ export class RequestsService {
     }
 
     if (episodes.length) {
+      const ofEpisodes = {
+        ...pair,
+        $or: episodes.map(({ season, episode }) => ({ season, episode })),
+      };
       await this.em.transactional(async (tx) => {
         if (requested) {
           await this.insertRequests(
@@ -392,12 +405,16 @@ export class RequestsService {
               episode,
             })),
           );
+          if (pinned !== undefined) {
+            await tx.nativeUpdate(
+              MediaRequest,
+              { ...ofEpisodes, pinned: !pinned },
+              { pinned, updatedAt: new Date() },
+            );
+          }
           await this.reconcileRequests(tx, pair);
         } else {
-          await this.deleteWhere(tx, {
-            ...pair,
-            $or: episodes.map(({ season, episode }) => ({ season, episode })),
-          });
+          await this.deleteWhere(tx, ofEpisodes);
         }
       });
     }

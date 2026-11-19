@@ -1048,6 +1048,38 @@ describe('Series downloads (e2e)', () => {
     await settle();
   });
 
+  it('pins the requests of episodes as it makes them, and only requests', async () => {
+    const episodes = [{ season: 2, episode: 1 }];
+    const setRequests = (body: object) =>
+      api('put', `/me/requests/series/${TMDB_ID}`).send({ episodes, ...body });
+    const pinned = async () =>
+      (await getRequests()).requests
+        .filter((r) => r.season === 2)
+        .map((r) => [r.episode, r.pinned]);
+
+    await setRequests({ requested: true, pinned: true }).expect(200);
+    expect(await pinned()).toEqual([[1, true]]);
+
+    // Requesting again says nothing of the pin
+    await setRequested([1, 2], true, { season: 2 });
+    expect(await pinned()).toEqual([
+      [1, true],
+      [2, false],
+    ]);
+
+    await setRequests({ requested: true, pinned: false }).expect(200);
+    expect(await pinned()).toEqual([
+      [1, false],
+      [2, false],
+    ]);
+
+    await setRequests({ requested: false, pinned: false }).expect(400);
+    await setRequests({ requested: true, pinned: 'yes' }).expect(400);
+
+    await setRequested([1, 2], false, { season: 2 });
+    await settle();
+  });
+
   it('accepts a rule only with positive limits', async () => {
     const rulePath = `/me/requests/series/${TMDB_ID}/rule`;
     const rule = { keepNext: 1, keepWatched: null, keepWatchedHours: null };

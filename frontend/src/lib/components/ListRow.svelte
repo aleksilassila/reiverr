@@ -8,6 +8,7 @@
 		onMounted?: ContainerProps['onMounted'];
 		onEnter?: ContainerProps['onEnter'];
 		onSelect?: ContainerProps['onSelect'];
+		onLongPress?: ContainerProps['onLongPress'];
 		onclick?: ContainerProps['onclick'];
 		onClickOrSelect?: ContainerProps['onClickOrSelect'];
 		onNavigate?: ContainerProps['onNavigate'];
@@ -26,6 +27,7 @@
 		onMounted,
 		onEnter,
 		onSelect,
+		onLongPress,
 		onclick,
 		onClickOrSelect,
 		onNavigate,
@@ -38,6 +40,7 @@
 	{onMounted}
 	{onEnter}
 	{onSelect}
+	{onLongPress}
 	{onclick}
 	{onClickOrSelect}
 	{onNavigate}

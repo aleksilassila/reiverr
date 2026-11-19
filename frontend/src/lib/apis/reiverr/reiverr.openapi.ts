@@ -1303,6 +1303,7 @@ export interface MediaRequestDto {
   approved: boolean;
   /** @format date-time */
   neededSince?: string;
+  pinned: boolean;
   createdAt: string;
   updatedAt: string;
   /** Whether the download-ahead window of the rule of the user holds the request back until they have watched up to it */
@@ -1377,6 +1378,8 @@ export interface UpdateSeriesRequestsDto {
   episodes: EpisodeRefDto[];
   /** Whether the episodes are requested */
   requested: boolean;
+  /** Pins or unpins the requests of the episodes, the ones they had included. Left out, the requests stay as they are. Only with requested */
+  pinned?: boolean;
 }
 
 export interface LibraryFolderDto {

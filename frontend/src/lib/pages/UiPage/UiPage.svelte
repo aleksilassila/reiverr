@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { ComponentProps } from 'svelte';
 	import Button from '$lib/components/Button/Button.svelte';
 	import Card from '$lib/components/Card/Card.svelte';
 	import CardPlaceholder from '$lib/components/Card/CardPlaceholder.svelte';
@@ -39,7 +40,7 @@
 	import Toggle from '$lib/components/Toggle.svelte';
 	import { scrollIntoView } from '$lib/selectable';
 	import { GIGABYTE } from '$lib/utils';
-	import type { StatusTag } from '$lib/components/status-tags';
+	import type { MediaStatusTags, StatusTag } from '$lib/components/status-tags';
 	import { setScrollContext } from '$lib/stores/scroll.store';
 	import {
 		ArrowRight,
@@ -168,13 +169,15 @@
 		type: 'error'
 	};
 
-	let rows = $state([
+	type Row = ComponentProps<typeof RequestRow> & { title: string; statusTags: MediaStatusTags };
+	let rows: Row[] = $state([
 		{
-			title: 'S1E1 - Fulfilled, watched',
+			title: 'S1E1 - Fulfilled, watched, pinned',
 			subtitle: 'Some.Show.S01.1080p.WEB-DL.x264-GROUP',
 			statusTags: { primary: FULFILLED },
 			watched: true,
-			checked: true
+			checked: true,
+			pinned: true
 		},
 		{
 			title: 'S1E2 - Downloading, with another file on disk',
@@ -218,6 +221,12 @@
 	]);
 
 	let allChecked = $derived(rows.every((row) => row.checked));
+	const updateRow = (row: Row, change: Partial<Row>) =>
+		(rows = rows.map((r) => (r === row ? { ...r, ...change } : r)));
+	/** As the requests of a series: selecting a pinned row unpins it, a long press or the pin on hover pins */
+	const toggleRow = (row: Row) =>
+		updateRow(row, row.pinned ? { pinned: false } : { checked: !row.checked });
+	const pinRow = (row: Row) => updateRow(row, { checked: true, pinned: !row.pinned });
 
 	let volume = $state(0.6);
 
@@ -542,14 +551,16 @@
 				status="12 peers, 3.4 MB/s"
 				checked={allChecked}
 				partiallyChecked={rows.some((row) => row.checked)}
-				onToggle={() => (rows = rows.map((row) => ({ ...row, checked: !allChecked })))}
+				onToggle={() =>
+					(rows = rows.map((row) => ({ ...row, checked: !allChecked, pinned: false })))}
 				onOpen={() => createInfoNotification('Open', 'Season 1')}
 				onEnter={scroll}
 			/>
 			{#each rows as row (row.title)}
 				<RequestRow
 					{...row}
-					onToggle={() => (rows = rows.map((r) => (r === row ? { ...r, checked: !r.checked } : r)))}
+					onToggle={() => toggleRow(row)}
+					onPin={() => pinRow(row)}
 					onOpen={() => createInfoNotification('Open', row.title)}
 					onEnter={scroll}
 				/>
@@ -789,15 +800,16 @@
 					status="12 peers, 3.4 MB/s"
 					checked={allChecked}
 					partiallyChecked={rows.some((row) => row.checked)}
-					onToggle={() => (rows = rows.map((row) => ({ ...row, checked: !allChecked })))}
+					onToggle={() =>
+						(rows = rows.map((row) => ({ ...row, checked: !allChecked, pinned: false })))}
 					onOpen={() => createInfoNotification('Open', 'Season 1')}
 					onEnter={scroll}
 				/>
 				{#each rows as row (row.title)}
 					<RequestRow
 						{...row}
-						onToggle={() =>
-							(rows = rows.map((r) => (r === row ? { ...r, checked: !r.checked } : r)))}
+						onToggle={() => toggleRow(row)}
+						onPin={() => pinRow(row)}
 						onOpen={() => createInfoNotification('Open', row.title)}
 						onEnter={scroll}
 					/>
