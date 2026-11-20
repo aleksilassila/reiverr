@@ -73,7 +73,7 @@ export class SeriesUserDataDto {
     type: NextEpisodeDto,
     required: false,
     description:
-      'The first unwatched episode after the one the user watched last; absent when nothing is left to watch or the user has nothing of the series yet',
+      'The first episode the user has not watched; absent when nothing is left to watch or the user has nothing of the series yet',
   })
   nextEpisode?: NextEpisodeDto;
 }

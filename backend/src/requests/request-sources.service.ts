@@ -34,8 +34,8 @@ export class RequestSourcesService {
    * with episode 0 for a season, or for a movie get their files from. The
    * release is resolved now, so that a link that leads nowhere fails here,
    * and kept with its magnet link or .torrent file so that it can be
-   * downloaded long after the search result has expired. A source is what
-   * lets a request through the download-ahead gate, so the requests are
+   * downloaded long after the search result has expired. Download ahead
+   * requests the episodes that have a source, so the requests are
    * reconciled, and the library looks at the requests in scope.
    */
   async selectRelease(

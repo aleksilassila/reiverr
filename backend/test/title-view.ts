@@ -41,7 +41,6 @@ function statusOf(
   if (!request) return undefined;
   if (!request.approved) return 'waiting-for-approval';
   if (fulfilment?.status === FulfilmentStatus.Fulfilled) return 'fulfilled';
-  if (request.ahead) return 'ahead';
   if (!hasSource(source)) return 'no-source';
   if (fulfilment?.status === FulfilmentStatus.Downloading) {
     if (torrentItemStatus === TorrentItemStatus.NoMatch) return 'no-match';

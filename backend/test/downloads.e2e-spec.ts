@@ -935,7 +935,7 @@ describe('Series downloads (e2e)', () => {
     await settle();
   });
 
-  it('lets through what the rule of the user allows, and deletes the watched requests it does not keep', async () => {
+  it('requests the next episodes as the user watches, and deletes the requests of the episodes watched before', async () => {
     const rulePath = `/me/requests/series/${TMDB_ID}/rule`;
     const setRule = (rule: Partial<RequestRuleDto>) =>
       api('put', rulePath)
@@ -953,31 +953,39 @@ describe('Series downloads (e2e)', () => {
       )
         .send(playState)
         .expect(200);
+    const pinSeason1 = (pinned: boolean) =>
+      api('put', `/me/requests/series/${TMDB_ID}`)
+        .send({
+          episodes: [1, 2].map((episode) => ({ season: 1, episode })),
+          requested: true,
+          pinned,
+        })
+        .expect(200);
     const season2 = async () =>
       (await getStatus()).episodes
         .filter((e) => e.season === 2)
         .map((e) => [e.episode, e.requested, e.status ?? null]);
 
-    // A rule set after the requests applies to them: without a source none
-    // of them has passed the gate
-    await setRequested([1, 2, 3], true, { season: 2 });
+    // The first season is watched, with its requests pinned so that the
+    // keep settings leave them: the next episode is the first of the second
+    // season, which is not watched while it is in progress
+    await pinSeason1(true);
+    for (const episode of [1, 2, 3]) {
+      await setPlayState(1, episode, { watched: true });
+    }
+    await setPlayState(2, 1, { progress: 0.3 });
+
+    // Download ahead requests nothing that has no source
     await setRule({ keepNext: 1 });
     expect((await getRequests()).rule).toEqual({
       keepNext: 1,
       keepWatched: null,
       keepWatchedHours: null,
     });
-    expect(await season2()).toEqual([
-      [1, true, 'no-source'],
-      [2, true, 'no-source'],
-      [3, true, 'no-source'],
-    ]);
+    expect(await season2()).toEqual([]);
 
-    // Picking a source lets the next request through, counted from the last
-    // watched episode on, over the seasons; an episode in progress is not
-    // watched yet. The torrent has a file for the first episode only
-    await setPlayState(1, 3, { watched: true });
-    await setPlayState(2, 1, { progress: 0.3 });
+    // A source is how the user says what to get: the next episode gets its
+    // request. The torrent has a file for the first episode only
     const releases = await search('season=2');
     await api('put', `${sourcesUrl}/seasons/2`)
       .send({
@@ -988,29 +996,28 @@ describe('Series downloads (e2e)', () => {
     expect(engine.running(SEASON_2).wanted).toEqual([0]);
     engine.running(SEASON_2).download(0);
     await settle();
-    expect(await season2()).toEqual([
-      [1, true, 'fulfilled'],
-      [2, true, 'ahead'],
-      [3, true, 'ahead'],
+    expect(await season2()).toEqual([[1, true, 'fulfilled']]);
+    expect((await getRequests()).ruleEffects).toEqual([
+      { season: 2, episode: 1, effect: 'requested' },
     ]);
 
-    // Watching an episode lets the next one through. Without a keep setting
+    // Watching an episode requests the next one. Without a keep setting
     // the request of the watched episode stays as it is
     await setPlayState(2, 1, { watched: true });
     await settle();
     expect(await season2()).toEqual([
       [1, true, 'fulfilled'],
       [2, true, 'no-match'],
-      [3, true, 'ahead'],
     ]);
 
-    // Marking it unwatched holds nothing back again
+    // Marking it unwatched takes nothing back, and its request is made
+    // again when it is deleted
     await setPlayState(2, 1, { watched: false });
+    await setRequested([1], false, { season: 2 });
     await settle();
     expect(await season2()).toEqual([
       [1, true, 'fulfilled'],
       [2, true, 'no-match'],
-      [3, true, 'ahead'],
     ]);
 
     // A watched request that the rule keeps holds on to its file
@@ -1019,10 +1026,9 @@ describe('Series downloads (e2e)', () => {
     expect(await season2()).toEqual([
       [1, true, 'fulfilled'],
       [2, true, 'no-match'],
-      [3, true, 'ahead'],
     ]);
 
-    // The one watched before the last is deleted, and nothing holds its
+    // The one before the kept episode is deleted, and nothing holds its
     // file any more
     await setPlayState(2, 2, { watched: true });
     await settle();
@@ -1032,11 +1038,14 @@ describe('Series downloads (e2e)', () => {
       [3, true, 'no-match'],
     ]);
 
-    // The last watched ones are not kept once nothing is left to watch
+    // With everything watched the next episode comes after the last one,
+    // which keeps its request
     await setPlayState(2, 3, { watched: true });
     await settle();
-    expect(await season2()).toEqual([[1, false, null]]);
-    expect(engine.running(SEASON_2)).toBeUndefined();
+    expect(await season2()).toEqual([
+      [1, false, null],
+      [3, true, 'no-match'],
+    ]);
 
     await setRule({});
     expect((await getRequests()).rule).toEqual({
@@ -1044,8 +1053,14 @@ describe('Series downloads (e2e)', () => {
       keepWatched: null,
       keepWatchedHours: null,
     });
+    await setRequested([3], false, { season: 2 });
     await clearSelection(2).expect(200);
+    await pinSeason1(false);
+    await setPlayState(1, 1, { watched: false });
+    await setPlayState(1, 2, { watched: false });
     await settle();
+    expect(await season2()).toEqual([[1, false, null]]);
+    expect(engine.running(SEASON_2)).toBeUndefined();
   });
 
   it('pins the requests of episodes as it makes them, and only requests', async () => {

@@ -46,7 +46,8 @@
 		getEpisodeRequestStatus(
 			{ requests: requests.data, status: status.data, torrents: torrents.data },
 			season,
-			episode
+			episode,
+			userData?.watched ?? false
 		)
 	);
 	let onDisk = $derived(requestStatus.onDisk);

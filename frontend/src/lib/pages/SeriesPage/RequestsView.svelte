@@ -48,9 +48,10 @@
 		{
 			key: 'keepNext',
 			name: 'Download ahead',
-			description: 'Choose how many unwatched episodes ahead are downloaded.',
+			description:
+				'Choose how many episodes from the next unwatched one are requested as you watch. Only episodes with a selected torrent or file are requested.',
 			options: [
-				{ label: 'All requested', value: null },
+				{ label: 'Off', value: null },
 				{ label: 'Next episode', value: 1 },
 				{ label: 'Next 2 episodes', value: 2 },
 				{ label: 'Next 3 episodes', value: 3 }

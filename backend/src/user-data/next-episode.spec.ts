@@ -42,57 +42,43 @@ describe('nextEpisodeOf', () => {
     });
   });
 
-  it('steps past the last watched episode, across seasons', () => {
+  it('steps past the watched episodes, across seasons', () => {
     expect(nextEpisodeOf(SERIES, [watched(1, 1)])).toMatchObject({
       season: 1,
       episode: 2,
     });
-    expect(nextEpisodeOf(SERIES, [watched(1, 2)])).toEqual({
+    expect(nextEpisodeOf(SERIES, [watched(1, 1), watched(1, 2)])).toEqual({
       season: 2,
       episode: 1,
       airDate: null,
     });
   });
 
-  it('goes by the episode watched last, and skips the watched ones after it', () => {
+  it('is the first unwatched episode, whatever is watched after it and whenever', () => {
+    // A skipped episode stays the next one
+    expect(nextEpisodeOf(SERIES, [watched(1, 2)])).toMatchObject({
+      season: 1,
+      episode: 1,
+    });
     expect(
       nextEpisodeOf(SERIES, [
+        watched(1, 1, '2026-02-01'),
         watched(2, 2, '2026-01-01'),
-        watched(1, 1, '2026-02-01'),
       ]),
     ).toMatchObject({ season: 1, episode: 2 });
     expect(
-      nextEpisodeOf(SERIES, [
-        watched(1, 2, '2026-01-01'),
-        watched(1, 1, '2026-02-01'),
-      ]),
+      nextEpisodeOf(SERIES, [watched(1, 1), watched(1, 2), watched(2, 2)]),
     ).toMatchObject({ season: 2, episode: 1 });
   });
 
-  it('counts an episode watched without a time as watched long ago', () => {
-    expect(
-      nextEpisodeOf(SERIES, [watched(2, 2), watched(1, 1, '2026-02-01')]),
-    ).toMatchObject({ season: 1, episode: 2 });
-  });
-
-  it('takes the furthest of the episodes watched at once', () => {
+  it('has nothing when every episode is watched', () => {
+    expect(nextEpisodeOf(SERIES, [watched(2, 2)])).not.toBeNull();
     expect(
       nextEpisodeOf(SERIES, [
-        watched(1, 2, '2026-01-01'),
-        watched(1, 1, '2026-01-01'),
-      ]),
-    ).toMatchObject({ season: 2, episode: 1 });
-    expect(nextEpisodeOf(SERIES, [watched(2, 1), watched(1, 1)])).toMatchObject(
-      { season: 2, episode: 2 },
-    );
-  });
-
-  it('has nothing after the last episode', () => {
-    expect(nextEpisodeOf(SERIES, [watched(2, 2)])).toBeNull();
-    expect(
-      nextEpisodeOf(SERIES, [
-        watched(1, 1, '2026-01-01'),
-        watched(2, 2, '2026-02-01'),
+        watched(1, 1),
+        watched(1, 2),
+        watched(2, 1),
+        watched(2, 2),
       ]),
     ).toBeNull();
   });

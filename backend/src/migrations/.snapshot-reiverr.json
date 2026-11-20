@@ -1114,23 +1114,6 @@
           "enumItems": [],
           "mappedType": "text"
         },
-        "needed_since": {
-          "name": "needed_since",
-          "type": "datetime",
-          "unsigned": false,
-          "autoincrement": false,
-          "primary": false,
-          "nullable": true,
-          "unique": false,
-          "length": null,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "comment": null,
-          "collation": null,
-          "enumItems": [],
-          "mappedType": "datetime"
-        },
         "pinned": {
           "name": "pinned",
           "type": "integer",

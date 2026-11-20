@@ -2,14 +2,9 @@ import { ApiProperty, IntersectionType, PickType } from '@nestjs/swagger';
 import { EpisodeRefDto } from '../common/common.dto.js';
 import { RequestRule } from './request-rule.entity.js';
 import { MediaRequest } from './request.entity.js';
+import { RuleEffect } from './rule-effects.js';
 
-export class MediaRequestDto extends MediaRequest {
-  @ApiProperty({
-    description:
-      'Whether the download-ahead window of the rule of the user holds the request back until they have watched up to it',
-  })
-  ahead: boolean;
-}
+export class MediaRequestDto extends MediaRequest {}
 
 export class RequestRuleDto extends PickType(RequestRule, [
   'keepNext',
@@ -63,6 +58,16 @@ export class EpisodeRequestSourceDto extends IntersectionType(
   RequestSourceDto,
 ) {}
 
+/** What the rule of the user does with the request of an episode */
+export class EpisodeRuleEffectDto extends EpisodeRefDto {
+  @ApiProperty({
+    enum: RuleEffect,
+    description:
+      'requested: download ahead makes the request, also after it is deleted, so it can only be pinned or unpinned. deleted: the keep settings delete the request as it is made, so it can only be made pinned',
+  })
+  effect: RuleEffect;
+}
+
 /** The requests of the user for a series, with the rule and the sources they are fulfilled by */
 export class SeriesRequestsDto {
   @ApiProperty({
@@ -73,6 +78,13 @@ export class SeriesRequestsDto {
 
   @ApiProperty({ type: RequestRuleDto })
   rule: RequestRuleDto;
+
+  @ApiProperty({
+    type: [EpisodeRuleEffectDto],
+    description:
+      'The episodes the rule does something with: what it does with a request of the episode that is not pinned',
+  })
+  ruleEffects: EpisodeRuleEffectDto[];
 
   @ApiProperty({
     type: [EpisodeRequestSourceDto],

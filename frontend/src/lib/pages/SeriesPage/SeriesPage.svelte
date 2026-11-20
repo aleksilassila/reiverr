@@ -353,7 +353,8 @@
 							{@const requestStatus = getEpisodeRequestStatus(
 								requestsData,
 								episode.season_number ?? 0,
-								episode.episode_number ?? 0
+								episode.episode_number ?? 0,
+								userData?.watched ?? false
 							)}
 
 							{#key episode.id}

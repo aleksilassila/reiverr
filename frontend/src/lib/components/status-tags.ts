@@ -32,6 +32,8 @@ type StatusTagsInput = {
 	torrent?: TorrentDto;
 	/** The torrent item of the episode or the movie in it */
 	torrentItem?: TorrentItemDto;
+	/** Without a request: download ahead requests the episode when the user gets to it */
+	automatic?: boolean;
 };
 
 /** A tag of the status of an episode or a movie */
@@ -113,10 +115,15 @@ function getPrimaryTag({
 	source,
 	fulfilment,
 	torrent,
-	torrentItem
+	torrentItem,
+	automatic
 }: StatusTagsInput): StatusTag | undefined {
-	// What downloads for someone else ends up on disk for everyone
-	if (!request) return torrentItem && getDownloadTag(torrent, torrentItem);
+	if (!request) {
+		// What downloads for someone else ends up on disk for everyone
+		if (torrentItem) return getDownloadTag(torrent, torrentItem);
+
+		return automatic ? { label: 'Automatic', icon: Clock, type: 'secondary' } : undefined;
+	}
 
 	switch (fulfilment?.status) {
 		case 'downloading':
@@ -138,8 +145,8 @@ function getPrimaryTag({
 	if (!source?.release && !source?.mediaFileId) {
 		return { label: 'No source', icon: QuestionMarkCircled, type: 'default' };
 	}
-	// The rule of the series holds the request back until the user has watched up to it
-	return request.ahead ? { label: 'Not needed', icon: Clock, type: 'secondary' } : undefined;
+
+	return undefined;
 }
 
 /** What is on disk for a request that does not have its file: a file that stays, else when the cleanup deletes the last ones */

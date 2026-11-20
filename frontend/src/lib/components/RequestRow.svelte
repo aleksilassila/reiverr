@@ -26,6 +26,7 @@
 		watched?: boolean;
 		checked?: boolean;
 		partiallyChecked?: boolean;
+		/** The request of the row is pinned, or the one that checking the row makes will be */
 		pinned?: boolean;
 		children?: Snippet;
 	}

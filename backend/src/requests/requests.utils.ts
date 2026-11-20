@@ -58,7 +58,7 @@ export function resolvedOf(source: RequestSource): ResolvedSource | undefined {
 }
 
 /** The source of an episode among the sources of its title: the episode's own, else its season's (episode 0). A movie is episode 0 of season 0. */
-export function sourceOf(
+export function resolvedSourceOf(
   sources: RequestSource[],
   season: number,
   episode: number,
@@ -89,27 +89,6 @@ export async function writeSource(
     createdAt: new Date(),
   });
 }
-
-/** Whether a request is approved and wanted by the rules of its user, its source aside */
-export const isNeeded = (
-  request: Pick<MediaRequest, 'approved' | 'neededSince'>,
-): boolean => request.approved && !!request.neededSince;
-
-/**
- * Whether the download-ahead window of the rule of its user holds a request
- * back: an approved request with a source is needed unless the window keeps
- * it out, and it stays needed. The sources are those of its pair.
- */
-export const isAhead = (
-  request: Pick<
-    MediaRequest,
-    'approved' | 'neededSince' | 'season' | 'episode'
-  >,
-  sources: RequestSource[],
-): boolean =>
-  request.approved &&
-  !request.neededSince &&
-  !!sourceOf(sources, request.season, request.episode);
 
 export const pairOf = ({
   userId,

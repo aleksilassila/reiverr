@@ -17,7 +17,6 @@ type WatchedEpisode = {
   season: number;
   episode: number;
   watched: boolean;
-  watchedAt?: Date | null;
 };
 
 /** What the user with the play states would watch next of the title */
@@ -34,58 +33,50 @@ export function nextOf(
 }
 
 /**
- * The first unwatched episode after the one watched last, in the watch
- * order of the series: the seasons from 1 up in season and episode order;
- * specials are outside it. An episode watched before the time was stored
- * counts as watched long ago, and of episodes watched at once the furthest
- * is the last. Null when there is none
+ * The episodes of a series in watch order: the seasons from 1 up in season
+ * and episode order. Specials are outside it
  */
+export function episodesInWatchOrder(series: TmdbSeriesFull): NextEpisode[] {
+  return (series.seasons ?? [])
+    .flatMap((season) =>
+      (season.episodes ?? []).map((episode) => ({
+        season: season.season_number ?? 0,
+        episode: episode.episode_number ?? 0,
+        airDate: episode.air_date ? new Date(episode.air_date) : null,
+      })),
+    )
+    .filter((episode) => episode.season >= 1)
+    .sort((a, b) => a.season - b.season || a.episode - b.episode);
+}
+
+/**
+ * The next episode: the first of the episodes, which are in watch order,
+ * that the user has not watched, whatever they watched after it. An episode
+ * that was skipped, or not played to its end, stays the next one until it is
+ * watched. Nothing when every episode is watched
+ */
+export function findNextEpisode<T extends { season: number; episode: number }>(
+  episodes: T[],
+  playStates: WatchedEpisode[],
+): T | undefined {
+  const watched = new Set(
+    playStates
+      .filter((state) => state.watched)
+      .map((state) => `${state.season}/${state.episode}`),
+  );
+
+  return episodes.find(
+    (episode) => !watched.has(`${episode.season}/${episode.episode}`),
+  );
+}
+
+/** The next episode of a series, null when every episode is watched */
 export function nextEpisodeOf(
   series: TmdbSeriesFull,
   playStates: WatchedEpisode[],
 ): NextEpisode | null {
-  const watched = playStates.filter(
-    (state) => state.watched && state.season >= 1,
-  );
-  const last = watched
-    .sort(
-      (a, b) =>
-        timeOf(a) - timeOf(b) || a.season - b.season || a.episode - b.episode,
-    )
-    .pop();
-  const isWatched = (season: number, episode: number) =>
-    watched.some(
-      (state) => state.season === season && state.episode === episode,
-    );
-  const seasons = (series.seasons ?? [])
-    .filter((season) => (season.season_number ?? 0) >= 1)
-    .sort((a, b) => (a.season_number ?? 0) - (b.season_number ?? 0));
-
-  for (const season of seasons) {
-    const number = season.season_number ?? 0;
-    const episodes = [...(season.episodes ?? [])].sort(
-      (a, b) => (a.episode_number ?? 0) - (b.episode_number ?? 0),
-    );
-    for (const episode of episodes) {
-      const episodeNumber = episode.episode_number ?? 0;
-      const isAfterLast =
-        !last ||
-        number > last.season ||
-        (number === last.season && episodeNumber > last.episode);
-      if (isAfterLast && !isWatched(number, episodeNumber)) {
-        return {
-          season: number,
-          episode: episodeNumber,
-          airDate: episode.air_date ? new Date(episode.air_date) : null,
-        };
-      }
-    }
-  }
-
-  return null;
+  return findNextEpisode(episodesInWatchOrder(series), playStates) ?? null;
 }
-
-const timeOf = (state: WatchedEpisode) => state.watchedAt?.getTime() ?? 0;
 
 /**
  * The movie itself, at season 0 and episode 0 as its play state is keyed,

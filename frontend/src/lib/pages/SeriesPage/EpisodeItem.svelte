@@ -27,7 +27,7 @@
 		onEnter
 	}: Props = $props();
 
-	let status = $derived(getEpisodeRequestStatus(data, seasonNumber, episodeNumber));
+	let status = $derived(getEpisodeRequestStatus(data, seasonNumber, episodeNumber, watched));
 </script>
 
 <!-- The season pack is dimmed: it was not selected for this episode -->
@@ -37,7 +37,7 @@
 	statusTags={status.tags}
 	{watched}
 	checked={status.requested}
-	pinned={status.pinned}
+	pinned={status.pinned || status.pinnedWhenRequested}
 	{onToggle}
 	{onPin}
 	{onOpen}

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import classNames from 'classnames';
-	import { Check, DrawingPinFilled, Minus } from 'radix-icons-svelte';
+	import { Check, DrawingPin, DrawingPinFilled, Minus } from 'radix-icons-svelte';
 
 	interface Props {
 		onToggle?: () => void;
@@ -10,7 +10,10 @@
 		 */
 		checked?: boolean;
 		partiallyChecked?: boolean;
-		/** What is checked is pinned, shown with a pin in place of the check mark */
+		/**
+		 * What is checked is pinned, shown with a pin in place of the check mark. On an unchecked box, a
+		 * dimmed pin says that checking it pins.
+		 */
 		pinned?: boolean;
 		/** The focus of the row */
 		hasFocus?: boolean;
@@ -64,5 +67,7 @@
 		<Check size={iconSize} />
 	{:else if partiallyChecked}
 		<Minus size={iconSize} />
+	{:else if pinned}
+		<DrawingPin size={iconSize} class="opacity-40" />
 	{/if}
 </div>

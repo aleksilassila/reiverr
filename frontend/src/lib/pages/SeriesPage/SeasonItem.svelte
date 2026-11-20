@@ -8,7 +8,7 @@
 	import { scrollIntoView, type Selectable } from '$lib/selectable';
 	import { formatSize } from '$lib/utils';
 
-	import type { SeriesData } from './episode-status';
+	import { getEpisodeToggle, type SeriesData } from './episode-status';
 	import EpisodeItem from './EpisodeItem.svelte';
 
 	interface Props {
@@ -105,21 +105,16 @@
 	</RequestRow>
 
 	{#each episodes as episode (episode.episode)}
-		{@const request = data.requests?.requests.get(episodeKey(episode.season, episode.episode))}
+		{@const key = episodeKey(episode.season, episode.episode)}
+		{@const request = data.requests?.requests.get(key)}
 		{@const episodes = [{ season: episode.season, episode: episode.episode }]}
 		<EpisodeItem
 			seasonNumber={episode.season}
 			episodeNumber={episode.episode}
 			episodeName={episode.name}
-			watched={watchedEpisodes.has(episodeKey(episode.season, episode.episode))}
+			watched={watchedEpisodes.has(key)}
 			{data}
-			onToggle={() =>
-				// A pinned request is unpinned first
-				onRequest?.(
-					request?.pinned
-						? { episodes, requested: true, pinned: false }
-						: { episodes, requested: !request }
-				)}
+			onToggle={() => onRequest?.(getEpisodeToggle(data.requests, episode.season, episode.episode))}
 			onPin={() => onRequest?.({ episodes, requested: true, pinned: !request?.pinned })}
 			onOpen={() =>
 				onTorrents?.({

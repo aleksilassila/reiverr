@@ -1283,7 +1283,7 @@ export interface SeriesUserDataDto {
   tmdbId: string;
   inMyList: boolean;
   playStates: PlayStateDto[];
-  /** The first unwatched episode after the one the user watched last; absent when nothing is left to watch or the user has nothing of the series yet */
+  /** The first episode the user has not watched; absent when nothing is left to watch or the user has nothing of the series yet */
   nextEpisode?: NextEpisodeDto;
 }
 
@@ -1301,17 +1301,13 @@ export interface MediaRequestDto {
   /** 0 for movies */
   episode: number;
   approved: boolean;
-  /** @format date-time */
-  neededSince?: string;
   pinned: boolean;
   createdAt: string;
   updatedAt: string;
-  /** Whether the download-ahead window of the rule of the user holds the request back until they have watched up to it */
-  ahead: boolean;
 }
 
 export interface MovieRequestRuleDto {
-  /** For how many hours after it was watched a request keeps its file. With keepWatched, either one keeps it */
+  /** For how many hours after its episode was watched a request is kept. With keepWatched, either one keeps it */
   keepWatchedHours: number | null;
 }
 
@@ -1344,12 +1340,19 @@ export interface SetRequestSourceDto {
 }
 
 export interface RequestRuleDto {
-  /** How many requests after the last episode the user watched are needed */
+  /** Download ahead: how many episodes from the next episode on get a request, when they are unwatched and have a source */
   keepNext: number | null;
-  /** How many of the last watched requests keep their file, while there is more to watch */
+  /** How many episodes before the next episode keep their requests; the requests before them are deleted */
   keepWatched: number | null;
-  /** For how many hours after it was watched a request keeps its file. With keepWatched, either one keeps it */
+  /** For how many hours after its episode was watched a request is kept. With keepWatched, either one keeps it */
   keepWatchedHours: number | null;
+}
+
+export interface EpisodeRuleEffectDto {
+  season: number;
+  episode: number;
+  /** requested: download ahead makes the request, also after it is deleted, so it can only be pinned or unpinned. deleted: the keep settings delete the request as it is made, so it can only be made pinned */
+  effect: "requested" | "deleted";
 }
 
 export interface EpisodeRequestSourceDto {
@@ -1365,6 +1368,8 @@ export interface SeriesRequestsDto {
   /** In season and episode order */
   requests: MediaRequestDto[];
   rule: RequestRuleDto;
+  /** The episodes the rule does something with: what it does with a request of the episode that is not pinned */
+  ruleEffects: EpisodeRuleEffectDto[];
   /** For seasons (episode 0) and episodes, in season and episode order */
   sources: EpisodeRequestSourceDto[];
 }
@@ -1778,7 +1783,7 @@ export interface CatalogTitleDto {
   cleanupAt?: string;
   /** The progress, from 0 to 1, of what the user played last of the title; absent when they played nothing of it */
   progress?: number;
-  /** The first unwatched episode after the one the user watched last of a series; absent for a movie, and when nothing is left to watch or the user has nothing of the series yet */
+  /** The first episode of a series the user has not watched; absent for a movie, and when nothing is left to watch or the user has nothing of the series yet */
   nextEpisode?: CatalogNextEpisodeDto;
 }
 

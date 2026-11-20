@@ -244,7 +244,7 @@ export enum FulfilmentStatus {
 
 /**
  * How the library fulfils a request of the user, by what the library
- * wrote of it. Whether the request is approved, ahead or has a source, the
+ * wrote of it. Whether the request is approved or has a source, the
  * requests of the title say; what the engine is doing, the torrents of the
  * title.
  */

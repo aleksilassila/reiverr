@@ -11,9 +11,9 @@ import { MediaType } from '../common/common.dto.js';
 import { User } from '../users/user.entity.js';
 
 /**
- * A user's wish for a movie or an episode on disk. The row says what the
- * user wants and which gates it passed; how it is fulfilled is the
- * library's business.
+ * A user's wish for a movie or an episode on disk, made by the user or by
+ * the download ahead of their rule. The row says what the user wants; how
+ * it is fulfilled is the library's business.
  */
 @Entity({ tableName: 'request' })
 @Unique({
@@ -52,14 +52,6 @@ export class MediaRequest {
   @ApiProperty({ type: 'boolean' })
   @Property({ default: false })
   approved: boolean = false;
-
-  /**
-   * When the request passed the download-ahead gate of the rule of its user
-   * with a source. Set once by the rules, never cleared.
-   */
-  @ApiProperty({ required: false, type: 'string', format: 'date-time' })
-  @Property({ nullable: true })
-  neededSince?: Date;
 
   /** The keep settings of the rule of its user do not delete a pinned request once it is watched */
   @ApiProperty({ type: 'boolean' })

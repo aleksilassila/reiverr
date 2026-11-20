@@ -148,7 +148,7 @@
 	let backdrop = $state(0);
 	const TAG_SIZES: ('md' | 'sm')[] = ['md', 'sm'];
 	const FULFILLED: StatusTag = { label: 'Fulfilled', icon: Check, type: 'default' };
-	const NOT_NEEDED: StatusTag = { label: 'Not needed', icon: Clock, type: 'secondary' };
+	const AUTOMATIC: StatusTag = { label: 'Automatic', icon: Clock, type: 'secondary' };
 	const DOWNLOADING: StatusTag = {
 		label: 'Downloading 42%',
 		shortLabel: '42%',
@@ -192,10 +192,11 @@
 			checked: true
 		},
 		{
-			title: 'S1E4 - Not needed',
+			title: 'S1E4 - Not requested, requested later by download ahead',
 			subtitle: 'Some.Show.S01.1080p.WEB-DL.x264-GROUP',
-			statusTags: { primary: NOT_NEEDED },
-			checked: true
+			subtitleDimmed: true,
+			statusTags: { primary: AUTOMATIC },
+			checked: false
 		},
 		{
 			title: 'S1E5 - Not requested, on disk',
@@ -217,6 +218,15 @@
 			subtitleDimmed: true,
 			statusTags: {},
 			checked: false
+		},
+		{
+			title: 'S1E8 - Not requested, watched: pinned when requested',
+			subtitle: 'Some.Show.S01.1080p.WEB-DL.x264-GROUP',
+			subtitleDimmed: true,
+			statusTags: {},
+			watched: true,
+			checked: false,
+			pinned: true
 		}
 	]);
 
@@ -225,7 +235,7 @@
 		(rows = rows.map((r) => (r === row ? { ...r, ...change } : r)));
 	/** As the requests of a series: selecting a pinned row unpins it, a long press or the pin on hover pins */
 	const toggleRow = (row: Row) =>
-		updateRow(row, row.pinned ? { pinned: false } : { checked: !row.checked });
+		updateRow(row, row.checked && row.pinned ? { pinned: false } : { checked: !row.checked });
 	const pinRow = (row: Row) => updateRow(row, { checked: true, pinned: !row.pinned });
 
 	let volume = $state(0.6);

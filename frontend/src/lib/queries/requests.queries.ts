@@ -1,5 +1,6 @@
 import type {
 	EpisodeRefDto,
+	EpisodeRuleEffectDto,
 	MediaRequestDto,
 	MovieRequestRuleDto,
 	RequestRuleDto,
@@ -27,6 +28,11 @@ export const episodeKey = (season: number, episode: number) => `${season}-${epis
 export type SeriesRequests = {
 	requests: Map<string, MediaRequestDto>;
 	rule: RequestRuleDto;
+	/**
+	 * What the rule does with a request of an episode that is not pinned, for the episodes it does
+	 * something with: download ahead makes it (`requested`), or the keep settings delete it (`deleted`)
+	 */
+	ruleEffects: Map<string, EpisodeRuleEffectDto['effect']>;
 	/** The releases and files the current user selected */
 	sources: Map<string, RequestSourceDto>;
 };
@@ -35,6 +41,9 @@ function toSeriesRequests(requests: SeriesRequestsDto): SeriesRequests {
 	return {
 		requests: new Map(requests.requests.map((r) => [episodeKey(r.season, r.episode), r])),
 		rule: requests.rule,
+		ruleEffects: new Map(
+			requests.ruleEffects.map((e) => [episodeKey(e.season, e.episode), e.effect])
+		),
 		sources: new Map(requests.sources.map((p) => [episodeKey(p.season, p.episode), p]))
 	};
 }
@@ -68,7 +77,7 @@ export const requestsChangedKeys = (mediaType: MediaType, tmdbId: string): Query
 
 /**
  * Requests the episodes or deletes their requests. With `pinned`, the requests of the episodes are
- * pinned or unpinned as well; unpinning a watched one hands it back to the rule, which may delete it
+ * pinned or unpinned as well; unpinning one hands it back to the rule, which may delete it
  */
 export async function setSeriesRequests(
 	tmdbId: string,

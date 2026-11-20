@@ -5,7 +5,7 @@ import { DownloadsService } from '../downloads/downloads.service.js';
 import { EventsService } from '../events/events.service.js';
 import { JobContext, JobsService } from '../jobs/jobs.service.js';
 import { MetadataService } from '../metadata/metadata.service.js';
-import { isNeeded, mediaOf } from '../requests/requests.utils.js';
+import { mediaOf } from '../requests/requests.utils.js';
 import { RequestsService } from '../requests/requests.service.js';
 import { coversMedia, expectedBytes } from './library.utils.js';
 import { MediaFile } from './media-file.entity.js';
@@ -122,7 +122,7 @@ export class FulfilmentService implements OnModuleInit {
       );
 
       const unbound = requests
-        .filter((request) => isNeeded(request) && !attached.has(request.id))
+        .filter((request) => request.approved && !attached.has(request.id))
         .map((request) => request.id);
       const orphaned = bindings
         .map((binding) => binding.requestId)
@@ -194,7 +194,7 @@ export class FulfilmentService implements OnModuleInit {
       }
 
       const { source } = request;
-      const isActive = isNeeded(request) && !!source;
+      const isActive = request.approved && !!source;
       if (!isActive) {
         await this.releaseTorrentItemOf(tx, binding);
         // The file it has stays its own, unless the library forgot it

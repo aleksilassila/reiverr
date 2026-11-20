@@ -6,7 +6,6 @@ import {
   RequestsService,
   RequestWithSource,
 } from '../requests/requests.service.js';
-import { isNeeded } from '../requests/requests.utils.js';
 import { getNextCleanup } from './cleanup.utils.js';
 import {
   FulfilmentStatus,
@@ -26,7 +25,7 @@ const READ = { disableIdentityMap: true };
 /**
  * How the library fulfils the requests of a user for a title, and the files
  * of the title, by the rows the library wrote. Whether a request is
- * approved, ahead or has a source, the requests of the title say; what the
+ * approved or has a source, the requests of the title say; what the
  * engine is doing, the torrents of the title. The clients combine the three,
  * and are told when a row changes.
  */
@@ -156,7 +155,7 @@ function describeFulfilment(
   if (binding) {
     return { requestId, status: FulfilmentStatus.Downloading };
   }
-  if (!request.source || !isNeeded(request)) return undefined;
+  if (!request.source || !request.approved) return undefined;
 
   return { requestId, status: FulfilmentStatus.Pending };
 }

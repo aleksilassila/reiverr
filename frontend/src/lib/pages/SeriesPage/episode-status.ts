@@ -1,4 +1,8 @@
-import type { SeriesUserDataDto, TmdbSeriesFull } from '$lib/apis/reiverr/reiverr.openapi';
+import type {
+	EpisodeRefDto,
+	SeriesUserDataDto,
+	TmdbSeriesFull
+} from '$lib/apis/reiverr/reiverr.openapi';
 import { getStatusTags, type MediaStatusTags } from '$lib/components/status-tags';
 import type { TitleTorrents } from '$lib/queries/downloads.queries';
 import type { SeriesStatus } from '$lib/queries/library.queries';
@@ -16,6 +20,8 @@ export type EpisodeRequestStatus = {
 	requested: boolean;
 	/** The keep settings leave the request alone once the episode is watched */
 	pinned: boolean;
+	/** Without a request: the keep settings would delete one as it is made, so it is made pinned */
+	pinnedWhenRequested: boolean;
 	onDisk: boolean;
 	/** The torrent of the request, or else the selected one: the episode's own, or the season pack */
 	infoHash?: string;
@@ -26,10 +32,12 @@ export type EpisodeRequestStatus = {
 	tags: MediaStatusTags;
 };
 
+/** @param watched whether the user has watched the episode, which download ahead goes by */
 export function getEpisodeRequestStatus(
 	data: SeriesData,
 	season: number,
-	episode: number
+	episode: number,
+	watched: boolean
 ): EpisodeRequestStatus {
 	const key = episodeKey(season, episode);
 	const request = data.requests?.requests.get(key);
@@ -53,16 +61,46 @@ export function getEpisodeRequestStatus(
 	const download = request
 		? { torrent, torrentItem: torrentItemOf(torrent, season, episode) }
 		: findDownload(data.torrents, season, episode);
+	// Download ahead requests the unwatched episodes that have a source as the user gets to them
+	const automatic =
+		!request &&
+		!watched &&
+		data.requests?.rule.keepNext != null &&
+		(!!selected?.release || !!selected?.mediaFileId);
 
 	return {
 		requested: !!request,
 		pinned: !!request?.pinned,
+		pinnedWhenRequested: !request && data.requests?.ruleEffects.get(key) === 'deleted',
 		onDisk: files.length > 0,
 		infoHash,
 		sourceName: torrent?.title ?? release?.title ?? file?.fileName,
 		isSeasonPack: !own && !!infoHash && infoHash === seasonPack?.release?.infoHash,
-		tags: getStatusTags({ request, source: selected, fulfilment, files, ...download })
+		tags: getStatusTags({ request, source: selected, fulfilment, files, ...download, automatic })
 	};
+}
+
+/**
+ * What selecting the episode in a request view asks for, so that the selection always does
+ * something: a pinned request is unpinned; a request download ahead would make again is pinned
+ * in place of deleted; and an episode whose request the keep settings would delete as it is made
+ * is requested pinned
+ */
+export function getEpisodeToggle(
+	requests: SeriesRequests | undefined,
+	season: number,
+	episode: number
+): { episodes: EpisodeRefDto[]; requested: boolean; pinned?: boolean } {
+	const key = episodeKey(season, episode);
+	const request = requests?.requests.get(key);
+	const ruleEffect = requests?.ruleEffects.get(key);
+	const episodes = [{ season, episode }];
+
+	if (request?.pinned) return { episodes, requested: true, pinned: false };
+	if (request && ruleEffect === 'requested') return { episodes, requested: true, pinned: true };
+	if (request) return { episodes, requested: false };
+
+	return { episodes, requested: true, pinned: ruleEffect === 'deleted' };
 }
 
 export type EpisodeUserData = {

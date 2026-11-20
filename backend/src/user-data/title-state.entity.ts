@@ -47,8 +47,8 @@ export class TitleState {
   lastPlayedAt?: Date;
 
   /**
-   * The next episode to watch: the first unwatched one after the episode
-   * watched last, in the watch order of the series, or the movie itself
+   * The next episode to watch: the first unwatched one in the watch order
+   * of the series, whatever is watched after it, or the movie itself
    * (season 0, episode 0) while it is not watched; null when nothing is
    * left. Stamped where the watched flag of a play state changes, when the
    * title is listed, and over every row at boot and once a night.

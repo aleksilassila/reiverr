@@ -175,12 +175,9 @@ describe('RequestsService', () => {
         { orderBy: { episode: 'asc' } },
       );
 
-  /** The gate each episode request has passed */
-  const gates = async () =>
-    (await rows()).map((r) => [
-      r.episode,
-      !r.approved ? 'waiting' : !r.neededSince ? 'ahead' : 'needed',
-    ]);
+  /** The episodes that have a request */
+  const requested = async () => (await rows()).map((r) => r.episode);
+  const pinned = async () => (await rows()).map((r) => [r.episode, r.pinned]);
 
   const sourceOf = async (episode: number) => {
     const row = (await rows()).find((r) => r.episode === episode);
@@ -231,19 +228,21 @@ describe('RequestsService', () => {
     await orm.em.fork().insert(user);
     userId = user.id;
 
+    const series = {
+      tmdbSeries: {
+        seasons: [
+          {
+            season_number: 1,
+            episodes: [1, 2, 3, 4].map((episode_number) => ({
+              episode_number,
+            })),
+          },
+        ],
+      },
+    };
     const metadata = {
-      getSeriesByTmdbId: async () => ({
-        tmdbSeries: {
-          seasons: [
-            {
-              season_number: 1,
-              episodes: [1, 2, 3, 4].map((episode_number) => ({
-                episode_number,
-              })),
-            },
-          ],
-        },
-      }),
+      getSeriesByTmdbId: async () => series,
+      findCachedSeries: async () => series,
       getMovieByTmdbId: async () => ({ tmdbMovie: {} }),
     };
     indexers.resolveTorrent.mockClear();
@@ -264,33 +263,31 @@ describe('RequestsService', () => {
 
   afterEach(() => orm.close());
 
-  it('says which requests the download-ahead window holds back, once they have a source', async () => {
-    const ahead = async () => {
+  it('says what the rule does with the requests of the episodes', async () => {
+    const effects = async () => {
       const document = await request(() =>
         requests.describeSeriesRequests(userId, SERIES),
       );
 
-      return document.requests.map((r) => [r.episode, r.ahead]);
+      return document.ruleEffects.map((e) => [e.season, e.episode, e.effect]);
     };
 
-    await requestEpisodes([1, 2, 3]);
-    await setRule({ keepNext: 1 });
-    expect(await ahead()).toEqual([
-      [1, false],
-      [2, false],
-      [3, false],
-    ]);
-
     await select(0, 'pack');
-    expect(await ahead()).toEqual([
-      [1, false],
-      [2, true],
-      [3, true],
+    expect(await effects()).toEqual([]);
+
+    await setRule({ keepNext: 2, keepWatched: 1 });
+    expect(await effects()).toEqual([
+      [1, 1, 'requested'],
+      [1, 2, 'requested'],
     ]);
 
-    // The routes that return requests say the same
-    const returned = await requestEpisodes([]);
-    expect(returned.map((r) => [r.episode, r.ahead])).toEqual(await ahead());
+    await watch(1);
+    await watch(2);
+    expect(await effects()).toEqual([
+      [1, 1, 'deleted'],
+      [1, 3, 'requested'],
+      [1, 4, 'requested'],
+    ]);
   });
 
   it('tells the clients of the user about a change of a title, with or without requests of it', async () => {
@@ -312,7 +309,7 @@ describe('RequestsService', () => {
     await requestEpisodes([1]);
     expect(emit).toHaveBeenCalledWith(told);
 
-    // The last request of the title goes
+    // Download ahead makes the request again
     emit.mockClear();
     await unrequestEpisodes([1]);
     expect(emit).toHaveBeenCalledWith(told);
@@ -330,26 +327,18 @@ describe('RequestsService', () => {
     expect(emit).toHaveBeenCalledWith(told);
   });
 
-  it('lets new requests through once they have a source, and has the library look at them', async () => {
+  it('has the library look at a new request, and at the requests whose source changes', async () => {
     await requestEpisodes([1, 2]);
-    expect(await gates()).toEqual([
-      [1, 'ahead'],
-      [2, 'ahead'],
-    ]);
+    expect(await requested()).toEqual([1, 2]);
+    expect(await reconciled()).toEqual([1, 2]);
+
+    // Requesting again makes nothing
+    await forgetJobs();
+    await requestEpisodes([1, 2]);
     expect(await reconciled()).toEqual([]);
 
     await select(0, 'pack');
-    expect(await gates()).toEqual([
-      [1, 'needed'],
-      [2, 'needed'],
-    ]);
     expect(await reconciled()).toEqual([1, 2]);
-
-    // A request made with a source is let through at once
-    await forgetJobs();
-    await requestEpisodes([3]);
-    expect(await gates()).toContainEqual([3, 'needed']);
-    expect(await reconciled()).toEqual([3]);
   });
 
   it('keeps the release a user picks as the source of the season, resolved', async () => {
@@ -415,245 +404,142 @@ describe('RequestsService', () => {
     await expect(requestEpisodes([9])).rejects.toThrow(BadRequestException);
   });
 
-  it('applies the rule of the user: the next requests are let through, the watched ones it does not keep are deleted', async () => {
-    await requestEpisodes([1, 2, 3]);
-    await select(0, 'pack');
-    await setRule({ keepNext: 1 });
-    expect(await gates()).toEqual([
-      [1, 'needed'],
-      [2, 'needed'],
-      [3, 'needed'],
-    ]);
-
-    // The rule set after the requests holds nothing back that passed already
-    await unrequestEpisodes([2, 3]);
-    await requestEpisodes([2, 3]);
-    expect(await gates()).toEqual([
-      [1, 'needed'],
-      [2, 'ahead'],
-      [3, 'ahead'],
-    ]);
-
-    await forgetJobs();
-    await watch(1);
-    expect(await gates()).toEqual([
-      [1, 'needed'],
-      [2, 'needed'],
-      [3, 'ahead'],
-    ]);
-    expect(await reconciled()).toEqual([2]);
-
-    // Unwatching takes nothing back
-    await unwatch(1);
-    expect(await gates()).toEqual([
-      [1, 'needed'],
-      [2, 'needed'],
-      [3, 'ahead'],
-    ]);
-
-    // A watched request the keep setting does not retain is deleted, and
-    // the library lets go of what it had
-    await setRule({ keepNext: 1, keepWatched: 1 });
-    await watch(1);
-    await forgetJobs();
-    await watch(2);
-    expect(await gates()).toEqual([
-      [2, 'needed'],
-      [3, 'needed'],
-    ]);
-    expect(await reconciled()).toEqual([3, expect.stringMatching(/^gone:/)]);
-  });
-
-  it('lets through the next requests after the last watched episode, and leaves the rest for later', async () => {
-    await setRule({ keepNext: 1 });
-    await select(0, 'pack');
-    await requestEpisodes([1, 2, 3]);
-    expect(await gates()).toEqual([
-      [1, 'needed'],
-      [2, 'ahead'],
-      [3, 'ahead'],
-    ]);
-
-    // An episode in progress is not watched yet: its request is the next one
-    await unwatch(1);
-    expect(await gates()).toEqual([
-      [1, 'needed'],
-      [2, 'ahead'],
-      [3, 'ahead'],
-    ]);
-
-    // A skipped episode stays wanted
-    await watch(2);
-    expect(await gates()).toEqual([
-      [1, 'needed'],
-      [2, 'needed'],
-      [3, 'needed'],
-    ]);
-  });
-
-  it('counts the approved requests only', async () => {
-    await setRule({ keepNext: 1 });
-    await select(0, 'pack');
-    await insertUnapproved(1);
-    await requestEpisodes([2]);
-
-    // A request that waits for approval takes no place in the window
-    expect(await gates()).toEqual([
-      [1, 'waiting'],
-      [2, 'needed'],
-    ]);
-  });
-
-  it('lets a request through only with a source, which takes its place in the window all the same', async () => {
+  it('requests the next episodes that have a source as the user watches, and requests them again', async () => {
     await setRule({ keepNext: 2 });
-    await requestEpisodes([1, 2, 3]);
+    expect(await requested()).toEqual([]);
+
+    // A source is how the user says what to get
+    await select(0, 'pack');
+    expect(await requested()).toEqual([1, 2]);
+    expect(await reconciled()).toEqual([1, 2]);
+
+    await forgetJobs();
+    await watch(1);
+    expect(await requested()).toEqual([1, 2, 3]);
+    expect(await reconciled()).toEqual([3]);
+
+    // A request download ahead makes is made again when it is deleted
+    await forgetJobs();
+    const [, second] = await rows();
+    await unrequestEpisodes([2]);
+    expect(await requested()).toEqual([1, 2, 3]);
+    expect(await reconciled()).toEqual([2, `gone:${second.id}`]);
+
+    // An episode in progress is not watched, and an episode marked unwatched
+    // is the next one again: nothing ahead of it goes
+    await watch(2);
+    await unwatch(3);
+    expect(await requested()).toEqual([1, 2, 3, 4]);
+    await unwatch(1);
+    expect(await requested()).toEqual([1, 2, 3, 4]);
+  });
+
+  it('requests nothing for the watched episodes after the next one, and nothing without a source', async () => {
+    await setRule({ keepNext: 3 });
+    await watch(2);
     await select(2, 'episode');
     await select(3, 'episode');
-    expect(await gates()).toEqual([
-      [1, 'ahead'],
-      [2, 'needed'],
-      [3, 'ahead'],
-    ]);
 
-    // The season's torrent gives the first its source; the third stays
-    // past the window
-    await select(0, 'pack');
-    expect(await gates()).toEqual([
-      [1, 'needed'],
-      [2, 'needed'],
-      [3, 'ahead'],
-    ]);
+    // The first episode is the next one and has no source, the second is watched
+    expect(await requested()).toEqual([3]);
+
+    // A request made by hand stays, wherever it is
+    await requestEpisodes([4]);
+    expect(await requested()).toEqual([3, 4]);
   });
 
-  it('deletes the watched requests that are not among the last ones', async () => {
-    await setRule({ keepWatched: 1 });
-    await select(0, 'pack');
+  it('deletes the requests before the episodes the keep settings keep, counted from the next episode', async () => {
     await requestEpisodes([1, 2, 3, 4]);
-
+    await setRule({ keepWatched: 1 });
     await watch(1);
     await watch(2);
+    expect(await requested()).toEqual([2, 3, 4]);
+
+    // An episode watched out of order comes after the next one
+    await watch(4);
+    expect(await requested()).toEqual([2, 3, 4]);
+
+    // With everything watched the next episode comes after the last one,
+    // and the library lets go of what the deleted requests had
+    await forgetJobs();
     await watch(3);
-    expect(await gates()).toEqual([
-      [3, 'needed'],
-      [4, 'needed'],
+    expect(await requested()).toEqual([4]);
+    expect(await reconciled()).toEqual([
+      expect.stringMatching(/^gone:/),
+      expect.stringMatching(/^gone:/),
     ]);
-
-    // Nothing is kept once nothing is left to watch
-    await watch(4);
-    expect(await gates()).toEqual([]);
   });
 
-  it('keeps the last watched requests only while there is more to watch after them', async () => {
-    await setRule({ keepWatched: 1 });
-    await select(0, 'pack');
+  it('keeps the requests of the episodes watched lately', async () => {
     await requestEpisodes([1, 2, 3, 4]);
-
-    // A skipped episode is not something left to watch
-    await watch(2);
-    await watch(3);
-    await watch(4);
-    expect(await gates()).toEqual([[1, 'needed']]);
-  });
-
-  it('deletes the watched requests that were not watched lately', async () => {
     await setRule({ keepWatchedHours: 24 });
-    await select(0, 'pack');
-    await requestEpisodes([1, 2, 3, 4]);
 
     await watch(1, hoursAgo(30));
-    await watch(3, hoursAgo(20));
-    expect(await gates()).toEqual([
-      [2, 'needed'],
-      [3, 'needed'],
-      [4, 'needed'],
-    ]);
+    await watch(2, hoursAgo(20));
+    expect(await requested()).toEqual([2, 3, 4]);
 
     // The limit expires with time
-    await setRule({ keepWatchedHours: 20 });
-    expect(await gates()).toEqual([
-      [2, 'needed'],
-      [4, 'needed'],
-    ]);
+    await setRule({ keepWatchedHours: 12 });
+    expect(await requested()).toEqual([3, 4]);
 
     // An episode watched before the time was stored was watched long ago
-    await watch(2, null);
-    expect(await gates()).toEqual([[4, 'needed']]);
+    await watch(3, null);
+    expect(await requested()).toEqual([4]);
   });
 
   it('deletes with both limits only what neither of them keeps', async () => {
-    await setRule({ keepWatched: 1, keepWatchedHours: 24 });
-    await select(0, 'pack');
     await requestEpisodes([1, 2, 3, 4]);
+    await setRule({ keepWatched: 1, keepWatchedHours: 24 });
 
     await watch(1, hoursAgo(30));
     await watch(2, hoursAgo(20));
     await watch(3, hoursAgo(25));
-    expect(await gates()).toEqual([
-      [2, 'needed'],
-      [3, 'needed'],
-      [4, 'needed'],
-    ]);
-
-    // The time limit goes on keeping what was watched lately after the end
-    await watch(4);
-    expect(await gates()).toEqual([
-      [2, 'needed'],
-      [4, 'needed'],
-    ]);
+    expect(await requested()).toEqual([2, 3, 4]);
   });
 
-  it('keeps a pinned request whatever the keep settings say, and counts it among the last watched ones', async () => {
-    await setRule({ keepWatched: 1, keepWatchedHours: 24 });
-    await select(0, 'pack');
+  it('keeps a pinned request whatever the keep settings say, and a request they delete only when it is made pinned', async () => {
     await requestEpisodes([1, 2, 3, 4]);
-    // Pins the request of an episode that has one, and requests the other pinned
-    await unrequestEpisodes([3]);
-    await requestEpisodes([1, 3], true);
-    expect((await rows()).map((r) => [r.episode, r.pinned])).toEqual([
+    await requestEpisodes([1], true);
+    await setRule({ keepWatched: 1 });
+    await watch(1);
+    await watch(2);
+    await watch(3);
+    expect(await pinned()).toEqual([
       [1, true],
-      [2, false],
-      [3, true],
+      [3, false],
+      [4, false],
+    ]);
+
+    // A request of an episode before the kept ones is gone as it is made
+    await requestEpisodes([2]);
+    expect(await requested()).toEqual([1, 3, 4]);
+    await requestEpisodes([2], true);
+    expect(await pinned()).toEqual([
+      [1, true],
+      [2, true],
+      [3, false],
       [4, false],
     ]);
 
     // Requesting again leaves the pin
-    await requestEpisodes([1]);
-    await watch(1, hoursAgo(30));
-    await watch(2, hoursAgo(30));
-    await watch(3, hoursAgo(30));
-    // Episode 3 is the last watched one, pinned or not, so episode 2 goes
-    expect(await gates()).toEqual([
-      [1, 'needed'],
-      [3, 'needed'],
-      [4, 'needed'],
-    ]);
+    await requestEpisodes([2]);
+    expect(await requested()).toEqual([1, 2, 3, 4]);
 
     // Unpinned, a request is the rule's again, at once
     await forgetJobs();
     await requestEpisodes([1], false);
-    expect(await gates()).toEqual([
-      [3, 'needed'],
-      [4, 'needed'],
-    ]);
+    expect(await requested()).toEqual([2, 3, 4]);
     expect(await reconciled()).toEqual([expect.stringMatching(/^gone:/)]);
-
-    await watch(4, hoursAgo(30));
-    expect((await rows()).map((r) => [r.episode, r.pinned])).toEqual([
-      [3, true],
-    ]);
   });
 
-  it('deletes nothing without a keep setting', async () => {
-    await setRule({ keepNext: 1 });
-    await select(0, 'pack');
+  it('deletes nothing without a keep setting, and nothing without a rule', async () => {
     await requestEpisodes([1, 2]);
-
     await watch(1, hoursAgo(100));
     await watch(2, hoursAgo(100));
-    expect(await gates()).toEqual([
-      [1, 'needed'],
-      [2, 'needed'],
-    ]);
+    expect(await requested()).toEqual([1, 2]);
+
+    await setRule({ keepNext: 1 });
+    expect(await requested()).toEqual([1, 2]);
   });
 
   it('makes a file the source of an episode', async () => {
@@ -664,11 +550,11 @@ describe('RequestsService', () => {
       { season: 1, episode: 2, kind: 'file', mediaFileId: 'file-1' },
     ]);
     expect(await sourceOf(2)).toEqual({ kind: 'file', mediaFileId: 'file-1' });
-    expect(await gates()).toEqual([[2, 'needed']]);
+    expect(await requested()).toEqual([2]);
     expect(await reconciled()).toEqual([2]);
   });
 
-  it('requests the episodes of files for a user, needed and pointed at the files', async () => {
+  it('requests the episodes of files for a user, pointed at the files', async () => {
     await insertUnapproved(2);
     const file = (id: string, mediaType: MediaType, episode = 1) => ({
       id,
@@ -691,10 +577,10 @@ describe('RequestsService', () => {
       ),
     ).toEqual({ requests: 3, skipped: 1 });
 
-    // The request that waited for approval is let through too
-    expect(await gates()).toEqual([
-      [2, 'needed'],
-      [3, 'needed'],
+    // The request that waited for approval is approved too
+    expect((await rows()).map((r) => [r.episode, r.approved])).toEqual([
+      [2, true],
+      [3, true],
     ]);
     // The first file of an episode gets it
     expect(await sourceOf(2)).toEqual({ kind: 'file', mediaFileId: 'f1' });
@@ -704,7 +590,6 @@ describe('RequestsService', () => {
       requests.describeMovieRequests(userId, MOVIE),
     );
     expect(movie).toMatchObject({ approved: true });
-    expect(movie.neededSince).toBeTruthy();
     expect(
       (await request(() => requests.readRequestWithSource(orm.em, movie.id)))
         .source,
@@ -723,7 +608,7 @@ describe('RequestsService', () => {
         .fork()
         .transactional((tx) => requests.deleteRequests(tx, [first.id])),
     ).toBe(1);
-    expect(await gates()).toEqual([[2, 'needed']]);
+    expect(await requested()).toEqual([2]);
     expect(await reconciled()).toEqual([`gone:${first.id}`]);
 
     await forgetJobs();
@@ -743,7 +628,7 @@ describe('RequestsService', () => {
     expect(await reconciled()).toEqual([1, 2]);
   });
 
-  it('requests a movie, which is needed once it has a source, and keeps it as long as its rule says', async () => {
+  it('requests a movie, and keeps it as long as its rule says', async () => {
     const readMovie = async () => {
       const { request: row } = await request(() =>
         requests.describeMovieRequests(userId, MOVIE),
@@ -768,13 +653,11 @@ describe('RequestsService', () => {
       episode: 0,
       approved: true,
     });
-    expect(created.neededSince).toBeFalsy();
     expect((await readMovie()).source).toBeUndefined();
-    expect(await reconciled()).toEqual([]);
+    expect(await reconciled()).toEqual([`gone:${created.id}`]);
 
     // A torrent picked for the movie is wanted for the movie itself
     await request(() => requestSources.selectRelease(movieTarget(), 'episode'));
-    expect((await readMovie()).neededSince).toBeTruthy();
     expect((await readMovie()).source).toMatchObject({
       kind: 'torrent',
       release: { infoHash: EPISODE },
@@ -788,7 +671,7 @@ describe('RequestsService', () => {
     expect(await movieRule()).toBeNull();
     expect(await reconciled()).toEqual([`gone:${created.id}`]);
 
-    // A file instead, then nothing: the request stays needed without a source
+    // A file instead, then nothing: the request stays without a source
     await request(() => requestSources.selectFile(movieTarget(), 'f1'));
     expect((await readMovie()).source).toEqual({
       kind: 'file',
@@ -798,7 +681,6 @@ describe('RequestsService', () => {
       await request(() => requestSources.clearSelection(movieTarget())),
     ).toBe(true);
     expect((await readMovie()).source).toBeUndefined();
-    expect((await readMovie()).neededSince).toBeTruthy();
     expect(await movieRule()).toBeNull();
 
     // The rule of a movie keeps a watched one for a time

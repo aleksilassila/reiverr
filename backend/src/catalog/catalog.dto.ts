@@ -144,7 +144,7 @@ export enum MyListOrder {
 }
 
 export enum MyListStatus {
-  /** With an aired episode after the last watched one, or an unwatched movie */
+  /** With a next episode that has aired, or an unwatched movie */
   Unwatched = 'unwatched',
   /** Everything aired watched */
   Watched = 'watched',
@@ -194,7 +194,7 @@ export class CatalogTitleDto extends CatalogItemDto {
     type: CatalogNextEpisodeDto,
     required: false,
     description:
-      'The first unwatched episode after the one the user watched last of a series; absent for a movie, and when nothing is left to watch or the user has nothing of the series yet',
+      'The first episode of a series the user has not watched; absent for a movie, and when nothing is left to watch or the user has nothing of the series yet',
   })
   nextEpisode?: CatalogNextEpisodeDto;
 }
