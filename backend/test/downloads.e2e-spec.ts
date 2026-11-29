@@ -1,5 +1,6 @@
 import { MikroORM } from '@mikro-orm/core';
 import { MIKRO_ORM_MODULE_OPTIONS } from '@mikro-orm/nestjs';
+import { EntityManager } from '@mikro-orm/sqlite';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import {
@@ -42,6 +43,7 @@ import {
 } from '../src/requests/requests.dto.js';
 import { LogEntry, LogType } from '../src/server-log/log-entry.entity.js';
 import { FakeEngine, magnetFiles } from './fake-engine.js';
+import { assertInvariants } from './invariants.js';
 import { MediaView, movieView, seriesView } from './title-view.js';
 import { createTorrent } from './torrent-fixture.js';
 
@@ -384,6 +386,13 @@ describe('Series downloads (e2e)', () => {
         cleanup: 'daily',
       })
       .expect(200);
+  });
+
+  // Whatever a case did, the rows of the three modules agree once the jobs
+  // have run
+  afterEach(async () => {
+    await settle();
+    await assertInvariants(app.get(EntityManager).fork());
   });
 
   afterAll(async () => {

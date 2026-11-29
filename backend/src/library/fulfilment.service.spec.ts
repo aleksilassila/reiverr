@@ -10,6 +10,7 @@ import {
 import * as path from 'node:path';
 import parseTorrent from 'parse-torrent';
 import { FakeEngine, magnetFiles } from '../../test/fake-engine.js';
+import { assertInvariants } from '../../test/invariants.js';
 import { movieView, seriesView } from '../../test/title-view.js';
 import { createTorrent } from '../../test/torrent-fixture.js';
 import { MediaType } from '../common/common.dto.js';
@@ -472,6 +473,11 @@ describe('FulfilmentService', () => {
   });
 
   afterEach(async () => {
+    // Whatever a case did, the rows of the three modules agree once the
+    // jobs have run
+    await settle();
+    await assertInvariants(orm.em.fork());
+
     await orm.close();
     rmSync(dirs.root, { recursive: true, force: true });
   });
@@ -877,6 +883,19 @@ describe('FulfilmentService', () => {
       requestId: 'gone',
       torrentItemId: 'torrent-item',
       updatedAt: new Date(),
+    });
+    await em.insert(MediaFile, {
+      id: 'some-file',
+      path: path.join(dirs.library, 'some-file.mkv'),
+      mediaType: MediaType.Series,
+      tmdbId: TMDB_ID,
+      season: 1,
+      episode: 2,
+      lastEpisode: 2,
+      size: 1,
+      modifiedAt: new Date(),
+      managed: false,
+      createdAt: new Date(),
     });
     await em.insert(RequestBinding, {
       requestId: second.id,
