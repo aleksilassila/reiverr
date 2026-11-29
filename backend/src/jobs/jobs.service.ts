@@ -11,12 +11,6 @@ import { EventsService } from '../events/events.service.js';
 import { Job, JobStatus } from './job.entity.js';
 import { JOB_KEYS, JobPayloads, JobType } from './job-types.js';
 
-export interface JobContext {
-  job: Job;
-  /** The entity manager of the job, a fresh one for every run */
-  em: EntityManager;
-}
-
 export interface JobDefinition<T extends JobType> {
   /** How many jobs of the type run at a time, 1 by default */
   concurrency?: number;
@@ -32,7 +26,12 @@ export interface JobDefinition<T extends JobType> {
    * at the next start instead of running then
    */
   dropAtRestart?: boolean;
-  run: (payload: JobPayloads[T], context: JobContext) => Promise<void>;
+  /**
+   * Runs in a request context of its own, as a unit of work: the injected
+   * entity manager is the job's, and the clients are told what it changed
+   * when it is done
+   */
+  run: (payload: JobPayloads[T]) => Promise<void>;
 }
 
 const POLL_INTERVAL = 1000;
@@ -269,7 +268,7 @@ export class JobsService implements OnModuleDestroy {
   }
 
   async purge(): Promise<void> {
-    await this.em.fork().nativeDelete(Job, {
+    await this.em.nativeDelete(Job, {
       status: { $in: [JobStatus.Failed, JobStatus.Completed] },
       finishedAt: { $lt: new Date(Date.now() - FAILED_KEPT_FOR) },
     });
@@ -363,12 +362,7 @@ export class JobsService implements OnModuleDestroy {
 
     // A job is a unit of work: the clients are told what it changed when it is done
     const run = RequestContext.create(this.em, () =>
-      this.events.run(() =>
-        definition.run(job.payload, {
-          job,
-          em: RequestContext.getEntityManager() as EntityManager,
-        }),
-      ),
+      this.events.run(() => definition.run(job.payload)),
     );
     const settled = run
       .then(

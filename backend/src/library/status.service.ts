@@ -43,13 +43,11 @@ export class StatusService {
     mediaType,
     tmdbId,
   }: Pair): Promise<SeriesStatusDto> {
-    const em = this.em.fork();
-    const requests = await this.requestsService.findRequestsWithSources(em, {
-      userId,
-      mediaType,
-      tmdbId,
-    });
-    const files = await em.find(
+    const requests = await this.requestsService.findRequestsWithSources(
+      this.em,
+      { userId, mediaType, tmdbId },
+    );
+    const files = await this.em.find(
       MediaFile,
       { mediaType, tmdbId },
       { ...READ, orderBy: { path: 'asc' } },
@@ -59,8 +57,8 @@ export class StatusService {
     await this.scanService.requestScan(mediaType, tmdbId);
 
     return {
-      fulfilments: await this.describeFulfilments(em, requests),
-      files: await this.describeFiles(em, files),
+      fulfilments: await this.describeFulfilments(requests),
+      files: await this.describeFiles(files),
     };
   }
 
@@ -83,10 +81,9 @@ export class StatusService {
 
   /** The requests that have a binding, and the active ones without one */
   private async describeFulfilments(
-    em: EntityManager,
     requests: RequestWithSource[],
   ): Promise<FulfilmentStatusDto[]> {
-    const bindings = await em.find(
+    const bindings = await this.em.find(
       RequestBinding,
       { requestId: { $in: requests.map((request) => request.id) } },
       READ,
@@ -99,11 +96,8 @@ export class StatusService {
   }
 
   /** The files of a title, with when the next cleanup deletes the managed ones no request of anyone holds */
-  private async describeFiles(
-    em: EntityManager,
-    files: MediaFile[],
-  ): Promise<MediaFileDto[]> {
-    const bindings = await em.find(
+  private async describeFiles(files: MediaFile[]): Promise<MediaFileDto[]> {
+    const bindings = await this.em.find(
       RequestBinding,
       { mediaFileId: { $in: files.map((file) => file.id) } },
       { ...READ, fields: ['mediaFileId'] },

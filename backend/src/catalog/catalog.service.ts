@@ -87,14 +87,13 @@ export class CatalogService {
       pagination: PaginationDto;
     },
   ): Promise<PaginatedResponseDto<CatalogTitleDto>> {
-    const em = this.em.fork();
     const { page, itemsPerPage } = options.pagination;
     const status = myListStatusFilter(options.status);
     const availability = myListAvailabilityFilter(options.availability);
 
     // The rows (ts) are the user's; the filters read the stamped next episode
     const titles = () => {
-      const builder = em
+      const builder = this.em
         .createQueryBuilder(TitleState, 'ts')
         .leftJoin(sql.ref('movie_metadata'), 'mm', {
           'mm.tmdb_id': sql.ref('ts.tmdb_id'),
@@ -160,8 +159,8 @@ export class CatalogService {
         })[]
       >();
 
-    const files = await this.findFiles(em, rows);
-    const tmdbItems = await this.metadataService.findTmdbItems(em, rows);
+    const files = await this.findFiles(rows);
+    const tmdbItems = await this.metadataService.findTmdbItems(this.em, rows);
     const { cleanup } = await this.libraryService.getSettings();
     const nextCleanup = getNextCleanup(new Date(), cleanup);
 
@@ -215,9 +214,8 @@ export class CatalogService {
       direction?: OrderDirection;
     },
   ): Promise<CatalogDownloadDto[]> {
-    const em = this.em.fork();
     const torrents = await this.downloadsService.describeDownloads();
-    const waitedFor = await this.findWaitedTorrentItems(em, userId);
+    const waitedFor = await this.findWaitedTorrentItems(userId);
 
     // A torrent downloads the torrent items of it that are not released, all of one title
     type Download = Omit<CatalogDownloadDto, 'tmdbItem'> & { addedAt: number };
@@ -252,7 +250,10 @@ export class CatalogService {
       });
     }
 
-    const tmdbItems = await this.metadataService.findTmdbItems(em, downloads);
+    const tmdbItems = await this.metadataService.findTmdbItems(
+      this.em,
+      downloads,
+    );
     // The name of the title, for the letter and the name order; without one a title is '': first by name, under '#'
     const nameOf = (download: Download) => {
       const item = tmdbItems.get(titleKey(download))!;
@@ -307,18 +308,15 @@ export class CatalogService {
   }
 
   /** The ids of the torrent items that the requests of the user wait for */
-  private async findWaitedTorrentItems(
-    em: EntityManager,
-    userId: string,
-  ): Promise<Set<string>> {
-    const requests = await em.find(
+  private async findWaitedTorrentItems(userId: string): Promise<Set<string>> {
+    const requests = await this.em.find(
       MediaRequest,
       { userId },
       { ...READ, fields: ['id'] },
     );
     if (!requests.length) return new Set();
 
-    const bindings = await em.find(
+    const bindings = await this.em.find(
       RequestBinding,
       {
         requestId: { $in: requests.map((request) => request.id) },
@@ -352,7 +350,6 @@ export class CatalogService {
       pagination: PaginationDto;
     },
   ): Promise<PaginatedResponseDto<CatalogTitleOnDiskDto>> {
-    const em = this.em.fork();
     const { page, itemsPerPage } = options.pagination;
     const requestedOnly = options.status === OnDiskStatus.Requested;
 
@@ -369,7 +366,7 @@ export class CatalogService {
 
     // The rows are the files (mf), grouped by title below; the filters hold for every file of a title
     const titles = () => {
-      const builder = em
+      const builder = this.em
         .createQueryBuilder(MediaFile, 'mf')
         .leftJoin(sql.ref('movie_metadata'), 'mm', {
           'mm.tmdb_id': sql.ref('mf.tmdb_id'),
@@ -452,7 +449,7 @@ export class CatalogService {
         })[]
       >();
 
-    const tmdbItems = await this.metadataService.findTmdbItems(em, rows);
+    const tmdbItems = await this.metadataService.findTmdbItems(this.em, rows);
     const items: CatalogTitleOnDiskDto[] = [];
     for (const row of rows) {
       items.push({
@@ -479,13 +476,10 @@ export class CatalogService {
   }
 
   /** The files of the titles in the library, by key, for the count of episodes on disk */
-  private async findFiles(
-    em: EntityManager,
-    titles: Title[],
-  ): Promise<Map<string, TitleFile[]>> {
+  private async findFiles(titles: Title[]): Promise<Map<string, TitleFile[]>> {
     if (!titles.length) return new Map();
 
-    const files = await em.find(
+    const files = await this.em.find(
       MediaFile,
       { $or: titles.map(({ mediaType, tmdbId }) => ({ mediaType, tmdbId })) },
       {

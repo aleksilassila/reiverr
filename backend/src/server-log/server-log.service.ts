@@ -1,7 +1,3 @@
-import {
-  CreateRequestContext,
-  EnsureRequestContext,
-} from '@mikro-orm/decorators/legacy';
 import { EntityManager } from '@mikro-orm/sqlite';
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { PaginatedResponseDto, PaginationDto } from '../common/common.dto.js';
@@ -79,7 +75,6 @@ export class ServerLogService {
    * Keeps a record of something the server did, and prints it. Outside
    * transactions, as the settings; inside one, writeIn
    */
-  @EnsureRequestContext()
   async write(
     type: LogType,
     message: string,
@@ -106,7 +101,6 @@ export class ServerLogService {
   }
 
   /** Deletes the entries that are older or more than the settings keep */
-  @CreateRequestContext()
   async purge(): Promise<void> {
     const { maxEntries, maxAgeDays } = await this.getSettings();
     let purged = 0;

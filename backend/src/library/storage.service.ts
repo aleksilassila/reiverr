@@ -75,11 +75,9 @@ export class StorageService {
 
   /** The quota of a user and what their requests take */
   async describeUser(userId: string): Promise<StorageUsageDto> {
-    const em = this.em.fork();
-
     return {
-      quotaBytes: await this.usersService.getQuota(em, userId),
-      ...(await this.findUsage(em, userId)),
+      quotaBytes: await this.usersService.getQuota(this.em, userId),
+      ...(await this.findUsage(this.em, userId)),
     };
   }
 

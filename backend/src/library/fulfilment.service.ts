@@ -3,7 +3,7 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import { MediaType, Title, titleOf } from '../common/common.dto.js';
 import { DownloadsService } from '../downloads/downloads.service.js';
 import { EventsService } from '../events/events.service.js';
-import { JobContext, JobsService } from '../jobs/jobs.service.js';
+import { JobsService } from '../jobs/jobs.service.js';
 import { MetadataService } from '../metadata/metadata.service.js';
 import { mediaOf } from '../requests/requests.utils.js';
 import { RequestsService } from '../requests/requests.service.js';
@@ -80,11 +80,10 @@ export class FulfilmentService implements OnModuleInit {
     this.jobs.define('library.reconcileBinding', {
       concurrency: 4,
       retry: true,
-      run: ({ requestId }, context) =>
-        this.reconcileBinding(requestId, context),
+      run: ({ requestId }) => this.reconcileBinding(requestId),
     });
     this.jobs.define('library.sweepRequests', {
-      run: (payload, context) => this.sweep(context.em),
+      run: () => this.sweep(),
     });
   }
 
@@ -106,8 +105,8 @@ export class FulfilmentService implements OnModuleInit {
    * disk limit has only that error on its binding, so this is how it gets
    * what it wants once there is room.
    */
-  async sweep(em: EntityManager): Promise<void> {
-    await em.transactional(async (tx) => {
+  async sweep(): Promise<void> {
+    await this.em.transactional(async (tx) => {
       const requests = await this.requestsService.findRequests(tx);
       const bindings = await tx.find(
         RequestBinding,
@@ -166,15 +165,12 @@ export class FulfilmentService implements OnModuleInit {
    *      - else keep the download if it is under way, else start it if user
    *        has quota and the disk is not full, else record why
    */
-  private async reconcileBinding(
-    requestId: string,
-    context: JobContext,
-  ): Promise<void> {
+  private async reconcileBinding(requestId: string): Promise<void> {
     // Read and measured outside the transaction: the settings are read
     // outside it, and the disk is not what the transaction keeps consistent
     const diskFull = await this.storage.isDiskFull();
 
-    await context.em.transactional(async (tx) => {
+    await this.em.transactional(async (tx) => {
       const request = await this.requestsService.readRequestWithSource(
         tx,
         requestId,

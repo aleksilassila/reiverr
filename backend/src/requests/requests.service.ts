@@ -140,29 +140,20 @@ export class RequestsService {
   /**
    * An hours limit expires with time, a series gets episodes, and whatever
    * a writer missed is right by the morning: before the cleanup hour. Every
-   * pair with a rule is its own transaction, as it is for the writers; the
-   * run is one unit of work, whose events go out when it is done.
+   * pair with a rule is its own transaction, as it is for the writers.
    */
-  reconcileAllRequests(): Promise<void> {
-    return this.events.run(async () => {
-      const rows: {
-        user_id: string;
-        media_type: MediaType;
-        tmdb_id: string;
-      }[] = await this.em
-        .fork()
-        .execute('select user_id, media_type, tmdb_id from request_rule');
+  async reconcileAllRequests(): Promise<void> {
+    const rules = await this.em.find(
+      RequestRule,
+      {},
+      { ...READ, fields: ['userId', 'mediaType', 'tmdbId'] },
+    );
 
-      for (const row of rows) {
-        await this.em.fork().transactional((tx) =>
-          this.reconcileRequests(tx, {
-            userId: row.user_id,
-            mediaType: row.media_type,
-            tmdbId: row.tmdb_id,
-          }),
-        );
-      }
-    });
+    for (const { userId, mediaType, tmdbId } of rules) {
+      await this.em.transactional((tx) =>
+        this.reconcileRequests(tx, { userId, mediaType, tmdbId }),
+      );
+    }
   }
 
   /** Tells the library that requests changed, in the caller's transaction */

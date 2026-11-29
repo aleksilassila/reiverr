@@ -75,7 +75,7 @@ export class ScanService implements OnModuleInit {
     const { movieFolders, seriesFolders } =
       await this.libraryService.getSettings();
 
-    await this.em.fork().transactional(async (tx) => {
+    await this.em.transactional(async (tx) => {
       for (const folder of [
         ...libraryFolderPaths(seriesFolders),
         ...libraryFolderPaths(movieFolders),

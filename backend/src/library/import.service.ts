@@ -7,7 +7,7 @@ import { MediaType, titleOf } from '../common/common.dto.js';
 import { DownloadsService } from '../downloads/downloads.service.js';
 import { EventsService } from '../events/events.service.js';
 import { JobPayloads } from '../jobs/job-types.js';
-import { JobContext, JobsService } from '../jobs/jobs.service.js';
+import { JobsService } from '../jobs/jobs.service.js';
 import { FulfilmentService } from './fulfilment.service.js';
 import { LibraryService } from './library.service.js';
 import {
@@ -77,7 +77,7 @@ export class ImportService implements OnModuleInit {
       retry: true,
       // A library that was not mounted is noticed soon after it is again
       maxRetryDelay: 5 * 60 * 1000,
-      run: (payload, context) => this.importTorrentItem(payload, context),
+      run: (payload) => this.importTorrentItem(payload),
     });
   }
 
@@ -91,19 +91,19 @@ export class ImportService implements OnModuleInit {
    * the torrent enqueues the import again. Either way the clients that show the
    * title are told.
    */
-  private async importTorrentItem(
-    { infoHash, torrentItemId }: JobPayloads['library.importTorrentItem'],
-    context: JobContext,
-  ): Promise<void> {
+  private async importTorrentItem({
+    infoHash,
+    torrentItemId,
+  }: JobPayloads['library.importTorrentItem']): Promise<void> {
     const [torrentItem] = await this.downloadsService.findTorrentItems(
-      context.em,
+      this.em,
       [torrentItemId],
     );
     if (!torrentItem || torrentItem.releasedAt || !torrentItem.completedAt)
       return;
 
     const file = await this.downloadsService.getTorrentItemFile(
-      context.em,
+      this.em,
       torrentItemId,
     );
     if (!file)
@@ -137,7 +137,7 @@ export class ImportService implements OnModuleInit {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.warn(`Importing "${file.path}" failed: ${message}`);
       await this.fulfilment.torrentItemImportFailed(
-        context.em,
+        this.em,
         torrentItemId,
         message,
       );
@@ -147,7 +147,7 @@ export class ImportService implements OnModuleInit {
 
     // Indexed and handed over at once: the row is never a managed file that
     // nothing holds, which a cleanup would delete
-    await context.em.transactional(async (tx) => {
+    await this.em.transactional(async (tx) => {
       const imported = await this.indexImportedFile(tx, placed);
       await this.fulfilment.torrentItemImported(tx, torrentItemId, imported.id);
     });

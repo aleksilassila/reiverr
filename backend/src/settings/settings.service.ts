@@ -1,13 +1,11 @@
-import { EnsureRequestContext } from '@mikro-orm/decorators/legacy';
 import { EntityManager } from '@mikro-orm/sqlite';
 import { Injectable } from '@nestjs/common';
 import { assertOutsideTransaction } from '../common/transaction.utils.js';
 import { Settings } from './settings.entity.js';
 
 /**
- * The settings are read and saved outside transactions: without a request
- * context, as at boot or in a cron job, EnsureRequestContext gives a method
- * an entity manager of its own, which would wait on the transaction
+ * The settings, a key to a JSON value each. They are read and saved outside
+ * transactions.
  */
 @Injectable()
 export class SettingsService {
@@ -18,7 +16,6 @@ export class SettingsService {
    * @param key The setting key
    * @returns The setting value or undefined if not found
    */
-  @EnsureRequestContext()
   async getValue<TReturn = any>(key: string): Promise<TReturn | undefined> {
     assertOutsideTransaction(`Reading the setting "${key}"`);
     const setting = await this.em.findOne(
@@ -35,7 +32,6 @@ export class SettingsService {
    * @param value The value to save (will be stored as JSON)
    * @returns The saved setting
    */
-  @EnsureRequestContext()
   async saveValue<TReturn = any>(
     key: string,
     value: TReturn,
@@ -69,7 +65,6 @@ export class SettingsService {
    * Delete a setting by key
    * @param key The setting key to delete
    */
-  @EnsureRequestContext()
   async deleteValue(key: string): Promise<void> {
     assertOutsideTransaction(`Deleting the setting "${key}"`);
     await this.em.nativeDelete(Settings, { key });
@@ -79,7 +74,6 @@ export class SettingsService {
    * Get all settings
    * @returns All settings
    */
-  @EnsureRequestContext()
   async getAllSettings(): Promise<Settings[]> {
     assertOutsideTransaction('Reading the settings');
     return this.em.findAll(Settings, { disableIdentityMap: true });

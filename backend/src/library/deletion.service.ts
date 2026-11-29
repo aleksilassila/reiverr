@@ -293,7 +293,7 @@ export class DeletionService implements OnModuleInit {
       return unheld;
     }
 
-    await this.em.fork().transactional(async (tx) => {
+    await this.em.transactional(async (tx) => {
       for (const title of titles) {
         await this.jobs.enqueue(tx, 'library.cleanUpTitle', title);
       }

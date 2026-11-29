@@ -562,12 +562,12 @@ describe('FulfilmentService', () => {
     ]);
 
     // Looking at it again with nothing changed writes nothing
-    await hub.fulfilment.sweep(orm.em.fork());
+    await hub.fulfilment.sweep();
     await settle();
     expect((await row()).updatedAt).toEqual(updatedAt);
 
     await setQuota(null);
-    await hub.fulfilment.sweep(orm.em.fork());
+    await hub.fulfilment.sweep();
     await settle();
     expect(await fulfilments()).toEqual([{ requestId, status: 'downloading' }]);
     expect(await row()).toMatchObject({ error: null, errorMessage: null });
@@ -885,7 +885,7 @@ describe('FulfilmentService', () => {
       updatedAt: new Date(),
     });
 
-    await hub.fulfilment.sweep(orm.em.fork());
+    await hub.fulfilment.sweep();
 
     expect(
       (await queued('library.reconcileBinding'))
@@ -944,7 +944,7 @@ describe('FulfilmentService', () => {
 
     // Nothing is taken back for being over a quota that is lowered
     await setQuota(1);
-    await hub.fulfilment.sweep(orm.em.fork());
+    await hub.fulfilment.sweep();
     await settle();
     expect(await bindings()).toEqual([
       [1, null, 'file:1111', null],
@@ -970,7 +970,7 @@ describe('FulfilmentService', () => {
     expect(await statuses()).toEqual([[1, 'over-quota', true]]);
 
     await setQuota(7);
-    await hub.fulfilment.sweep(orm.em.fork());
+    await hub.fulfilment.sweep();
     await settle();
     expect(await bindings()).toEqual([[1, null, 'file:1111', null]]);
     expect(await usage()).toEqual({ heldBytes: 7, pendingBytes: 0 });
@@ -987,7 +987,7 @@ describe('FulfilmentService', () => {
     );
 
     await setQuota(50);
-    await hub.fulfilment.sweep(orm.em.fork());
+    await hub.fulfilment.sweep();
     await settle();
     expect(await bindings()).toEqual([
       [1, `torrentItem:${EPISODE.slice(0, 4)}`, null, null],

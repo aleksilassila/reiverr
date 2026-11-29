@@ -1,3 +1,4 @@
+import { RequestContext } from '@mikro-orm/core';
 import { EntityManager, raw } from '@mikro-orm/sqlite';
 import {
   BeforeApplicationShutdown,
@@ -29,6 +30,9 @@ interface Entry {
  * The torrents that run in the engine. It decides nothing: only the job of a
  * torrent starts, changes or stops it, and a change the engine reports is
  * turned into that job. It is the only one that adds to the transfer counters.
+ * Its timer, the callbacks of the engine and the shutdown start outside any
+ * request or job, so each of them is a unit of work with a request context
+ * of its own (`unit`).
  */
 @Injectable()
 export class TorrentRuntime
@@ -47,7 +51,7 @@ export class TorrentRuntime
 
   onApplicationBootstrap() {
     this.timer = setInterval(() => {
-      this.flushAll().catch((error) =>
+      this.unit(() => this.flushAll()).catch((error) =>
         this.logger.error(`Storing the counters failed: ${error.message}`),
       );
     }, FLUSH_INTERVAL);
@@ -58,10 +62,12 @@ export class TorrentRuntime
   async beforeApplicationShutdown(): Promise<void> {
     this.stopping = true;
     clearInterval(this.timer);
-    await Promise.all(
-      [...this.entries].map(([infoHash, entry]) =>
-        this.remove(infoHash, entry).catch((error) =>
-          this.logger.error(`Stopping ${infoHash} failed: ${error.message}`),
+    await this.unit(() =>
+      Promise.all(
+        [...this.entries].map(([infoHash, entry]) =>
+          this.remove(infoHash, entry).catch((error) =>
+            this.logger.error(`Stopping ${infoHash} failed: ${error.message}`),
+          ),
         ),
       ),
     );
@@ -134,7 +140,7 @@ export class TorrentRuntime
     });
     if (!changed.length) return;
 
-    await this.em.fork().transactional(async (tx) => {
+    await this.em.transactional(async (tx) => {
       for (const { infoHash, delta, seeding } of changed) {
         await this.writeDelta(tx, infoHash, delta);
         if (seeding) {
@@ -161,9 +167,7 @@ export class TorrentRuntime
     const delta = this.takeDelta(entry, entry.handle.getState().stats);
     if (!delta.downloaded && !delta.uploaded) return;
 
-    await this.em
-      .fork()
-      .transactional((tx) => this.writeDelta(tx, infoHash, delta));
+    await this.em.transactional((tx) => this.writeDelta(tx, infoHash, delta));
   }
 
   /** Takes what the counters of a torrent grew by, at once */
@@ -195,12 +199,17 @@ export class TorrentRuntime
   private reconcileLater(infoHash: string) {
     if (this.stopping) return;
 
-    this.jobs
-      .enqueue(this.em.fork(), 'downloads.reconcileTorrent', { infoHash })
-      .catch((error) =>
-        this.logger.error(
-          `Enqueueing the reconcile of ${infoHash} failed: ${error.message}`,
-        ),
-      );
+    this.unit(() =>
+      this.jobs.enqueue(this.em, 'downloads.reconcileTorrent', { infoHash }),
+    ).catch((error) =>
+      this.logger.error(
+        `Enqueueing the reconcile of ${infoHash} failed: ${error.message}`,
+      ),
+    );
+  }
+
+  /** Runs work that starts here, outside any request or job, in a request context of its own */
+  private unit<T>(work: () => Promise<T>): Promise<T> {
+    return RequestContext.create(this.em, work);
   }
 }

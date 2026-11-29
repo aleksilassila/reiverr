@@ -1,4 +1,3 @@
-import { CreateRequestContext } from '@mikro-orm/decorators/legacy';
 import { InjectRepository } from '@mikro-orm/nestjs';
 import { EntityManager, EntityRepository } from '@mikro-orm/sqlite';
 import { Injectable, Logger } from '@nestjs/common';
@@ -112,7 +111,6 @@ export class TitleStateService {
    * version have no stamp. The documents are refreshed on the way, each
    * read once for the rows of its title
    */
-  @CreateRequestContext()
   async stampAll(): Promise<void> {
     const rows = await this.repository.findAll({
       ...READ,

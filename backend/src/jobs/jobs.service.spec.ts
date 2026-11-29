@@ -1,3 +1,4 @@
+import { RequestContext } from '@mikro-orm/core';
 import { MikroORM } from '@mikro-orm/sqlite';
 import { Logger } from '@nestjs/common';
 import { MediaType } from '../common/common.dto.js';
@@ -32,20 +33,21 @@ describe('JobsService', () => {
     await orm.close();
   });
 
-  it('runs a job with its payload in an entity manager of its own', async () => {
-    const run = vi.fn(async () => {});
+  it('runs a job with its payload in a request context of its own', async () => {
+    const contexts: unknown[] = [];
+    const run = vi.fn(async () => {
+      contexts.push(RequestContext.getEntityManager());
+    });
     jobs.define('library.cleanUpTitle', { run });
 
     await jobs.enqueue(orm.em.fork(), 'library.cleanUpTitle', cleanup('1'));
+    await jobs.enqueue(orm.em.fork(), 'library.cleanUpTitle', cleanup('2'));
     await jobs.drain();
 
-    expect(run).toHaveBeenCalledWith(
-      cleanup('1'),
-      expect.objectContaining({
-        job: expect.objectContaining({ lockKey: 'title:series:1' }),
-      }),
-    );
-    expect(run.mock.calls[0][1].em).not.toBe(orm.em);
+    expect(run).toHaveBeenCalledWith(cleanup('1'));
+    expect(contexts[0]).toBeDefined();
+    expect(contexts[0]).not.toBe(orm.em);
+    expect(contexts[1]).not.toBe(contexts[0]);
     expect(await all()).toEqual([]);
   });
 
@@ -107,10 +109,10 @@ describe('JobsService', () => {
   it('runs what the jobs enqueue, and leaves the jobs that are not due', async () => {
     const ran: string[] = [];
     jobs.define('library.sweepRequests', {
-      run: async (payload, { em }) => {
+      run: async () => {
         ran.push('library');
-        await jobs.enqueue(em, 'library.cleanUpTitle', cleanup('1'));
-        await jobs.enqueue(em, 'library.cleanUpTitle', cleanup('2'), {
+        await jobs.enqueue(orm.em, 'library.cleanUpTitle', cleanup('1'));
+        await jobs.enqueue(orm.em, 'library.cleanUpTitle', cleanup('2'), {
           runAt: new Date(Date.now() + MINUTE),
         });
       },
@@ -194,11 +196,11 @@ describe('JobsService', () => {
     let calls = 0;
     jobs.define('downloads.reconcileTorrent', {
       retry: true,
-      run: async (payload, { em }) => {
+      run: async (payload) => {
         calls++;
         if (calls > 1) return;
 
-        await jobs.enqueue(em, 'downloads.reconcileTorrent', payload);
+        await jobs.enqueue(orm.em, 'downloads.reconcileTorrent', payload);
         throw new Error('failed once');
       },
     });

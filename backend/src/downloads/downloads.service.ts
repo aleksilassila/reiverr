@@ -11,7 +11,7 @@ import { MediaType, Title } from '../common/common.dto.js';
 import { DOWNLOADS_DIR } from '../consts.js';
 import { EventsService } from '../events/events.service.js';
 import { parseTorrentSource } from '../indexers/torrent-source.utils.js';
-import { JobContext, JobsService } from '../jobs/jobs.service.js';
+import { JobsService } from '../jobs/jobs.service.js';
 import { LogType } from '../server-log/log-entry.entity.js';
 import { ServerLogService } from '../server-log/server-log.service.js';
 import { SettingsService } from '../settings/settings.service.js';
@@ -144,13 +144,13 @@ export class DownloadsService implements OnModuleInit {
   onModuleInit() {
     this.jobs.define('downloads.reconcileTorrent', {
       concurrency: 2,
-      run: ({ infoHash }, context) => this.reconcileTorrent(infoHash, context),
+      run: ({ infoHash }) => this.reconcileTorrent(infoHash),
     });
   }
 
   /** Has every torrent decide again */
-  async enqueueEveryTorrent(em: EntityManager) {
-    await em.transactional(async (tx) => {
+  async enqueueEveryTorrent() {
+    await this.em.transactional(async (tx) => {
       const torrents = await tx.find(
         Torrent,
         {},
@@ -185,7 +185,7 @@ export class DownloadsService implements OnModuleInit {
       downloadSubtitles,
     });
     // How long torrents seed changes
-    await this.enqueueEveryTorrent(this.em);
+    await this.enqueueEveryTorrent();
 
     return saved;
   }
@@ -314,14 +314,13 @@ export class DownloadsService implements OnModuleInit {
 
   /** Every torrent as the engine has it, with what is wanted of it: for admins */
   async describeTorrents(): Promise<TorrentWithItemsDto[]> {
-    const em = this.em.fork();
-    const torrents = await em.find(
+    const torrents = await this.em.find(
       Torrent,
       {},
       { ...READ, orderBy: { createdAt: 'desc' } },
     );
 
-    return this.describe(em, torrents);
+    return this.describe(torrents);
   }
 
   /**
@@ -330,19 +329,18 @@ export class DownloadsService implements OnModuleInit {
    * or downloading, newest first. What the downloads page polls
    */
   async describeDownloads(): Promise<TorrentWithItemsDto[]> {
-    const em = this.em.fork();
-    const wanted = await em.find(
+    const wanted = await this.em.find(
       TorrentItem,
       { releasedAt: null },
       { ...READ, fields: ['torrentHash'] },
     );
-    const torrents = await em.find(
+    const torrents = await this.em.find(
       Torrent,
       { infoHash: { $in: [...new Set(wanted.map((i) => i.torrentHash))] } },
       { ...READ, orderBy: { createdAt: 'desc' } },
     );
 
-    return (await this.describe(em, torrents)).filter(
+    return (await this.describe(torrents)).filter(
       (torrent) =>
         torrent.status === TorrentStatus.Starting ||
         torrent.status === TorrentStatus.Downloading,
@@ -355,28 +353,26 @@ export class DownloadsService implements OnModuleInit {
    * while a torrent runs
    */
   async describeTitleTorrents(title: Title): Promise<TorrentWithItemsDto[]> {
-    const em = this.em.fork();
-    const ofTitle = await em.find(TorrentItem, title, {
+    const ofTitle = await this.em.find(TorrentItem, title, {
       ...READ,
       fields: ['torrentHash'],
     });
-    const torrents = await em.find(
+    const torrents = await this.em.find(
       Torrent,
       { infoHash: { $in: [...new Set(ofTitle.map((i) => i.torrentHash))] } },
       { ...READ, orderBy: { createdAt: 'desc' } },
     );
 
-    return this.describe(em, torrents, title);
+    return this.describe(torrents, title);
   }
 
   /** Torrents as the engine has them, with their torrent items, or only the torrent items of a title */
   private async describe(
-    em: EntityManager,
     torrents: Torrent[],
     ofTitle?: Title,
   ): Promise<TorrentWithItemsDto[]> {
     if (!torrents.length) return [];
-    const torrentItems = await em.find(
+    const torrentItems = await this.em.find(
       TorrentItem,
       { torrentHash: { $in: torrents.map((torrent) => torrent.infoHash) } },
       { ...READ, orderBy: { season: 'asc', episode: 'asc' } },
@@ -444,8 +440,7 @@ export class DownloadsService implements OnModuleInit {
 
   /** Torrent rows that nothing ever wanted, or that were picked and never needed, go */
   async purgeTorrents(): Promise<void> {
-    const em = this.em.fork();
-    const unwanted: { info_hash: string }[] = await em.execute(
+    const unwanted: { info_hash: string }[] = await this.em.execute(
       `select info_hash from torrent
        where not exists (select 1 from torrent_item where torrent_hash = torrent.info_hash)`,
     );
@@ -454,7 +449,7 @@ export class DownloadsService implements OnModuleInit {
       if (await exists(this.getDirectory(infoHash))) continue;
 
       // A torrent item wanted meanwhile keeps the row
-      await em.execute(
+      await this.em.execute(
         `delete from torrent where info_hash = ?
          and not exists (select 1 from torrent_item where torrent_hash = torrent.info_hash)`,
         [infoHash],
@@ -464,17 +459,14 @@ export class DownloadsService implements OnModuleInit {
   }
 
   /** What a torrent does next, decided and done */
-  private async reconcileTorrent(
-    infoHash: string,
-    context: JobContext,
-  ): Promise<void> {
+  private async reconcileTorrent(infoHash: string): Promise<void> {
     // The seed ratio is decided from the counters of the row
     await this.runtime.flushTorrent(infoHash);
     const snapshot = this.runtime.snapshot(infoHash);
     const hasDirectory = await exists(this.getDirectory(infoHash));
     const { seedRatio, downloadSubtitles } = await this.getSettings();
 
-    const state = await context.em.transactional(async (tx) => {
+    const state = await this.em.transactional(async (tx) => {
       const torrent = await tx.findOne(Torrent, { infoHash }, READ);
       if (!torrent) return undefined;
 
@@ -554,7 +546,7 @@ export class DownloadsService implements OnModuleInit {
     // Stopped with its error, until the torrent is picked or needed again
     if (snapshot?.error) {
       this.logger.warn(`"${torrent.title}" failed: ${snapshot.error}`);
-      await context.em.nativeUpdate(
+      await this.em.nativeUpdate(
         Torrent,
         { infoHash },
         { error: snapshot.error },
@@ -582,20 +574,20 @@ export class DownloadsService implements OnModuleInit {
     if (!isDownloading && !needsFiles && !isSeeding) {
       // Nothing downloads: a torrent item that waits for its import keeps the data
       if (wanted.length) await this.runtime.stop(infoHash);
-      else await this.release(context, torrent);
+      else await this.release(torrent);
       return;
     }
     // A failed torrent stays stopped
     if (!snapshot && torrent.error) return;
     if (!snapshot) {
-      await this.start(context, torrent);
+      await this.start(torrent);
       return;
     }
     // Started: the engine says when it is ready
     if (!snapshot.ready) return;
 
     if (torrent.error) {
-      await context.em.nativeUpdate(Torrent, { infoHash }, { error: null });
+      await this.em.nativeUpdate(Torrent, { infoHash }, { error: null });
     }
     this.runtime.setWantedFiles(infoHash, [
       ...new Set(wanted.flatMap(torrentItemFileIndexes)),
@@ -603,9 +595,9 @@ export class DownloadsService implements OnModuleInit {
   }
 
   /** Starts a torrent in the engine; a source the engine refuses fails it */
-  private async start(context: JobContext, torrent: Torrent) {
+  private async start(torrent: Torrent) {
     const { infoHash } = torrent;
-    const { torrentFile } = await context.em.findOneOrFail(
+    const { torrentFile } = await this.em.findOneOrFail(
       Torrent,
       { infoHash },
       { ...READ, populate: ['torrentFile'] },
@@ -619,12 +611,12 @@ export class DownloadsService implements OnModuleInit {
       // A source that the engine refuses would fail every start
       const message = error instanceof Error ? error.message : String(error);
       this.logger.warn(`"${torrent.title}" did not start: ${message}`);
-      await context.em.nativeUpdate(Torrent, { infoHash }, { error: message });
+      await this.em.nativeUpdate(Torrent, { infoHash }, { error: message });
     }
   }
 
   /** Stops a torrent that nothing wants and that seeds no more, and deletes what it downloaded */
-  private async release(context: JobContext, torrent: Torrent) {
+  private async release(torrent: Torrent) {
     const { infoHash } = torrent;
     await this.runtime.stop(infoHash);
 
@@ -632,7 +624,7 @@ export class DownloadsService implements OnModuleInit {
     const hasData = await exists(directory);
     if (hasData) await rm(directory, { recursive: true, force: true });
 
-    await context.em.transactional(async (tx) => {
+    await this.em.transactional(async (tx) => {
       if (hasData) {
         await this.serverLog.writeIn(
           tx,

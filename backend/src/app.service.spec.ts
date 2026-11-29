@@ -1,6 +1,7 @@
 import { EntityManager } from '@mikro-orm/sqlite';
 import { AppService } from './app.service.js';
 import { DownloadsService } from './downloads/downloads.service.js';
+import { EventsService } from './events/events.service.js';
 import { JobsService } from './jobs/jobs.service.js';
 import { DeletionService } from './library/deletion.service.js';
 import { ScanService } from './library/scan.service.js';
@@ -39,6 +40,7 @@ describe('AppService', () => {
         enqueueEveryTorrent: step('torrents'),
         purgeTorrents: step('purge torrents'),
       } as unknown as DownloadsService,
+      new EventsService(),
     );
   };
 
