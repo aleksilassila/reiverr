@@ -3,6 +3,7 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Dirent } from 'fs';
 import * as path from 'path';
 import { MediaType } from '../common/common.dto.js';
+import { transactional } from '../common/transaction.utils.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { TmdbService } from '../metadata/tmdb/tmdb.service.js';
 import { LogType } from '../server-log/log-entry.entity.js';
@@ -75,7 +76,7 @@ export class ScanService implements OnModuleInit {
     const { movieFolders, seriesFolders } =
       await this.libraryService.getSettings();
 
-    await this.em.transactional(async (tx) => {
+    await transactional(this.em, async (tx) => {
       for (const folder of [
         ...libraryFolderPaths(seriesFolders),
         ...libraryFolderPaths(movieFolders),

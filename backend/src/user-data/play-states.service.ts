@@ -3,6 +3,7 @@ import { EntityManager, EntityRepository } from '@mikro-orm/sqlite';
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { MediaType } from '../common/common.dto.js';
+import { Transaction, transactional } from '../common/transaction.utils.js';
 import { UpdatePlayStateDto } from './user-data.dto.js';
 import { PlayState } from './play-state.entity.js';
 import { RequestsService } from '../requests/requests.service.js';
@@ -68,7 +69,7 @@ export class PlayStatesService {
   }
 
   private async getOrCreatePlayState(
-    em: EntityManager,
+    tx: Transaction,
     userId: string,
     tmdbId: string,
     options: {
@@ -87,7 +88,7 @@ export class PlayStatesService {
 
     // Two first reports for the same media, from the player and another
     // device, both create it
-    await em
+    await tx
       .createQueryBuilder(PlayState)
       .insert({
         id: randomUUID(),
@@ -101,7 +102,7 @@ export class PlayStatesService {
       .execute();
 
     // Managed: the callers change it and flush
-    return em.findOneOrFail(PlayState, key, { disableIdentityMap: false });
+    return tx.findOneOrFail(PlayState, key, { disableIdentityMap: false });
   }
 
   async updateOrCreateMoviePlayState(
@@ -109,7 +110,7 @@ export class PlayStatesService {
     tmdbId: string,
     playState: UpdatePlayStateDto,
   ) {
-    return this.em.transactional(async (tx) => {
+    return transactional(this.em, async (tx) => {
       const state = await this.getOrCreatePlayState(tx, userId, tmdbId, {
         mediaType: MediaType.Movie,
       });
@@ -132,7 +133,7 @@ export class PlayStatesService {
     episode: number,
     playState: UpdatePlayStateDto,
   ) {
-    return this.em.transactional(async (tx) => {
+    return transactional(this.em, async (tx) => {
       const state = await this.getOrCreatePlayState(tx, userId, tmdbId, {
         season,
         episode,
@@ -154,7 +155,7 @@ export class PlayStatesService {
     const state = await this.findMoviePlayState(userId, tmdbId);
 
     if (state) {
-      await this.em.transactional(async (tx) => {
+      await transactional(this.em, async (tx) => {
         await tx.nativeDelete(PlayState, { id: state.id });
         if (state.watched) {
           await this.watchStatusChanged(tx, userId, MediaType.Movie, tmdbId);
@@ -179,7 +180,7 @@ export class PlayStatesService {
     );
 
     if (state) {
-      await this.em.transactional(async (tx) => {
+      await transactional(this.em, async (tx) => {
         await tx.nativeDelete(PlayState, { id: state.id });
         if (state.watched) {
           await this.watchStatusChanged(tx, userId, MediaType.Series, tmdbId);
@@ -195,7 +196,7 @@ export class PlayStatesService {
     tmdbId: string,
     playStates: UpdatePlayStateDto[],
   ) {
-    return this.em.transactional(async (tx) => {
+    return transactional(this.em, async (tx) => {
       let changed = false;
       // One at a time, because they share the entity manager
       const states: PlayState[] = [];
@@ -219,13 +220,13 @@ export class PlayStatesService {
   }
 
   private played(
-    em: EntityManager,
+    tx: Transaction,
     userId: string,
     tmdbId: string,
     mediaType: MediaType,
   ) {
     return this.titleStateService.played(
-      em,
+      tx,
       { userId, mediaType, tmdbId },
       new Date(),
     );
@@ -236,17 +237,17 @@ export class PlayStatesService {
    * what the user would watch next of it
    */
   private async watchStatusChanged(
-    em: EntityManager,
+    tx: Transaction,
     userId: string,
     mediaType: MediaType,
     tmdbId: string,
   ) {
-    await this.requestsService.reconcileRequests(em, {
+    await this.requestsService.reconcileRequests(tx, {
       userId,
       mediaType,
       tmdbId,
     });
-    await this.titleStateService.stamp(em, { userId, mediaType, tmdbId });
+    await this.titleStateService.stamp(tx, { userId, mediaType, tmdbId });
   }
 }
 

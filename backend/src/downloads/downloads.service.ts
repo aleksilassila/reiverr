@@ -8,6 +8,7 @@ import {
 import { rm, stat } from 'node:fs/promises';
 import * as path from 'node:path';
 import { MediaType, Title } from '../common/common.dto.js';
+import { Transaction, transactional } from '../common/transaction.utils.js';
 import { DOWNLOADS_DIR } from '../consts.js';
 import { EventsService } from '../events/events.service.js';
 import { parseTorrentSource } from '../indexers/torrent-source.utils.js';
@@ -148,7 +149,7 @@ export class DownloadsService implements OnModuleInit {
 
   /** Has every torrent decide again */
   async enqueueEveryTorrent() {
-    await this.em.transactional(async (tx) => {
+    await transactional(this.em, async (tx) => {
       const torrents = await tx.find(Torrent, {}, { fields: ['infoHash'] });
       for (const { infoHash } of torrents) {
         await this.jobs.enqueue(tx, 'downloads.reconcileTorrent', { infoHash });
@@ -190,18 +191,18 @@ export class DownloadsService implements OnModuleInit {
    * given another go.
    */
   async getOrCreateTorrent(
-    em: EntityManager,
+    tx: Transaction,
     release: TorrentRelease,
   ): Promise<void> {
     const { infoHash } = release;
-    const existing = await em.findOne(
+    const existing = await tx.findOne(
       Torrent,
       { infoHash },
       { fields: ['infoHash', 'error', 'magnetUrl'] },
     );
 
     if (!existing) {
-      await em.insert(Torrent, {
+      await tx.insert(Torrent, {
         infoHash,
         title: release.title,
         indexer: release.indexer,
@@ -225,10 +226,10 @@ export class DownloadsService implements OnModuleInit {
       ...(release.torrentFile && { torrentFile: release.torrentFile }),
     };
     if (Object.keys(changes).length) {
-      await em.nativeUpdate(Torrent, { infoHash }, changes);
+      await tx.nativeUpdate(Torrent, { infoHash }, changes);
     }
     if (existing.error) {
-      await this.jobs.enqueue(em, 'downloads.reconcileTorrent', { infoHash });
+      await this.jobs.enqueue(tx, 'downloads.reconcileTorrent', { infoHash });
     }
   }
 
@@ -239,12 +240,12 @@ export class DownloadsService implements OnModuleInit {
    * that a file that is gone from the library downloads again.
    */
   async requestTorrentItem(
-    em: EntityManager,
+    tx: Transaction,
     infoHash: string,
     torrentItem: WantedTorrentItem,
   ): Promise<TorrentItem> {
     const { mediaType, tmdbId, season, episode } = torrentItem;
-    const existing = await em.findOne(TorrentItem, {
+    const existing = await tx.findOne(TorrentItem, {
       torrentHash: infoHash,
       mediaType,
       tmdbId,
@@ -260,8 +261,8 @@ export class DownloadsService implements OnModuleInit {
       created.season = season;
       created.episode = episode;
       created.onlyVideo = torrentItem.onlyVideo;
-      await em.insert(TorrentItem, { ...created });
-      await this.jobs.enqueue(em, 'downloads.reconcileTorrent', { infoHash });
+      await tx.insert(TorrentItem, { ...created });
+      await this.jobs.enqueue(tx, 'downloads.reconcileTorrent', { infoHash });
 
       return created;
     }
@@ -273,8 +274,8 @@ export class DownloadsService implements OnModuleInit {
     }
     if (torrentItem.onlyVideo && !existing.onlyVideo) changes.onlyVideo = true;
     if (Object.keys(changes).length) {
-      await em.nativeUpdate(TorrentItem, { id: existing.id }, changes);
-      await this.jobs.enqueue(em, 'downloads.reconcileTorrent', { infoHash });
+      await tx.nativeUpdate(TorrentItem, { id: existing.id }, changes);
+      await this.jobs.enqueue(tx, 'downloads.reconcileTorrent', { infoHash });
     }
 
     return Object.assign(existing, changes);
@@ -282,22 +283,22 @@ export class DownloadsService implements OnModuleInit {
 
   /** Lets a torrent item go, in the caller's transaction: imported, or no longer needed */
   async releaseTorrentItem(
-    em: EntityManager,
+    tx: Transaction,
     torrentItemId: string,
   ): Promise<void> {
-    const torrentItem = await em.findOne(
+    const torrentItem = await tx.findOne(
       TorrentItem,
       { id: torrentItemId },
       { fields: ['id', 'torrentHash', 'releasedAt'] },
     );
     if (!torrentItem || torrentItem.releasedAt) return;
 
-    await em.nativeUpdate(
+    await tx.nativeUpdate(
       TorrentItem,
       { id: torrentItemId },
       { releasedAt: new Date() },
     );
-    await this.jobs.enqueue(em, 'downloads.reconcileTorrent', {
+    await this.jobs.enqueue(tx, 'downloads.reconcileTorrent', {
       infoHash: torrentItem.torrentHash,
     });
   }
@@ -457,7 +458,7 @@ export class DownloadsService implements OnModuleInit {
     const hasDirectory = await exists(this.getDirectory(infoHash));
     const { seedRatio, downloadSubtitles } = await this.getSettings();
 
-    const state = await this.em.transactional(async (tx) => {
+    const state = await transactional(this.em, async (tx) => {
       const torrent = await tx.findOne(Torrent, { infoHash });
       if (!torrent) return undefined;
 
@@ -613,7 +614,7 @@ export class DownloadsService implements OnModuleInit {
     const hasData = await exists(directory);
     if (hasData) await rm(directory, { recursive: true, force: true });
 
-    await this.em.transactional(async (tx) => {
+    await transactional(this.em, async (tx) => {
       if (hasData) {
         await this.serverLog.writeIn(
           tx,

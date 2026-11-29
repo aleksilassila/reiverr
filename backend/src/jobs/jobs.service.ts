@@ -7,6 +7,7 @@ import {
   NotFoundException,
   OnModuleDestroy,
 } from '@nestjs/common';
+import { transactional } from '../common/transaction.utils.js';
 import { EventsService } from '../events/events.service.js';
 import { Job, JobStatus } from './job.entity.js';
 import { JOB_KEYS, JobPayloads, JobType } from './job-types.js';
@@ -150,7 +151,7 @@ export class JobsService implements OnModuleDestroy {
       ],
     };
 
-    await this.em.fork().transactional(async (tx) => {
+    await transactional(this.em.fork(), async (tx) => {
       // A key keeps only its newest failure
       const keys = await tx.find(Job, isFailed, {
         fields: ['dedupeKey'],
@@ -235,7 +236,7 @@ export class JobsService implements OnModuleDestroy {
 
   /** Queues a failed job again, or drops it when its key is queued already */
   async retry(id: string): Promise<void> {
-    await this.em.transactional(async (tx) => {
+    await transactional(this.em, async (tx) => {
       const job = await this.findFailed(tx, id);
       const twin = await tx.count(Job, {
         dedupeKey: job.dedupeKey,
@@ -260,7 +261,7 @@ export class JobsService implements OnModuleDestroy {
    * again.
    */
   async delete(id: string): Promise<void> {
-    await this.em.transactional(async (tx) => {
+    await transactional(this.em, async (tx) => {
       await this.findFailed(tx, id);
       await tx.nativeDelete(Job, { id });
     });
@@ -273,8 +274,8 @@ export class JobsService implements OnModuleDestroy {
     });
   }
 
-  private async findFailed(tx: EntityManager, id: string): Promise<Job> {
-    const job = await tx.findOne(Job, { id });
+  private async findFailed(em: EntityManager, id: string): Promise<Job> {
+    const job = await em.findOne(Job, { id });
     if (!job) throw new NotFoundException('Job not found');
     if (job.status !== JobStatus.Failed) {
       throw new BadRequestException('Only a failed job can be changed');
@@ -386,7 +387,7 @@ export class JobsService implements OnModuleDestroy {
   }
 
   private async settle(job: Job, error?: Error): Promise<void> {
-    await this.em.fork().transactional(async (tx) => {
+    await transactional(this.em.fork(), async (tx) => {
       if (!error) {
         await tx.nativeDelete(Job, {
           $or: [

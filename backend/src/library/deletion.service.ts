@@ -8,6 +8,7 @@ import {
 import { Dirent, promises as fs } from 'fs';
 import * as path from 'path';
 import { MediaType, Title } from '../common/common.dto.js';
+import { Transaction, transactional } from '../common/transaction.utils.js';
 import { EventsService } from '../events/events.service.js';
 import { JobPayloads } from '../jobs/job-types.js';
 import { JobsService } from '../jobs/jobs.service.js';
@@ -116,7 +117,7 @@ export class DeletionService implements OnModuleInit {
         !gone.some((file) => file.path === entryPath) &&
         !(await entryExists(entryPath));
 
-      await this.em.transactional(async (tx) => {
+      await transactional(this.em, async (tx) => {
         const goneIds = gone.map((file) => file.id);
         if (goneIds.length) {
           // The requests that have the files go, so that nothing downloads
@@ -198,7 +199,7 @@ export class DeletionService implements OnModuleInit {
       }
       const forgotten = await this.forget(file);
       if (forgotten) {
-        await this.em.transactional((tx) =>
+        await transactional(this.em, (tx) =>
           this.logDeleted(
             tx,
             file.path,
@@ -227,7 +228,7 @@ export class DeletionService implements OnModuleInit {
         if (error.code !== 'ENOENT') throw error;
       });
     }
-    await this.em.transactional(async (tx) => {
+    await transactional(this.em, async (tx) => {
       await this.logDeleted(tx, file.path, reason, file);
       for (const sidecar of sidecars) {
         await this.logDeleted(tx, sidecar, `${reason}, with its video`);
@@ -291,7 +292,7 @@ export class DeletionService implements OnModuleInit {
       return unheld;
     }
 
-    await this.em.transactional(async (tx) => {
+    await transactional(this.em, async (tx) => {
       for (const title of titles) {
         await this.jobs.enqueue(tx, 'library.cleanUpTitle', title);
       }
@@ -352,7 +353,7 @@ export class DeletionService implements OnModuleInit {
 
   /** Forgets the row of a file unless a request holds it, in one transaction */
   private async forget(file: MediaFile): Promise<boolean> {
-    const forgotten = await this.em.transactional(async (tx) => {
+    const forgotten = await transactional(this.em, async (tx) => {
       const held = await tx.count(RequestBinding, { mediaFileId: file.id });
       if (held) return false;
 
@@ -382,13 +383,13 @@ export class DeletionService implements OnModuleInit {
   }
 
   private logDeleted(
-    em: EntityManager,
+    tx: Transaction,
     filePath: string,
     reason: string,
     file?: MediaFile,
   ) {
     return this.serverLog.writeIn(
-      em,
+      tx,
       LogType.FileDeleted,
       `Deleted "${filePath}": ${reason}`,
       {

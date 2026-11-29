@@ -4,6 +4,7 @@ import { promises as fs } from 'fs';
 import { randomUUID } from 'node:crypto';
 import * as path from 'path';
 import { MediaType, titleOf } from '../common/common.dto.js';
+import { Transaction, transactional } from '../common/transaction.utils.js';
 import { DownloadsService } from '../downloads/downloads.service.js';
 import { EventsService } from '../events/events.service.js';
 import { JobPayloads } from '../jobs/job-types.js';
@@ -147,7 +148,7 @@ export class ImportService implements OnModuleInit {
 
     // Indexed and handed over at once: the row is never a managed file that
     // nothing holds, which a cleanup would delete
-    await this.em.transactional(async (tx) => {
+    await transactional(this.em, async (tx) => {
       const imported = await this.indexImportedFile(tx, placed);
       await this.fulfilment.torrentItemImported(tx, torrentItemId, imported.id);
     });
@@ -233,10 +234,10 @@ export class ImportService implements OnModuleInit {
 
   /** Indexes a file that was put into the library as a managed version; a rerun changes nothing */
   async indexImportedFile(
-    em: EntityManager,
+    tx: Transaction,
     file: PlacedFile,
   ): Promise<MediaFile> {
-    await em
+    await tx
       .createQueryBuilder(MediaFile)
       .insert({
         id: randomUUID(),
@@ -257,7 +258,7 @@ export class ImportService implements OnModuleInit {
       .merge([...INDEXED_FIELDS, 'infoHash', 'managed'])
       .execute();
 
-    return em.findOneOrFail(MediaFile, { path: file.path });
+    return tx.findOneOrFail(MediaFile, { path: file.path });
   }
 
   /** Where the version of the torrent for the movie or the episodes is, when it was imported before */

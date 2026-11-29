@@ -2,6 +2,7 @@ import { RequestContext } from '@mikro-orm/core';
 import { MikroORM } from '@mikro-orm/sqlite';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { MediaType } from '../common/common.dto.js';
+import { transactional } from '../common/transaction.utils.js';
 import { IndexersService, Release } from '../indexers/indexers.service.js';
 import { Job, JobStatus } from '../jobs/job.entity.js';
 import { EventsService } from '../events/events.service.js';
@@ -131,7 +132,7 @@ describe('RequestsService', () => {
         watchedAt,
       });
     }
-    await em.transactional((tx) =>
+    await transactional(em, (tx) =>
       requests.reconcileRequests(tx, {
         userId,
         mediaType: MediaType.Series,
@@ -604,9 +605,9 @@ describe('RequestsService', () => {
     const [first] = await rows();
 
     expect(
-      await orm.em
-        .fork()
-        .transactional((tx) => requests.deleteRequests(tx, [first.id])),
+      await transactional(orm.em.fork(), (tx) =>
+        requests.deleteRequests(tx, [first.id]),
+      ),
     ).toBe(1);
     expect(await requested()).toEqual([2]);
     expect(await reconciled()).toEqual([`gone:${first.id}`]);
@@ -621,9 +622,9 @@ describe('RequestsService', () => {
     await requestEpisodes([1, 2]);
     await forgetJobs();
 
-    await orm.em
-      .fork()
-      .transactional((tx) => requests.userDeleting(tx, userId));
+    await transactional(orm.em.fork(), (tx) =>
+      requests.userDeleting(tx, userId),
+    );
 
     expect(await reconciled()).toEqual([1, 2]);
   });
@@ -703,7 +704,7 @@ describe('RequestsService', () => {
         watched: true,
         watchedAt,
       });
-      await em.transactional((tx) =>
+      await transactional(em, (tx) =>
         requests.reconcileRequests(tx, {
           userId,
           mediaType: MediaType.Movie,

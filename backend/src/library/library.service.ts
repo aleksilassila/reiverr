@@ -9,6 +9,7 @@ import { Dirent, promises as fs } from 'fs';
 import { randomUUID } from 'node:crypto';
 import * as path from 'path';
 import { MediaType, Title } from '../common/common.dto.js';
+import { transactional } from '../common/transaction.utils.js';
 import { EventsService } from '../events/events.service.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { MetadataService } from '../metadata/metadata.service.js';
@@ -424,7 +425,7 @@ export class LibraryService {
   async forgetFiles(files: MediaFile[]): Promise<void> {
     if (!files.length) return;
 
-    await this.em.transactional(async (tx) => {
+    await transactional(this.em, async (tx) => {
       await tx.nativeDelete(MediaFile, {
         id: { $in: files.map((file) => file.id) },
       });

@@ -1,6 +1,7 @@
 import { InjectRepository } from '@mikro-orm/nestjs';
 import { EntityManager, EntityRepository } from '@mikro-orm/sqlite';
 import { Injectable } from '@nestjs/common';
+import { transactional } from '../common/transaction.utils.js';
 import { EventsService } from '../events/events.service.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { RequestsService } from '../requests/requests.service.js';
@@ -164,7 +165,7 @@ export class UsersService {
 
   /** The requests and rules of the user go with it */
   async remove(id: string) {
-    return this.em.transactional(async (tx) => {
+    return transactional(this.em, async (tx) => {
       await this.requestsService.userDeleting(tx, id);
 
       return tx.nativeDelete(User, { id });

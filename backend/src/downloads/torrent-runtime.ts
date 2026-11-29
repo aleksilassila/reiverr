@@ -7,6 +7,7 @@ import {
   Logger,
   OnApplicationBootstrap,
 } from '@nestjs/common';
+import { Transaction, transactional } from '../common/transaction.utils.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import {
   TORRENT_ENGINE,
@@ -140,7 +141,7 @@ export class TorrentRuntime
     });
     if (!changed.length) return;
 
-    await this.em.transactional(async (tx) => {
+    await transactional(this.em, async (tx) => {
       for (const { infoHash, delta, seeding } of changed) {
         await this.writeDelta(tx, infoHash, delta);
         if (seeding) {
@@ -167,7 +168,7 @@ export class TorrentRuntime
     const delta = this.takeDelta(entry, entry.handle.getState().stats);
     if (!delta.downloaded && !delta.uploaded) return;
 
-    await this.em.transactional((tx) => this.writeDelta(tx, infoHash, delta));
+    await transactional(this.em, (tx) => this.writeDelta(tx, infoHash, delta));
   }
 
   /** Takes what the counters of a torrent grew by, at once */
@@ -182,7 +183,7 @@ export class TorrentRuntime
   }
 
   private writeDelta(
-    tx: EntityManager,
+    tx: Transaction,
     infoHash: string,
     delta: { downloaded: number; uploaded: number },
   ) {

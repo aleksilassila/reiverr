@@ -23,6 +23,7 @@ import mikroOrmConfig from '../src/mikro-orm.config.js';
 import { RequestsService } from '../src/requests/requests.service.js';
 import { ServerLogService } from '../src/server-log/server-log.service.js';
 import { SettingsService } from '../src/settings/settings.service.js';
+import { transactional } from '../src/common/transaction.utils.js';
 
 export const TMDB_ID = '100';
 export const MOVIE_ID = '200';
@@ -142,9 +143,9 @@ export async function createLibraryFixture() {
   const importFile = async (target: ImportTarget) => {
     const placed = await importService.placeVersion(target);
 
-    return orm.em
-      .fork()
-      .transactional((tx) => importService.indexImportedFile(tx, placed));
+    return transactional(orm.em.fork(), (tx) =>
+      importService.indexImportedFile(tx, placed),
+    );
   };
 
   /** Imports a file as a version of the test torrent, as the import job does */

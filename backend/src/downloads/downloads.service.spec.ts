@@ -6,6 +6,7 @@ import parseTorrent from 'parse-torrent';
 import { FakeEngine, magnetFiles } from '../../test/fake-engine.js';
 import { createTorrent } from '../../test/torrent-fixture.js';
 import { MediaType } from '../common/common.dto.js';
+import { Transaction, transactional } from '../common/transaction.utils.js';
 import { Job, JobStatus } from '../jobs/job.entity.js';
 import { EventsService } from '../events/events.service.js';
 import { JobsService } from '../jobs/jobs.service.js';
@@ -96,8 +97,8 @@ describe('DownloadsService', () => {
   const request = <T>(run: () => Promise<T>) =>
     RequestContext.create(orm.em, run);
   const settle = () => jobs.drain();
-  const inTx = <T>(run: (tx: MikroORM['em']) => Promise<T>) =>
-    request(() => orm.em.transactional(run));
+  const inTx = <T>(run: (tx: Transaction) => Promise<T>) =>
+    request(() => transactional(orm.em, run));
 
   const wantTorrentItem = (
     infoHash: string,

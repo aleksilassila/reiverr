@@ -3,6 +3,7 @@ import { EntityManager, EntityRepository } from '@mikro-orm/sqlite';
 import { Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { MediaType, Pair, Title } from '../common/common.dto.js';
+import { Transaction, transactional } from '../common/transaction.utils.js';
 import { MetadataService } from '../metadata/metadata.service.js';
 import { PlayState } from './play-state.entity.js';
 import { nextOf, TitleDocument } from './next-episode.js';
@@ -41,7 +42,7 @@ export class TitleStateService {
     // Cached before the transaction, which the stamp reads the cache in
     await this.fetch({ mediaType, tmdbId });
 
-    await this.em.transactional(async (tx) => {
+    await transactional(this.em, async (tx) => {
       const pair = { userId, mediaType, tmdbId };
       const state = await this.getOrCreate(tx, pair);
       if (!state.addedToMyListAt) {
@@ -85,9 +86,9 @@ export class TitleStateService {
   }
 
   /** The user played something of the title, in the caller's transaction */
-  async played(em: EntityManager, pair: Pair, at: Date): Promise<void> {
-    const state = await this.getOrCreate(em, pair);
-    await em.nativeUpdate(TitleState, { id: state.id }, { lastPlayedAt: at });
+  async played(tx: Transaction, pair: Pair, at: Date): Promise<void> {
+    const state = await this.getOrCreate(tx, pair);
+    await tx.nativeUpdate(TitleState, { id: state.id }, { lastPlayedAt: at });
   }
 
   /**
@@ -95,12 +96,12 @@ export class TitleStateService {
    * transaction, from the cached document and the play states. A title
    * whose document is not cached keeps its stamp
    */
-  async stamp(em: EntityManager, pair: Pair): Promise<void> {
-    const document = await this.findCached(em, pair);
+  async stamp(tx: Transaction, pair: Pair): Promise<void> {
+    const document = await this.findCached(tx, pair);
     if (!document) return;
 
-    const state = await this.getOrCreate(em, pair);
-    await this.write(em, state.id, pair, document);
+    const state = await this.getOrCreate(tx, pair);
+    await this.write(tx, state.id, pair, document);
   }
 
   /**
@@ -138,18 +139,15 @@ export class TitleStateService {
   }
 
   /** The row of the pair, created when missing. Two first writes both create it */
-  private async getOrCreate(
-    em: EntityManager,
-    pair: Pair,
-  ): Promise<TitleState> {
-    await em
+  private async getOrCreate(tx: Transaction, pair: Pair): Promise<TitleState> {
+    await tx
       .createQueryBuilder(TitleState)
       .insert({ id: randomUUID(), ...pair, createdAt: new Date() })
       .onConflict(['userId', 'mediaType', 'tmdbId'])
       .ignore()
       .execute();
 
-    return em.findOneOrFail(TitleState, pair);
+    return tx.findOneOrFail(TitleState, pair);
   }
 
   private async write(

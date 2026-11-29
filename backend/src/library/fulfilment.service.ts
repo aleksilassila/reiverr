@@ -1,6 +1,7 @@
 import { EntityManager } from '@mikro-orm/sqlite';
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { MediaType, Title, titleOf } from '../common/common.dto.js';
+import { Transaction, transactional } from '../common/transaction.utils.js';
 import { DownloadsService } from '../downloads/downloads.service.js';
 import { EventsService } from '../events/events.service.js';
 import { JobsService } from '../jobs/jobs.service.js';
@@ -104,7 +105,7 @@ export class FulfilmentService implements OnModuleInit {
    * what it wants once there is room.
    */
   async sweep(): Promise<void> {
-    await this.em.transactional(async (tx) => {
+    await transactional(this.em, async (tx) => {
       const requests = await this.requestsService.findRequests(tx);
       const bindings = await tx.find(
         RequestBinding,
@@ -168,7 +169,7 @@ export class FulfilmentService implements OnModuleInit {
     // outside it, and the disk is not what the transaction keeps consistent
     const diskFull = await this.storage.isDiskFull();
 
-    await this.em.transactional(async (tx) => {
+    await transactional(this.em, async (tx) => {
       const request = await this.requestsService.readRequestWithSource(
         tx,
         requestId,
@@ -340,7 +341,7 @@ export class FulfilmentService implements OnModuleInit {
    * download the files again. So a bound file always has its row.
    */
   async filesForgotten(
-    tx: EntityManager,
+    tx: Transaction,
     files: Pick<MediaFile, 'id' | 'mediaType' | 'tmdbId'>[],
   ): Promise<void> {
     const byId = new Map(files.map((file) => [file.id, file]));
@@ -376,7 +377,7 @@ export class FulfilmentService implements OnModuleInit {
    * sweep runs.
    */
   async torrentItemImported(
-    tx: EntityManager,
+    tx: Transaction,
     torrentItemId: string,
     mediaFileId: string,
   ): Promise<void> {
@@ -415,13 +416,13 @@ export class FulfilmentService implements OnModuleInit {
 
   /** The title of what a binding refers to, for a request that is gone */
   private async titleOfBinding(
-    tx: EntityManager,
+    em: EntityManager,
     binding: RequestBinding | undefined,
   ): Promise<Title | undefined> {
-    const file = await this.heldFile(tx, binding);
+    const file = await this.heldFile(em, binding);
     if (file) return titleOf(file);
     const [torrentItem] = binding?.torrentItemId
-      ? await this.downloadsService.findTorrentItems(tx, [
+      ? await this.downloadsService.findTorrentItems(em, [
           binding.torrentItemId,
         ])
       : [];
@@ -431,19 +432,19 @@ export class FulfilmentService implements OnModuleInit {
 
   /** The file a binding has, as long as its row is in the index */
   private async heldFile(
-    tx: EntityManager,
+    em: EntityManager,
     binding: RequestBinding | undefined,
   ): Promise<MediaFile | undefined> {
     if (!binding?.mediaFileId) return undefined;
 
     return (
-      (await tx.findOne(MediaFile, { id: binding.mediaFileId })) ?? undefined
+      (await em.findOne(MediaFile, { id: binding.mediaFileId })) ?? undefined
     );
   }
 
   /** Lets go of the torrent item a binding waits for, unless it is kept or another request waits for it */
   private async releaseTorrentItemOf(
-    tx: EntityManager,
+    tx: Transaction,
     binding: RequestBinding | undefined,
     keptTorrentItemId?: string,
   ): Promise<void> {
@@ -465,7 +466,7 @@ export class FulfilmentService implements OnModuleInit {
    * the sweep runs.
    */
   private async writeBinding(
-    tx: EntityManager,
+    tx: Transaction,
     requestId: string,
     current: RequestBinding | undefined,
     change: BindingChange,

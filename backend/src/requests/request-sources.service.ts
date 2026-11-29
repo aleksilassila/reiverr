@@ -1,6 +1,7 @@
 import { EntityManager } from '@mikro-orm/sqlite';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { MediaType, Pair } from '../common/common.dto.js';
+import { Transaction, transactional } from '../common/transaction.utils.js';
 import { IndexersService } from '../indexers/indexers.service.js';
 import { MetadataService } from '../metadata/metadata.service.js';
 import { hasEpisode, hasSeason } from '../metadata/metadata.utils.js';
@@ -51,7 +52,7 @@ export class RequestSourcesService {
     // Fetches the .torrent file, outside any transaction
     const torrent = await this.indexersService.resolveTorrent(release);
 
-    await this.em.transactional(async (tx) => {
+    await transactional(this.em, async (tx) => {
       await writeSource(tx, {
         ...target,
         kind: 'torrent',
@@ -77,7 +78,7 @@ export class RequestSourcesService {
   ): Promise<void> {
     await this.assertTarget(target);
 
-    await this.em.transactional(async (tx) => {
+    await transactional(this.em, async (tx) => {
       await writeSource(tx, { ...target, kind: 'file', mediaFileId });
       await this.sourceChanged(tx, target);
     });
@@ -91,7 +92,7 @@ export class RequestSourcesService {
   async clearSelection(target: SelectionTarget): Promise<boolean> {
     const { userId, mediaType, tmdbId, season, episode } = target;
 
-    return this.em.transactional(async (tx) => {
+    return transactional(this.em, async (tx) => {
       const deleted = await tx.nativeDelete(RequestSource, {
         userId,
         mediaType,
@@ -127,7 +128,7 @@ export class RequestSourcesService {
   }
 
   /** Reconciles the requests of the pair, and has the library look at the requests of the user in the scope of a source: the movie's, the season's or the episode's */
-  private async sourceChanged(tx: EntityManager, target: SelectionTarget) {
+  private async sourceChanged(tx: Transaction, target: SelectionTarget) {
     const { userId, mediaType, tmdbId, season, episode } = target;
     await this.requestsService.reconcileRequests(tx, target);
     const requests = await tx.find(

@@ -12,6 +12,7 @@ import {
   pairKey,
   uniquePairs,
 } from '../common/common.dto.js';
+import { Transaction, transactional } from '../common/transaction.utils.js';
 import { EventsService } from '../events/events.service.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { MetadataService } from '../metadata/metadata.service.js';
@@ -102,14 +103,14 @@ export class RequestsService {
    * the user are told that their requests of the title changed, whether
    * or not the rule changed anything.
    */
-  async reconcileRequests(em: EntityManager, pair: Pair): Promise<void> {
+  async reconcileRequests(tx: Transaction, pair: Pair): Promise<void> {
     const { userId, mediaType, tmdbId } = pair;
     this.events.emit({ type: 'requests', userId, data: { mediaType, tmdbId } });
 
-    const effects = await this.findRuleEffects(em, pair);
+    const effects = await this.findRuleEffects(tx, pair);
     if (!effects.length) return;
 
-    const requests = await em.find(MediaRequest, { userId, mediaType, tmdbId });
+    const requests = await tx.find(MediaRequest, { userId, mediaType, tmdbId });
     const requestOf = ({ season, episode }: EpisodeRefDto) =>
       requests.find((r) => r.season === season && r.episode === episode);
 
@@ -120,12 +121,12 @@ export class RequestsService {
       return isDeleted && request && !request.pinned ? [request.id] : [];
     });
     if (deleted.length) {
-      await em.nativeDelete(MediaRequest, { id: { $in: deleted } });
-      await this.reconcileBindingsLater(em, deleted);
+      await tx.nativeDelete(MediaRequest, { id: { $in: deleted } });
+      await this.reconcileBindingsLater(tx, deleted);
     }
 
     await this.insertRequests(
-      em,
+      tx,
       pair,
       effects.filter((episode) => episode.effect === RuleEffect.Requested),
     );
@@ -144,19 +145,16 @@ export class RequestsService {
     );
 
     for (const { userId, mediaType, tmdbId } of rules) {
-      await this.em.transactional((tx) =>
+      await transactional(this.em, (tx) =>
         this.reconcileRequests(tx, { userId, mediaType, tmdbId }),
       );
     }
   }
 
   /** Tells the library that requests changed, in the caller's transaction */
-  async reconcileBindingsLater(
-    em: EntityManager,
-    ids: string[],
-  ): Promise<void> {
+  async reconcileBindingsLater(tx: Transaction, ids: string[]): Promise<void> {
     for (const requestId of new Set(ids)) {
-      await this.jobs.enqueue(em, 'library.reconcileBinding', { requestId });
+      await this.jobs.enqueue(tx, 'library.reconcileBinding', { requestId });
     }
   }
 
@@ -282,7 +280,7 @@ export class RequestsService {
     await this.assertMovieExists(tmdbId);
     const pair = { userId, mediaType: MediaType.Movie, tmdbId };
 
-    await this.em.transactional(async (tx) => {
+    await transactional(this.em, async (tx) => {
       await this.insertRequests(tx, pair, [{ season: 0, episode: 0 }]);
       await this.reconcileRequests(tx, pair);
     });
@@ -295,7 +293,7 @@ export class RequestsService {
   }
 
   deleteMovieRequest(userId: string, tmdbId: string): Promise<number> {
-    return this.em.transactional((tx) =>
+    return transactional(this.em, (tx) =>
       this.deleteWhere(tx, { userId, tmdbId, mediaType: MediaType.Movie }),
     );
   }
@@ -333,7 +331,7 @@ export class RequestsService {
         ...pair,
         $or: episodes.map(({ season, episode }) => ({ season, episode })),
       };
-      await this.em.transactional(async (tx) => {
+      await transactional(this.em, async (tx) => {
         if (requested) {
           await this.insertRequests(tx, pair, episodes);
           if (pinned !== undefined) {
@@ -364,7 +362,7 @@ export class RequestsService {
     }
 
     const { keepNext, keepWatched, keepWatchedHours } = limits;
-    await this.em.transactional(async (tx) => {
+    await transactional(this.em, async (tx) => {
       await this.writeRule(tx, {
         ...pair,
         keepNext,
@@ -402,7 +400,7 @@ export class RequestsService {
       result.skipped += skipped;
       if (!fileRequests.length) continue;
 
-      result.requests += await this.em.transactional((tx) =>
+      result.requests += await transactional(this.em, (tx) =>
         this.writeFileRequests(tx, { userId, mediaType, tmdbId }, fileRequests),
       );
     }
@@ -411,15 +409,15 @@ export class RequestsService {
   }
 
   /** Deletes requests by id in the caller's transaction, as deleteWhere does */
-  deleteRequests(em: EntityManager, ids: string[]): Promise<number> {
-    return this.deleteWhere(em, { id: { $in: ids } });
+  deleteRequests(tx: Transaction, ids: string[]): Promise<number> {
+    return this.deleteWhere(tx, { id: { $in: ids } });
   }
 
   /** For a user that is deleted, before the rows go: the library lets go of what their requests had */
-  async userDeleting(em: EntityManager, userId: string): Promise<void> {
-    const requests = await this.findRequests(em, { userId });
+  async userDeleting(tx: Transaction, userId: string): Promise<void> {
+    const requests = await this.findRequests(tx, { userId });
     await this.reconcileBindingsLater(
-      em,
+      tx,
       requests.map((request) => request.id),
     );
   }
@@ -472,7 +470,7 @@ export class RequestsService {
 
   /** Requests the episodes or the movie and makes the files what they have; how many requests that is */
   private async writeFileRequests(
-    tx: EntityManager,
+    tx: Transaction,
     pair: Pair,
     fileRequests: FileRequest[],
   ): Promise<number> {
@@ -514,7 +512,7 @@ export class RequestsService {
    * no other writer runs next to
    */
   private async insertRequests(
-    tx: EntityManager,
+    tx: Transaction,
     pair: Pair,
     episodes: EpisodeRefDto[],
   ): Promise<void> {
@@ -588,7 +586,7 @@ export class RequestsService {
    * had, and reconciles the rest of their pairs
    */
   private async deleteWhere(
-    tx: EntityManager,
+    tx: Transaction,
     where: Record<string, unknown>,
   ): Promise<number> {
     const requests = await tx.find(MediaRequest, where, {
@@ -607,7 +605,7 @@ export class RequestsService {
   }
 
   /** A rule row exists while it has a limit */
-  private async writeRule(tx: EntityManager, rule: RuleRow): Promise<void> {
+  private async writeRule(tx: Transaction, rule: RuleRow): Promise<void> {
     const { userId, mediaType, tmdbId } = rule;
     const { keepNext, keepWatched, keepWatchedHours } = rule;
     const isEmpty =

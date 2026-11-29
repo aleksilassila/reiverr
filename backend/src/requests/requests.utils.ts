@@ -1,6 +1,7 @@
 import type { EntityManager } from '@mikro-orm/sqlite';
 import { randomUUID } from 'node:crypto';
 import { MediaType, Pair } from '../common/common.dto.js';
+import { Transaction } from '../common/transaction.utils.js';
 import { RequestSource } from './request-source.entity.js';
 import type { MediaRequest } from './request.entity.js';
 
@@ -72,7 +73,7 @@ export function resolvedSourceOf(
 
 /** Makes a source what the requests of its target get their files from, in place of the one they had */
 export async function writeSource(
-  tx: EntityManager,
+  tx: Transaction,
   source: Omit<RequestSource, 'id' | 'createdAt'>,
 ): Promise<void> {
   const { userId, mediaType, tmdbId, season, episode } = source;
