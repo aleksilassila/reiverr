@@ -60,8 +60,6 @@ type FileRequest = EpisodeRefDto & { file: FileToRequest };
 /** The rule of a user for a title, with nothing set when there is no row */
 type RuleRow = RequestRuleDto & Pair;
 
-const READ = { disableIdentityMap: true };
-
 /** A source as the clients get it: the release as it was picked, or the id of the file */
 const toRequestSourceDto = (source: RequestSource): RequestSourceDto => {
   const resolved = resolvedOf(source);
@@ -111,11 +109,7 @@ export class RequestsService {
     const effects = await this.findRuleEffects(em, pair);
     if (!effects.length) return;
 
-    const requests = await em.find(
-      MediaRequest,
-      { userId, mediaType, tmdbId },
-      READ,
-    );
+    const requests = await em.find(MediaRequest, { userId, mediaType, tmdbId });
     const requestOf = ({ season, episode }: EpisodeRefDto) =>
       requests.find((r) => r.season === season && r.episode === episode);
 
@@ -146,7 +140,7 @@ export class RequestsService {
     const rules = await this.em.find(
       RequestRule,
       {},
-      { ...READ, fields: ['userId', 'mediaType', 'tmdbId'] },
+      { fields: ['userId', 'mediaType', 'tmdbId'] },
     );
 
     for (const { userId, mediaType, tmdbId } of rules) {
@@ -171,7 +165,7 @@ export class RequestsService {
     em: EntityManager,
     id: string,
   ): Promise<RequestWithSource | undefined> {
-    const request = await em.findOne(MediaRequest, { id }, READ);
+    const request = await em.findOne(MediaRequest, { id });
     if (!request) return undefined;
 
     const sources = await em.find(
@@ -181,7 +175,7 @@ export class RequestsService {
         season: request.season,
         episode: { $in: [request.episode, 0] },
       },
-      { ...READ, populate: ['torrentFile'] },
+      { populate: ['torrentFile'] },
     );
 
     return {
@@ -203,7 +197,7 @@ export class RequestsService {
     const requests = await em.find(
       MediaRequest,
       { userId, mediaType, tmdbId },
-      { ...READ, orderBy: { season: 'asc', episode: 'asc' } },
+      { orderBy: { season: 'asc', episode: 'asc' } },
     );
     const sources = await this.findSources(em, { userId, mediaType, tmdbId });
 
@@ -225,7 +219,6 @@ export class RequestsService {
       MediaRequest,
       filter.userId ? { userId: filter.userId } : {},
       {
-        ...READ,
         fields: ['id', 'approved'],
         orderBy: {
           userId: 'asc',
@@ -494,10 +487,7 @@ export class RequestsService {
       { ...where, approved: false },
       { approved: true, updatedAt: new Date() },
     );
-    const requests = await tx.find(MediaRequest, where, {
-      ...READ,
-      fields: ['id'],
-    });
+    const requests = await tx.find(MediaRequest, where, { fields: ['id'] });
 
     for (const { season, episode, file } of fileRequests) {
       await writeSource(tx, {
@@ -532,7 +522,7 @@ export class RequestsService {
     const existing = await tx.find(
       MediaRequest,
       { userId, mediaType, tmdbId },
-      { ...READ, fields: ['season', 'episode'] },
+      { fields: ['season', 'episode'] },
     );
     const now = new Date();
     const requests = episodes
@@ -572,7 +562,7 @@ export class RequestsService {
   ): Promise<EpisodeRuleEffect[]> {
     const { userId, mediaType, tmdbId } = pair;
     const ofTitle = { userId, mediaType, tmdbId };
-    const rule = await em.findOne(RequestRule, ofTitle, READ);
+    const rule = await em.findOne(RequestRule, ofTitle);
     if (!rule) return [];
 
     const series =
@@ -587,7 +577,7 @@ export class RequestsService {
         : mediaType === MediaType.Movie
           ? [{ season: 0, episode: 0 }]
           : [],
-      playStates: await em.find(PlayState, ofTitle, READ),
+      playStates: await em.find(PlayState, ofTitle),
       sources: await this.findSources(em, pair),
       now: new Date(),
     });
@@ -602,7 +592,6 @@ export class RequestsService {
     where: Record<string, unknown>,
   ): Promise<number> {
     const requests = await tx.find(MediaRequest, where, {
-      ...READ,
       fields: ['id', 'userId', 'mediaType', 'tmdbId'],
     });
     if (!requests.length) return 0;
@@ -645,7 +634,7 @@ export class RequestsService {
   }
 
   private findRule({ userId, mediaType, tmdbId }: Pair) {
-    return this.em.findOne(RequestRule, { userId, mediaType, tmdbId }, READ);
+    return this.em.findOne(RequestRule, { userId, mediaType, tmdbId });
   }
 
   /** The sources of a user for a title, in season and episode order, without the .torrent files */
@@ -656,7 +645,7 @@ export class RequestsService {
     return em.find(
       RequestSource,
       { userId, mediaType, tmdbId },
-      { ...READ, orderBy: { season: 'asc', episode: 'asc' } },
+      { orderBy: { season: 'asc', episode: 'asc' } },
     );
   }
 
@@ -668,7 +657,7 @@ export class RequestsService {
     const requests = await this.em.find(
       MediaRequest,
       { userId, mediaType, tmdbId },
-      { ...READ, orderBy: { season: 'asc', episode: 'asc' } },
+      { orderBy: { season: 'asc', episode: 'asc' } },
     );
     const sources = await this.findSources(this.em, pair);
 

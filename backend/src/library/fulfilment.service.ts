@@ -12,8 +12,6 @@ import { MediaFile } from './media-file.entity.js';
 import { FulfilmentError, RequestBinding } from './request-binding.entity.js';
 import { StorageService } from './storage.service.js';
 
-const READ = { disableIdentityMap: true };
-
 /** What a binding is to say, in the columns that change */
 interface BindingChange {
   torrentItemId: string | null;
@@ -111,7 +109,7 @@ export class FulfilmentService implements OnModuleInit {
       const bindings = await tx.find(
         RequestBinding,
         {},
-        { ...READ, fields: ['requestId', 'torrentItemId', 'mediaFileId'] },
+        { fields: ['requestId', 'torrentItemId', 'mediaFileId'] },
       );
       const exists = new Set(requests.map((request) => request.id));
       const attached = new Set(
@@ -138,7 +136,7 @@ export class FulfilmentService implements OnModuleInit {
     const bindings = await this.em.find(
       RequestBinding,
       { mediaFileId: { $ne: null } },
-      { ...READ, fields: ['mediaFileId'] },
+      { fields: ['mediaFileId'] },
     );
 
     const counts = new Map<string, number>();
@@ -176,7 +174,7 @@ export class FulfilmentService implements OnModuleInit {
         requestId,
       );
       const binding =
-        (await tx.findOne(RequestBinding, { requestId }, READ)) ?? undefined;
+        (await tx.findOne(RequestBinding, { requestId })) ?? undefined;
       const title = request
         ? titleOf(request)
         : await this.titleOfBinding(tx, binding);
@@ -206,11 +204,7 @@ export class FulfilmentService implements OnModuleInit {
       const media = mediaOf(request);
 
       if (source.kind === 'file') {
-        const file = await tx.findOne(
-          MediaFile,
-          { id: source.mediaFileId },
-          READ,
-        );
+        const file = await tx.findOne(MediaFile, { id: source.mediaFileId });
         await this.releaseTorrentItemOf(tx, binding);
         if (!file || !coversMedia(file, media)) {
           await write({
@@ -268,7 +262,7 @@ export class FulfilmentService implements OnModuleInit {
           episode: { $lte: media.episode },
           lastEpisode: { $gte: media.episode },
         },
-        { ...READ, orderBy: { path: 'asc' } },
+        { orderBy: { path: 'asc' } },
       );
       if (version) {
         await this.releaseTorrentItemOf(tx, binding);
@@ -352,11 +346,9 @@ export class FulfilmentService implements OnModuleInit {
     const byId = new Map(files.map((file) => [file.id, file]));
     if (!byId.size) return;
 
-    const bindings = await tx.find(
-      RequestBinding,
-      { mediaFileId: { $in: [...byId.keys()] } },
-      READ,
-    );
+    const bindings = await tx.find(RequestBinding, {
+      mediaFileId: { $in: [...byId.keys()] },
+    });
     for (const binding of bindings) {
       await this.writeBinding(
         tx,
@@ -445,8 +437,7 @@ export class FulfilmentService implements OnModuleInit {
     if (!binding?.mediaFileId) return undefined;
 
     return (
-      (await tx.findOne(MediaFile, { id: binding.mediaFileId }, READ)) ??
-      undefined
+      (await tx.findOne(MediaFile, { id: binding.mediaFileId })) ?? undefined
     );
   }
 

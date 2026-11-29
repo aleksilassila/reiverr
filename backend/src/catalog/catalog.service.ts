@@ -35,8 +35,6 @@ import {
   OnDiskStatus,
 } from './catalog.dto.js';
 
-const READ = { disableIdentityMap: true };
-
 /** The direction each order reads in when none is asked for */
 const MY_LIST_NATURAL: Record<MyListOrder, OrderDirection> = {
   [MyListOrder.DateAdded]: OrderDirection.Desc,
@@ -312,7 +310,7 @@ export class CatalogService {
     const requests = await this.em.find(
       MediaRequest,
       { userId },
-      { ...READ, fields: ['id'] },
+      { fields: ['id'] },
     );
     if (!requests.length) return new Set();
 
@@ -322,7 +320,7 @@ export class CatalogService {
         requestId: { $in: requests.map((request) => request.id) },
         torrentItemId: { $ne: null },
       },
-      { ...READ, fields: ['torrentItemId'] },
+      { fields: ['torrentItemId'] },
     );
 
     return new Set(bindings.flatMap((binding) => binding.torrentItemId ?? []));
@@ -482,10 +480,7 @@ export class CatalogService {
     const files = await this.em.find(
       MediaFile,
       { $or: titles.map(({ mediaType, tmdbId }) => ({ mediaType, tmdbId })) },
-      {
-        ...READ,
-        fields: ['mediaType', 'tmdbId', 'season', 'episode', 'lastEpisode'],
-      },
+      { fields: ['mediaType', 'tmdbId', 'season', 'episode', 'lastEpisode'] },
     );
 
     const byTitle = new Map<string, TitleFile[]>();

@@ -62,7 +62,8 @@ export class MediaRequest {
   @Property()
   createdAt: Date = new Date();
 
+  /** Set by the statements that update the row */
   @ApiProperty({ type: 'string' })
-  @Property({ onUpdate: () => new Date() })
+  @Property()
   updatedAt: Date = new Date();
 }

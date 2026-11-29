@@ -100,7 +100,8 @@ export class PlayStatesService {
       .ignore()
       .execute();
 
-    return em.findOneOrFail(PlayState, key);
+    // Managed: the callers change it and flush
+    return em.findOneOrFail(PlayState, key, { disableIdentityMap: false });
   }
 
   async updateOrCreateMoviePlayState(

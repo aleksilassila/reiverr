@@ -30,8 +30,6 @@ import {
 import { MediaFile } from './media-file.entity.js';
 import { RequestBinding } from './request-binding.entity.js';
 
-const READ = { disableIdentityMap: true };
-
 /** Whether a file is still the one that was imported, as its row has it */
 const isStillImported = (
   file: Pick<MediaFile, 'size' | 'modifiedAt'>,
@@ -127,7 +125,7 @@ export class DeletionService implements OnModuleInit {
           const bindings = await tx.find(
             RequestBinding,
             { mediaFileId: { $in: goneIds } },
-            { ...READ, fields: ['requestId'] },
+            { fields: ['requestId'] },
           );
           await this.requestsService.deleteRequests(
             tx,
@@ -136,7 +134,7 @@ export class DeletionService implements OnModuleInit {
         }
         // The rows that a cleanup or a scan did not forget meanwhile
         const forgotten = goneIds.length
-          ? await tx.find(MediaFile, { id: { $in: goneIds } }, READ)
+          ? await tx.find(MediaFile, { id: { $in: goneIds } })
           : [];
         if (forgotten.length) {
           await tx.nativeDelete(MediaFile, {
@@ -310,18 +308,18 @@ export class DeletionService implements OnModuleInit {
     { mediaType, tmdbId }: JobPayloads['library.cleanUpTitle'],
     dryRun = false,
   ): Promise<MediaFile[]> {
-    const files = await this.em.find(
-      MediaFile,
-      { mediaType, tmdbId, managed: true },
-      READ,
-    );
+    const files = await this.em.find(MediaFile, {
+      mediaType,
+      tmdbId,
+      managed: true,
+    });
     const held = new Set(
       files.length
         ? (
             await this.em.find(
               RequestBinding,
               { mediaFileId: { $in: files.map((file) => file.id) } },
-              { ...READ, fields: ['mediaFileId'] },
+              { fields: ['mediaFileId'] },
             )
           ).map((binding) => binding.mediaFileId)
         : [],

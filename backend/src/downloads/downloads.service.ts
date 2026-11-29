@@ -33,8 +33,6 @@ import { findTorrentItemFile, findSubtitleFiles } from './torrent-match.js';
 import { TorrentRuntime } from './torrent-runtime.js';
 import { Torrent } from './torrent.entity.js';
 
-const READ = { disableIdentityMap: true };
-
 const exists = (filePath: string) =>
   stat(filePath).then(
     () => true,
@@ -151,11 +149,7 @@ export class DownloadsService implements OnModuleInit {
   /** Has every torrent decide again */
   async enqueueEveryTorrent() {
     await this.em.transactional(async (tx) => {
-      const torrents = await tx.find(
-        Torrent,
-        {},
-        { ...READ, fields: ['infoHash'] },
-      );
+      const torrents = await tx.find(Torrent, {}, { fields: ['infoHash'] });
       for (const { infoHash } of torrents) {
         await this.jobs.enqueue(tx, 'downloads.reconcileTorrent', { infoHash });
       }
@@ -203,7 +197,7 @@ export class DownloadsService implements OnModuleInit {
     const existing = await em.findOne(
       Torrent,
       { infoHash },
-      { ...READ, fields: ['infoHash', 'error', 'magnetUrl'] },
+      { fields: ['infoHash', 'error', 'magnetUrl'] },
     );
 
     if (!existing) {
@@ -250,11 +244,13 @@ export class DownloadsService implements OnModuleInit {
     torrentItem: WantedTorrentItem,
   ): Promise<TorrentItem> {
     const { mediaType, tmdbId, season, episode } = torrentItem;
-    const existing = await em.findOne(
-      TorrentItem,
-      { torrentHash: infoHash, mediaType, tmdbId, season, episode },
-      READ,
-    );
+    const existing = await em.findOne(TorrentItem, {
+      torrentHash: infoHash,
+      mediaType,
+      tmdbId,
+      season,
+      episode,
+    });
 
     if (!existing) {
       const created = new TorrentItem();
@@ -292,7 +288,7 @@ export class DownloadsService implements OnModuleInit {
     const torrentItem = await em.findOne(
       TorrentItem,
       { id: torrentItemId },
-      { ...READ, fields: ['id', 'torrentHash', 'releasedAt'] },
+      { fields: ['id', 'torrentHash', 'releasedAt'] },
     );
     if (!torrentItem || torrentItem.releasedAt) return;
 
@@ -309,7 +305,7 @@ export class DownloadsService implements OnModuleInit {
   findTorrentItems(em: EntityManager, ids: string[]): Promise<TorrentItem[]> {
     if (!ids.length) return Promise.resolve([]);
 
-    return em.find(TorrentItem, { id: { $in: ids } }, READ);
+    return em.find(TorrentItem, { id: { $in: ids } });
   }
 
   /** Every torrent as the engine has it, with what is wanted of it: for admins */
@@ -317,7 +313,7 @@ export class DownloadsService implements OnModuleInit {
     const torrents = await this.em.find(
       Torrent,
       {},
-      { ...READ, orderBy: { createdAt: 'desc' } },
+      { orderBy: { createdAt: 'desc' } },
     );
 
     return this.describe(torrents);
@@ -332,12 +328,12 @@ export class DownloadsService implements OnModuleInit {
     const wanted = await this.em.find(
       TorrentItem,
       { releasedAt: null },
-      { ...READ, fields: ['torrentHash'] },
+      { fields: ['torrentHash'] },
     );
     const torrents = await this.em.find(
       Torrent,
       { infoHash: { $in: [...new Set(wanted.map((i) => i.torrentHash))] } },
-      { ...READ, orderBy: { createdAt: 'desc' } },
+      { orderBy: { createdAt: 'desc' } },
     );
 
     return (await this.describe(torrents)).filter(
@@ -354,13 +350,12 @@ export class DownloadsService implements OnModuleInit {
    */
   async describeTitleTorrents(title: Title): Promise<TorrentWithItemsDto[]> {
     const ofTitle = await this.em.find(TorrentItem, title, {
-      ...READ,
       fields: ['torrentHash'],
     });
     const torrents = await this.em.find(
       Torrent,
       { infoHash: { $in: [...new Set(ofTitle.map((i) => i.torrentHash))] } },
-      { ...READ, orderBy: { createdAt: 'desc' } },
+      { orderBy: { createdAt: 'desc' } },
     );
 
     return this.describe(torrents, title);
@@ -375,7 +370,7 @@ export class DownloadsService implements OnModuleInit {
     const torrentItems = await this.em.find(
       TorrentItem,
       { torrentHash: { $in: torrents.map((torrent) => torrent.infoHash) } },
-      { ...READ, orderBy: { season: 'asc', episode: 'asc' } },
+      { orderBy: { season: 'asc', episode: 'asc' } },
     );
 
     return torrents.map((torrent) => {
@@ -405,11 +400,7 @@ export class DownloadsService implements OnModuleInit {
     em: EntityManager,
     torrentItemId: string,
   ): Promise<TorrentItemFile | undefined> {
-    const torrentItem = await em.findOne(
-      TorrentItem,
-      { id: torrentItemId },
-      READ,
-    );
+    const torrentItem = await em.findOne(TorrentItem, { id: torrentItemId });
     if (
       !torrentItem ||
       torrentItem.fileIndex === null ||
@@ -420,7 +411,7 @@ export class DownloadsService implements OnModuleInit {
     const torrent = await em.findOne(
       Torrent,
       { infoHash: torrentItem.torrentHash },
-      { ...READ, fields: ['infoHash', 'files'] },
+      { fields: ['infoHash', 'files'] },
     );
     const file = fileOf(torrent?.files, torrentItem.fileIndex);
     if (!file) return undefined;
@@ -467,7 +458,7 @@ export class DownloadsService implements OnModuleInit {
     const { seedRatio, downloadSubtitles } = await this.getSettings();
 
     const state = await this.em.transactional(async (tx) => {
-      const torrent = await tx.findOne(Torrent, { infoHash }, READ);
+      const torrent = await tx.findOne(Torrent, { infoHash });
       if (!torrent) return undefined;
 
       let { files } = torrent;
@@ -476,11 +467,9 @@ export class DownloadsService implements OnModuleInit {
         await tx.nativeUpdate(Torrent, { infoHash }, { files });
       }
 
-      const torrentItems = await tx.find(
-        TorrentItem,
-        { torrentHash: infoHash },
-        READ,
-      );
+      const torrentItems = await tx.find(TorrentItem, {
+        torrentHash: infoHash,
+      });
       const wanted = torrentItems.filter(
         (torrentItem) => !torrentItem.releasedAt,
       );
@@ -600,7 +589,7 @@ export class DownloadsService implements OnModuleInit {
     const { torrentFile } = await this.em.findOneOrFail(
       Torrent,
       { infoHash },
-      { ...READ, populate: ['torrentFile'] },
+      { populate: ['torrentFile'] },
     );
     try {
       this.runtime.start(

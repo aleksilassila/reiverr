@@ -139,7 +139,7 @@ export class RequestSourcesService {
         season,
         ...(episode !== 0 && { episode }),
       },
-      { disableIdentityMap: true, fields: ['id'] },
+      { fields: ['id'] },
     );
     await this.requestsService.reconcileBindingsLater(
       tx,

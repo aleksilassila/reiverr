@@ -39,6 +39,10 @@ export default defineConfig({
     User,
   ],
   metadataProvider: ReflectMetadataProvider,
+  // A read returns plain rows that nothing tracks, and the writes are
+  // statements. A flow that loads an entity, changes it and flushes asks
+  // for a managed one with `disableIdentityMap: false`.
+  disableIdentityMap: true,
   extensions: [Migrator],
   migrations: {
     path: './dist/src/migrations',

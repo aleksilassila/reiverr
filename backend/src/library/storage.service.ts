@@ -12,8 +12,6 @@ import { libraryFolderPaths } from './library.utils.js';
 import { MediaFile } from './media-file.entity.js';
 import { RequestBinding } from './request-binding.entity.js';
 
-const READ = { disableIdentityMap: true };
-
 /**
  * The capacity side of the library: what the requests of users take, the
  * quotas of the users and the disk limit of the server. The fulfilment asks
@@ -94,15 +92,13 @@ export class StorageService {
     const requestIds = (await this.requestsService.findRequests(em, { userId }))
       .map((request) => request.id)
       .filter((id) => id !== except);
-    const bindings = await em.find(
-      RequestBinding,
-      { requestId: { $in: requestIds } },
-      READ,
-    );
+    const bindings = await em.find(RequestBinding, {
+      requestId: { $in: requestIds },
+    });
     const files = await em.find(
       MediaFile,
       { id: { $in: bindings.flatMap((b) => b.mediaFileId ?? []) } },
-      { ...READ, fields: ['size'] },
+      { fields: ['size'] },
     );
 
     return {

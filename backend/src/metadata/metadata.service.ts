@@ -169,7 +169,7 @@ export class MetadataService {
     em: EntityManager,
     tmdbId: string,
   ): Promise<MovieMetadata | null> {
-    return em.findOne(MovieMetadata, { tmdbId }, { disableIdentityMap: true });
+    return em.findOne(MovieMetadata, { tmdbId });
   }
 
   /** The cached row of a series; nothing is fetched. As findCachedMovie */
@@ -177,7 +177,7 @@ export class MetadataService {
     em: EntityManager,
     tmdbId: string,
   ): Promise<SeriesMetadata | null> {
-    return em.findOne(SeriesMetadata, { tmdbId }, { disableIdentityMap: true });
+    return em.findOne(SeriesMetadata, { tmdbId });
   }
 
   /**
@@ -196,7 +196,7 @@ export class MetadataService {
     const series = await em.findOne(
       SeriesMetadata,
       { tmdbId },
-      { disableIdentityMap: true, fields: ['tmdbSeries'] },
+      { fields: ['tmdbSeries'] },
     );
 
     return new Map(
@@ -255,7 +255,6 @@ export class MetadataService {
         MovieMetadata,
         { tmdbId: { $in: movieIds } },
         {
-          disableIdentityMap: true,
           fields: ['tmdbId', 'name', 'posterPath', 'runtime'],
         },
       );
@@ -274,7 +273,7 @@ export class MetadataService {
       const series = await em.find(
         SeriesMetadata,
         { tmdbId: { $in: seriesIds } },
-        { disableIdentityMap: true, fields: ['tmdbId', 'name', 'posterPath'] },
+        { fields: ['tmdbId', 'name', 'posterPath'] },
       );
       for (const row of series) {
         items.set(`${MediaType.Series}:${row.tmdbId}`, {

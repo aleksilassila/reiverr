@@ -323,11 +323,7 @@ export class LibraryService {
   }
 
   async findFile(id: string): Promise<MediaFile> {
-    const file = await this.em.findOne(
-      MediaFile,
-      { id },
-      { disableIdentityMap: true },
-    );
+    const file = await this.em.findOne(MediaFile, { id });
     if (!file) throw new NotFoundException('File not found');
 
     return file;
@@ -335,24 +331,16 @@ export class LibraryService {
 
   /** The indexed files of a title, as of its last scan */
   findFilesOfTitle(mediaType: MediaType, tmdbId: string): Promise<MediaFile[]> {
-    return this.em.find(
-      MediaFile,
-      { mediaType, tmdbId },
-      { disableIdentityMap: true },
-    );
+    return this.em.find(MediaFile, { mediaType, tmdbId });
   }
 
   findFilesInside(dir: string): Promise<MediaFile[]> {
-    return this.em.find(MediaFile, isInside(dir), { disableIdentityMap: true });
+    return this.em.find(MediaFile, isInside(dir));
   }
 
   /** The indexed file at a path, or the indexed files inside the directory there */
   async findFilesAt(entryPath: string): Promise<MediaFile[]> {
-    const file = await this.em.findOne(
-      MediaFile,
-      { path: entryPath },
-      { disableIdentityMap: true },
-    );
+    const file = await this.em.findOne(MediaFile, { path: entryPath });
 
     return file ? [file] : this.findFilesInside(entryPath);
   }

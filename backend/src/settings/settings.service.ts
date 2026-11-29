@@ -18,11 +18,7 @@ export class SettingsService {
    */
   async getValue<TReturn = any>(key: string): Promise<TReturn | undefined> {
     assertOutsideTransaction(`Reading the setting "${key}"`);
-    const setting = await this.em.findOne(
-      Settings,
-      { key },
-      { disableIdentityMap: true },
-    );
+    const setting = await this.em.findOne(Settings, { key });
     return setting?.value;
   }
 
@@ -76,7 +72,7 @@ export class SettingsService {
    */
   async getAllSettings(): Promise<Settings[]> {
     assertOutsideTransaction('Reading the settings');
-    return this.em.findAll(Settings, { disableIdentityMap: true });
+    return this.em.findAll(Settings);
   }
 }
 

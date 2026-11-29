@@ -43,7 +43,7 @@ export class UsersService {
     const user = await em.findOne(
       User,
       { id: userId },
-      { disableIdentityMap: true, fields: ['quotaBytes'] },
+      { fields: ['quotaBytes'] },
     );
 
     return user?.quotaBytes ?? null;
@@ -78,7 +78,11 @@ export class UsersService {
     callerUser: User,
     updateUserDto: UpdateUserDto,
   ): Promise<User | undefined> {
-    const user = await this.userRepository.findOne({ id: userId });
+    // Managed: changed below and flushed
+    const user = await this.userRepository.findOne(
+      { id: userId },
+      { disableIdentityMap: false },
+    );
 
     if (!user) throw new Error('Update user: User not found');
 
@@ -140,7 +144,11 @@ export class UsersService {
    * the name, and its password set back when it was changed
    */
   async createOrResetAdmin(name: string, password: string) {
-    const user = await this.findOneByName(name);
+    // Managed: its password is changed below and flushed
+    const user = await this.userRepository.findOne(
+      { name },
+      { disableIdentityMap: false },
+    );
 
     if (!user) {
       await this.create({ name, password, isAdmin: true });

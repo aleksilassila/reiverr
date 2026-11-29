@@ -34,7 +34,6 @@ export class ServerLogService {
         orderBy: { createdAt: 'desc' },
         offset: (pagination.page - 1) * pagination.itemsPerPage,
         limit: pagination.itemsPerPage,
-        disableIdentityMap: true,
       },
     );
 
@@ -120,7 +119,6 @@ export class ServerLogService {
           orderBy: { createdAt: 'desc' },
           offset: maxEntries - 1,
           limit: 1,
-          disableIdentityMap: true,
         },
       );
       if (oldestKept) {

@@ -257,11 +257,7 @@ export class ImportService implements OnModuleInit {
       .merge([...INDEXED_FIELDS, 'infoHash', 'managed'])
       .execute();
 
-    return em.findOneOrFail(
-      MediaFile,
-      { path: file.path },
-      { disableIdentityMap: true },
-    );
+    return em.findOneOrFail(MediaFile, { path: file.path });
   }
 
   /** Where the version of the torrent for the movie or the episodes is, when it was imported before */
@@ -280,7 +276,7 @@ export class ImportService implements OnModuleInit {
         infoHash,
         managed: true,
       },
-      { fields: ['path'], disableIdentityMap: true },
+      { fields: ['path'] },
     );
 
     return version?.path;

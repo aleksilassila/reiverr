@@ -8,8 +8,6 @@ import { PlayState } from './play-state.entity.js';
 import { nextOf, TitleDocument } from './next-episode.js';
 import { TitleState } from './title-state.entity.js';
 
-const READ = { disableIdentityMap: true };
-
 /**
  * The rows of what users have with titles: the list, the last play, and
  * the next episode stamped from the cached document and the play states,
@@ -113,7 +111,6 @@ export class TitleStateService {
    */
   async stampAll(): Promise<void> {
     const rows = await this.repository.findAll({
-      ...READ,
       fields: ['id', 'userId', 'mediaType', 'tmdbId'],
     });
     const byTitle = new Map<string, typeof rows>();
@@ -161,11 +158,11 @@ export class TitleStateService {
     pair: Pair,
     document: TitleDocument,
   ): Promise<void> {
-    const playStates = await em.find(
-      PlayState,
-      { userId: pair.userId, mediaType: pair.mediaType, tmdbId: pair.tmdbId },
-      READ,
-    );
+    const playStates = await em.find(PlayState, {
+      userId: pair.userId,
+      mediaType: pair.mediaType,
+      tmdbId: pair.tmdbId,
+    });
     const next = nextOf(document, playStates);
 
     await em.nativeUpdate(

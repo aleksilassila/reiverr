@@ -154,7 +154,6 @@ export class JobsService implements OnModuleDestroy {
       // A key keeps only its newest failure
       const keys = await tx.find(Job, isFailed, {
         fields: ['dedupeKey'],
-        disableIdentityMap: true,
       });
       await tx.nativeDelete(Job, {
         status: JobStatus.Failed,
@@ -230,7 +229,7 @@ export class JobsService implements OnModuleDestroy {
         ...(filter.status && { status: filter.status }),
         ...(filter.type && { type: filter.type }),
       },
-      { orderBy: { createdAt: 'desc' }, limit: 500, disableIdentityMap: true },
+      { orderBy: { createdAt: 'desc' }, limit: 500 },
     );
   }
 
@@ -275,7 +274,7 @@ export class JobsService implements OnModuleDestroy {
   }
 
   private async findFailed(tx: EntityManager, id: string): Promise<Job> {
-    const job = await tx.findOne(Job, { id }, { disableIdentityMap: true });
+    const job = await tx.findOne(Job, { id });
     if (!job) throw new NotFoundException('Job not found');
     if (job.status !== JobStatus.Failed) {
       throw new BadRequestException('Only a failed job can be changed');
@@ -405,11 +404,10 @@ export class JobsService implements OnModuleDestroy {
           Date.now() + retryDelay(job.attempts, definition.maxRetryDelay),
         );
         // A copy of the job that was enqueued while it ran takes over
-        const twin = await tx.findOne(
-          Job,
-          { dedupeKey: job.dedupeKey, status: JobStatus.Queued },
-          { disableIdentityMap: true },
-        );
+        const twin = await tx.findOne(Job, {
+          dedupeKey: job.dedupeKey,
+          status: JobStatus.Queued,
+        });
 
         if (twin) {
           await tx.nativeDelete(Job, { id: job.id });

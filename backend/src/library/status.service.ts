@@ -20,8 +20,6 @@ import { MediaFile } from './media-file.entity.js';
 import { RequestBinding } from './request-binding.entity.js';
 import { ScanService } from './scan.service.js';
 
-const READ = { disableIdentityMap: true };
-
 /**
  * How the library fulfils the requests of a user for a title, and the files
  * of the title, by the rows the library wrote. Whether a request is
@@ -50,7 +48,7 @@ export class StatusService {
     const files = await this.em.find(
       MediaFile,
       { mediaType, tmdbId },
-      { ...READ, orderBy: { path: 'asc' } },
+      { orderBy: { path: 'asc' } },
     );
 
     // The index of the title is brought in line with the disk soon
@@ -83,11 +81,9 @@ export class StatusService {
   private async describeFulfilments(
     requests: RequestWithSource[],
   ): Promise<FulfilmentStatusDto[]> {
-    const bindings = await this.em.find(
-      RequestBinding,
-      { requestId: { $in: requests.map((request) => request.id) } },
-      READ,
-    );
+    const bindings = await this.em.find(RequestBinding, {
+      requestId: { $in: requests.map((request) => request.id) },
+    });
     const bindingOf = new Map(bindings.map((b) => [b.requestId, b]));
 
     return requests.flatMap(
@@ -100,7 +96,7 @@ export class StatusService {
     const bindings = await this.em.find(
       RequestBinding,
       { mediaFileId: { $in: files.map((file) => file.id) } },
-      { ...READ, fields: ['mediaFileId'] },
+      { fields: ['mediaFileId'] },
     );
     const held = new Set(bindings.map((binding) => binding.mediaFileId));
     const { cleanup } = await this.libraryService.getSettings();
