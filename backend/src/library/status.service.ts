@@ -6,6 +6,7 @@ import {
   RequestsService,
   RequestWithSource,
 } from '../requests/requests.service.js';
+import { isActive } from '../requests/requests.utils.js';
 import { getNextCleanup } from './cleanup.utils.js';
 import {
   FulfilmentStatus,
@@ -18,6 +19,7 @@ import { LibraryService } from './library.service.js';
 import { fileEpisodes } from './library.utils.js';
 import { MediaFile } from './media-file.entity.js';
 import { RequestBinding } from './request-binding.entity.js';
+import { findHeldFileIds } from './request-binding.utils.js';
 import { ScanService } from './scan.service.js';
 
 /**
@@ -93,12 +95,10 @@ export class StatusService {
 
   /** The files of a title, with when the next cleanup deletes the managed ones no request of anyone holds */
   private async describeFiles(files: MediaFile[]): Promise<MediaFileDto[]> {
-    const bindings = await this.em.find(
-      RequestBinding,
-      { mediaFileId: { $in: files.map((file) => file.id) } },
-      { fields: ['mediaFileId'] },
+    const held = await findHeldFileIds(
+      this.em,
+      files.map((file) => file.id),
     );
-    const held = new Set(bindings.map((binding) => binding.mediaFileId));
     const { cleanup } = await this.libraryService.getSettings();
     const nextCleanup = getNextCleanup(new Date(), cleanup);
 
@@ -145,7 +145,7 @@ function describeFulfilment(
   if (binding) {
     return { requestId, status: FulfilmentStatus.Downloading };
   }
-  if (!request.source || !request.approved) return undefined;
+  if (!isActive(request)) return undefined;
 
   return { requestId, status: FulfilmentStatus.Pending };
 }

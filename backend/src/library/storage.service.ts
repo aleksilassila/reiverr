@@ -89,9 +89,9 @@ export class StorageService {
     userId: string,
     except?: string,
   ): Promise<{ heldBytes: number; pendingBytes: number }> {
-    const requestIds = (await this.requestsService.findRequests(em, { userId }))
-      .map((request) => request.id)
-      .filter((id) => id !== except);
+    const requestIds = (
+      await this.requestsService.findRequestIds(em, userId)
+    ).filter((id) => id !== except);
     const bindings = await em.find(RequestBinding, {
       requestId: { $in: requestIds },
     });

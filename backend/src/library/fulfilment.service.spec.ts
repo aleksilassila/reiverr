@@ -864,11 +864,13 @@ describe('FulfilmentService', () => {
   it('sweeps the active requests that are bound to nothing and the bindings of requests that are gone', async () => {
     await setRequested([1, 2]);
     await select(0, 'pack');
+    // Without a source: not active, so the sweep has nothing to look at
+    await setRequested([1], true, { user: hub.otherId });
     await orm.em.fork().nativeDelete(Job, {});
     const em = orm.em.fork();
     const [first, second] = await em.find(
       MediaRequest,
-      {},
+      { userId },
       { orderBy: { episode: 'asc' } },
     );
     await em.insert(RequestBinding, {

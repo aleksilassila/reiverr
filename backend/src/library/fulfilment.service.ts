@@ -7,7 +7,7 @@ import type { TorrentItem } from '../downloads/torrent-item.entity.js';
 import { EventsService } from '../events/events.service.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { MetadataService } from '../metadata/metadata.service.js';
-import { mediaOf } from '../requests/requests.utils.js';
+import { isActive, mediaOf } from '../requests/requests.utils.js';
 import { RequestsService } from '../requests/requests.service.js';
 import { coversMedia, expectedBytes } from './library.utils.js';
 import { MediaFile } from './media-file.entity.js';
@@ -102,15 +102,16 @@ export class FulfilmentService implements OnModuleInit {
   }
 
   /**
-   * Has every request that wants a file and is bound to nothing looked at,
-   * in user, title and episode order, and every binding whose request is
-   * gone. A request that was held back by the quota of its user or by the
-   * disk limit has only that error on its binding, so this is how it gets
-   * what it wants once there is room.
+   * Has every active request that is bound to nothing looked at, in user,
+   * title and episode order, and every binding whose request is gone. A
+   * request that was held back by the quota of its user or by the disk
+   * limit has only that error on its binding, so this is how it gets what
+   * it wants once there is room. A request that is not active is left
+   * alone: the change that makes it active has it looked at.
    */
   async sweep(): Promise<void> {
     await transactional(this.em, async (tx) => {
-      const requests = await this.requestsService.findRequests(tx);
+      const requests = await this.requestsService.findRequestActivity(tx);
       const bindings = await tx.find(
         RequestBinding,
         {},
@@ -124,7 +125,7 @@ export class FulfilmentService implements OnModuleInit {
       );
 
       const unbound = requests
-        .filter((request) => request.approved && !attached.has(request.id))
+        .filter((request) => request.active && !attached.has(request.id))
         .map((request) => request.id);
       const orphaned = bindings
         .map((binding) => binding.requestId)
@@ -193,8 +194,7 @@ export class FulfilmentService implements OnModuleInit {
       }
 
       const { source } = request;
-      const isActive = request.approved && !!source;
-      if (!isActive) {
+      if (!isActive(request)) {
         await this.releaseTorrentItemOf(tx, binding);
         // The file it has stays its own, unless the library forgot it
         const held = await this.heldFile(tx, binding);

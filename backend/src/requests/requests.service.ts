@@ -30,6 +30,7 @@ import {
   SeriesRequestsDto,
 } from './requests.dto.js';
 import {
+  isActive,
   pairOf,
   ResolvedSource,
   resolvedOf,
@@ -205,19 +206,29 @@ export class RequestsService {
     }));
   }
 
-  /**
-   * Every request, or those of a user, with whether it is approved, in
-   * user, title and episode order: for the library
-   */
-  findRequests(
-    em: EntityManager,
-    filter: { userId?: string } = {},
-  ): Promise<Pick<MediaRequest, 'id' | 'approved'>[]> {
-    return em.find(
+  /** The ids of the requests of a user: for what the library says they take */
+  async findRequestIds(em: EntityManager, userId: string): Promise<string[]> {
+    const requests = await em.find(
       MediaRequest,
-      filter.userId ? { userId: filter.userId } : {},
+      { userId },
+      { fields: ['id'] },
+    );
+
+    return requests.map((request) => request.id);
+  }
+
+  /**
+   * Every request with whether it is active, in user, title and episode
+   * order: for the sweep of the library, which looks at the active ones
+   * that have nothing
+   */
+  async findRequestActivity(
+    em: EntityManager,
+  ): Promise<{ id: string; active: boolean }[]> {
+    const requests = await em.find(
+      MediaRequest,
+      {},
       {
-        fields: ['id', 'approved'],
         orderBy: {
           userId: 'asc',
           mediaType: 'asc',
@@ -227,6 +238,24 @@ export class RequestsService {
         },
       },
     );
+    // Without the .torrent files, which are lazy
+    const sources = new Map<string, RequestSource[]>();
+    for (const source of await em.find(RequestSource, {})) {
+      const key = pairKey(source);
+      sources.set(key, [...(sources.get(key) ?? []), source]);
+    }
+
+    return requests.map((request) => ({
+      id: request.id,
+      active: isActive({
+        approved: request.approved,
+        source: resolvedSourceOf(
+          sources.get(pairKey(request)) ?? [],
+          request.season,
+          request.episode,
+        ),
+      }),
+    }));
   }
 
   /** The request of a user for a movie with the rule and the source it is fulfilled by: the document of the movie page */
@@ -415,10 +444,9 @@ export class RequestsService {
 
   /** For a user that is deleted, before the rows go: the library lets go of what their requests had */
   async userDeleting(tx: Transaction, userId: string): Promise<void> {
-    const requests = await this.findRequests(tx, { userId });
     await this.reconcileBindingsLater(
       tx,
-      requests.map((request) => request.id),
+      await this.findRequestIds(tx, userId),
     );
   }
 

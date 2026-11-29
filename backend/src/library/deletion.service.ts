@@ -28,6 +28,7 @@ import {
 } from './library.utils.js';
 import { MediaFile } from './media-file.entity.js';
 import { RequestBinding } from './request-binding.entity.js';
+import { findHeldFileIds } from './request-binding.utils.js';
 
 /** Whether a file is still the one that was imported, as its row has it */
 const isStillImported = (
@@ -303,16 +304,9 @@ export class DeletionService implements OnModuleInit {
       tmdbId,
       managed: true,
     });
-    const held = new Set(
-      files.length
-        ? (
-            await this.em.find(
-              RequestBinding,
-              { mediaFileId: { $in: files.map((file) => file.id) } },
-              { fields: ['mediaFileId'] },
-            )
-          ).map((binding) => binding.mediaFileId)
-        : [],
+    const held = await findHeldFileIds(
+      this.em,
+      files.map((file) => file.id),
     );
     const unheld = files.filter((file) => !held.has(file.id));
     if (dryRun) return unheld;
@@ -346,8 +340,8 @@ export class DeletionService implements OnModuleInit {
    */
   private forget(file: MediaFile): Promise<boolean> {
     return transactional(this.em, async (tx) => {
-      const held = await tx.count(RequestBinding, { mediaFileId: file.id });
-      if (held) return false;
+      const held = await findHeldFileIds(tx, [file.id]);
+      if (held.size) return false;
 
       const current = await tx.findOne(MediaFile, {
         id: file.id,

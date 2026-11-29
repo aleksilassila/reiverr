@@ -70,6 +70,12 @@ export function resolvedSourceOf(
   return source && resolvedOf(source);
 }
 
+/** A request is active when it is approved and has a source: what the library acts on */
+export const isActive = (request: {
+  approved: boolean;
+  source?: ResolvedSource;
+}): boolean => request.approved && !!request.source;
+
 /** Makes a source what the requests of its target get their files from, in place of the one they had */
 export async function writeSource(
   tx: Transaction,
