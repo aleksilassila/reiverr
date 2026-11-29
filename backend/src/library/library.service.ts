@@ -176,20 +176,24 @@ export class LibraryService {
         `${forgotten.length} indexed files are in the folders that are removed. Removing them forgets the files, and their requests download them again`,
       );
     }
-    await transactional(this.em, (tx) => this.forgetFiles(tx, forgotten));
 
-    const saved = await this.settingsService.saveValue(
-      LIBRARY_SETTINGS_KEY,
-      value,
-    );
-    // Imports that wait for a folder that was missing or unreadable
-    await this.jobs.runNow(this.em, 'library.importTorrentItem');
-    // Requests held back by the limit may fit the new one
-    if (current.maxDiskUsagePercent !== maxDiskUsagePercent) {
-      await this.jobs.enqueue(this.em, 'library.sweepRequests', {});
-    }
+    // The files are forgotten with the folders they were in, or not at all
+    return transactional(this.em, async (tx) => {
+      await this.forgetFiles(tx, forgotten);
+      const saved = await this.settingsService.saveValueIn(
+        tx,
+        LIBRARY_SETTINGS_KEY,
+        value,
+      );
+      // Imports that wait for a folder that was missing or unreadable
+      await this.jobs.runNow(tx, 'library.importTorrentItem');
+      // Requests held back by the limit may fit the new one
+      if (current.maxDiskUsagePercent !== maxDiskUsagePercent) {
+        await this.jobs.enqueue(tx, 'library.sweepRequests', {});
+      }
 
-    return saved;
+      return saved;
+    });
   }
 
   /** The folders of a type by their resolved paths, exactly one of them primary when there are any */

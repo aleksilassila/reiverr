@@ -151,19 +151,14 @@ export class PlayStatesService {
     });
   }
 
-  async deleteMoviePlayState(userId: string, tmdbId: string) {
-    const state = await this.findMoviePlayState(userId, tmdbId);
-
-    if (state) {
-      await transactional(this.em, async (tx) => {
-        await tx.nativeDelete(PlayState, { id: state.id });
-        if (state.watched) {
-          await this.watchStatusChanged(tx, userId, MediaType.Movie, tmdbId);
-        }
-      });
-
-      return state;
-    }
+  deleteMoviePlayState(userId: string, tmdbId: string) {
+    return this.deletePlayState({
+      userId,
+      tmdbId,
+      mediaType: MediaType.Movie,
+      season: 0,
+      episode: 0,
+    });
   }
 
   async deleteEpisodePlayState(
@@ -172,23 +167,42 @@ export class PlayStatesService {
     season: number,
     episode: number,
   ) {
-    const state = await this.findEpisodePlayState(
+    return this.deletePlayState({
       userId,
       tmdbId,
+      mediaType: MediaType.Series,
       season,
       episode,
-    );
+    });
+  }
 
-    if (state) {
-      await transactional(this.em, async (tx) => {
-        await tx.nativeDelete(PlayState, { id: state.id });
-        if (state.watched) {
-          await this.watchStatusChanged(tx, userId, MediaType.Series, tmdbId);
-        }
-      });
+  /**
+   * Deletes the play state of a movie or an episode, read in the
+   * transaction that deletes it, so that whether it was watched is what the
+   * requests are reconciled by. The deleted play state, if there was one
+   */
+  private deletePlayState(
+    key: Pick<
+      PlayState,
+      'userId' | 'tmdbId' | 'mediaType' | 'season' | 'episode'
+    >,
+  ): Promise<PlayState | undefined> {
+    return transactional(this.em, async (tx) => {
+      const state = await tx.findOne(PlayState, key);
+      if (!state) return undefined;
+
+      await tx.nativeDelete(PlayState, { id: state.id });
+      if (state.watched) {
+        await this.watchStatusChanged(
+          tx,
+          key.userId,
+          key.mediaType,
+          key.tmdbId,
+        );
+      }
 
       return state;
-    }
+    });
   }
 
   async updateOrCreateSeriesPlayStates(

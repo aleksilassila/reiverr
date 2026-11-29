@@ -1,11 +1,15 @@
 import { EntityManager } from '@mikro-orm/sqlite';
 import { Injectable } from '@nestjs/common';
-import { assertOutsideTransaction } from '../common/transaction.utils.js';
+import {
+  assertOutsideTransaction,
+  Transaction,
+} from '../common/transaction.utils.js';
 import { Settings } from './settings.entity.js';
 
 /**
  * The settings, a key to a JSON value each. They are read and saved outside
- * transactions.
+ * transactions; a save that belongs to the transaction of a caller, with
+ * the rows and the jobs that follow from the setting, is `saveValueIn`.
  */
 @Injectable()
 export class SettingsService {
@@ -33,13 +37,33 @@ export class SettingsService {
     value: TReturn,
   ): Promise<TReturn> {
     assertOutsideTransaction(`Saving the setting "${key}"`);
-    await this.em
+    await this.upsert(this.em, key, value);
+    return await this.getValue<TReturn>(key);
+  }
+
+  /** Like saveValue, in a transaction of the caller */
+  async saveValueIn<TReturn = any>(
+    tx: Transaction,
+    key: string,
+    value: TReturn,
+  ): Promise<TReturn> {
+    await this.upsert(tx, key, value);
+    const setting = await tx.findOne(Settings, { key });
+
+    return setting?.value;
+  }
+
+  private async upsert(
+    em: EntityManager,
+    key: string,
+    value: unknown,
+  ): Promise<void> {
+    await em
       .createQueryBuilder(Settings)
       .insert({ key, value, updatedAt: new Date() })
       .onConflict('key')
       .merge()
       .execute();
-    return await this.getValue<TReturn>(key);
   }
 
   async getOrCreateValue<TReturn = any>(

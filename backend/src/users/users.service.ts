@@ -79,15 +79,12 @@ export class UsersService {
     callerUser: User,
     updateUserDto: UpdateUserDto,
   ): Promise<User | undefined> {
-    // Managed: changed below and flushed
-    const user = await this.userRepository.findOne(
-      { id: userId },
-      { disableIdentityMap: false },
-    );
+    const user = await this.userRepository.findOne({ id: userId });
 
     if (!user) throw new Error('Update user: User not found');
 
-    if (updateUserDto.name) user.name = updateUserDto.name;
+    const changes: Partial<User> = {};
+    if (updateUserDto.name) changes.name = updateUserDto.name;
 
     const { password, oldPassword } = updateUserDto;
     if (password !== undefined && password !== oldPassword) {
@@ -101,17 +98,17 @@ export class UsersService {
       )
         throw UserServiceError.PasswordMismatch;
 
-      user.passwordHash = await hashPassword(password);
+      changes.passwordHash = await hashPassword(password);
     }
 
-    if (updateUserDto.settings) user.settings = updateUserDto.settings;
+    if (updateUserDto.settings) changes.settings = updateUserDto.settings;
 
     if (updateUserDto.onboardingDone)
-      user.onboardingDone = updateUserDto.onboardingDone;
+      changes.onboardingDone = updateUserDto.onboardingDone;
 
     if (updateUserDto.profilePicture) {
       try {
-        user.profilePicture = Buffer.from(
+        changes.profilePicture = Buffer.from(
           updateUserDto.profilePicture.split(';base64,').pop() as string,
           'base64',
         );
@@ -121,23 +118,27 @@ export class UsersService {
     }
 
     if (updateUserDto.isAdmin !== undefined && callerUser.isAdmin)
-      user.isAdmin = updateUserDto.isAdmin;
+      changes.isAdmin = updateUserDto.isAdmin;
 
     // Only admins set quotas
     const quotaChanged =
       updateUserDto.quotaBytes !== undefined &&
       callerUser.isAdmin &&
       updateUserDto.quotaBytes !== user.quotaBytes;
-    if (quotaChanged) user.quotaBytes = updateUserDto.quotaBytes;
+    if (quotaChanged) changes.quotaBytes = updateUserDto.quotaBytes;
 
-    await this.em.flush();
-    // Requests held back by the quota may fit the new one
-    if (quotaChanged) {
-      await this.jobs.enqueue(this.em, 'library.sweepRequests', {});
-      this.events.emit({ type: 'storage', userId, data: {} });
+    if (Object.keys(changes).length) {
+      await transactional(this.em, async (tx) => {
+        await tx.nativeUpdate(User, { id: userId }, changes);
+        // Requests held back by the quota may fit the new one
+        if (quotaChanged) {
+          await this.jobs.enqueue(tx, 'library.sweepRequests', {});
+        }
+      });
     }
+    if (quotaChanged) this.events.emit({ type: 'storage', userId, data: {} });
 
-    return this.findOne(user.id);
+    return this.findOne(userId);
   }
 
   /**
@@ -145,11 +146,7 @@ export class UsersService {
    * the name, and its password set back when it was changed
    */
   async createOrResetAdmin(name: string, password: string) {
-    // Managed: its password is changed below and flushed
-    const user = await this.userRepository.findOne(
-      { name },
-      { disableIdentityMap: false },
-    );
+    const user = await this.findOneByName(name);
 
     if (!user) {
       await this.create({ name, password, isAdmin: true });
@@ -157,8 +154,11 @@ export class UsersService {
       user.isAdmin &&
       !(await verifyPassword(password, user.passwordHash))
     ) {
-      user.passwordHash = await hashPassword(password);
-      await this.em.flush();
+      await this.em.nativeUpdate(
+        User,
+        { id: user.id },
+        { passwordHash: await hashPassword(password) },
+      );
       console.log(`Reset the password of ${name} to ADMIN_PASSWORD`);
     }
   }

@@ -148,13 +148,15 @@ export class DownloadsService implements OnModuleInit {
   }
 
   /** Has every torrent decide again */
-  async enqueueEveryTorrent() {
-    await transactional(this.em, async (tx) => {
-      const torrents = await tx.find(Torrent, {}, { fields: ['infoHash'] });
-      for (const { infoHash } of torrents) {
-        await this.jobs.enqueue(tx, 'downloads.reconcileTorrent', { infoHash });
-      }
-    });
+  enqueueEveryTorrent(): Promise<void> {
+    return transactional(this.em, (tx) => this.reconcileEveryTorrentLater(tx));
+  }
+
+  private async reconcileEveryTorrentLater(tx: Transaction): Promise<void> {
+    const torrents = await tx.find(Torrent, {}, { fields: ['infoHash'] });
+    for (const { infoHash } of torrents) {
+      await this.jobs.enqueue(tx, 'downloads.reconcileTorrent', { infoHash });
+    }
   }
 
   getSettings(): Promise<DownloadSettingsDto> {
@@ -175,14 +177,17 @@ export class DownloadsService implements OnModuleInit {
       throw new BadRequestException('downloadSubtitles must be a boolean');
     }
 
-    const saved = await this.settingsService.saveValue(DOWNLOADS_SETTINGS_KEY, {
-      seedRatio,
-      downloadSubtitles,
-    });
-    // How long torrents seed changes
-    await this.enqueueEveryTorrent();
+    return transactional(this.em, async (tx) => {
+      const saved = await this.settingsService.saveValueIn(
+        tx,
+        DOWNLOADS_SETTINGS_KEY,
+        { seedRatio, downloadSubtitles },
+      );
+      // How long torrents seed changes
+      await this.reconcileEveryTorrentLater(tx);
 
-    return saved;
+      return saved;
+    });
   }
 
   /**

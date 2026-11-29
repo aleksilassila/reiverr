@@ -74,6 +74,30 @@ describe('Passwords (e2e)', () => {
     await signIn('viewer', 'new').expect(200);
   });
 
+  it('saves what is changed of a user, and a quota only when an admin sets it', async () => {
+    const signedIn = await signIn('viewer', 'viewer').expect(200);
+    const picture = `data:image;base64,${Buffer.from('picture').toString('base64')}`;
+
+    const changed = await updateUser(viewer, viewer.id, {
+      name: 'renamed',
+      profilePicture: picture,
+      settings: { ...signedIn.body.user.settings, language: 'fi' },
+      quotaBytes: 5,
+    }).expect(200);
+    expect(changed.body).toMatchObject({
+      name: 'renamed',
+      profilePicture: picture,
+      settings: { language: 'fi' },
+      quotaBytes: null,
+    });
+
+    const limited = await updateUser(admin, viewer.id, {
+      quotaBytes: 5,
+    }).expect(200);
+    expect(limited.body).toMatchObject({ name: 'renamed', quotaBytes: 5 });
+    await signIn('renamed', 'viewer').expect(200);
+  });
+
   it('lets an admin set the password of another user without the old one', async () => {
     await updateUser(admin, viewer.id, { password: 'reset' }).expect(200);
     await signIn('viewer', 'reset').expect(200);
