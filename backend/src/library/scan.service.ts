@@ -183,7 +183,9 @@ export class ScanService implements OnModuleInit {
           !unreadable.some((dir) => isInsideFolder(file.path, dir)),
       ),
     );
-    await this.libraryService.forgetFiles(gone);
+    await transactional(this.em, (tx) =>
+      this.libraryService.forgetFiles(tx, gone),
+    );
     const { added, updated } = await this.libraryService.upsertFiles(
       mediaType,
       found,
@@ -320,7 +322,9 @@ export class ScanService implements OnModuleInit {
       ...(await filterGone(missed.filter(isOfTitle))),
     ];
 
-    await this.libraryService.forgetFiles(gone);
+    await transactional(this.em, (tx) =>
+      this.libraryService.forgetFiles(tx, gone),
+    );
     await this.libraryService.upsertFiles(
       mediaType,
       found.map((file) => ({ ...file, tmdbId })),

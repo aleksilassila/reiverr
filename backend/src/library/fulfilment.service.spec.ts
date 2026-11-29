@@ -257,7 +257,6 @@ async function createHub() {
     jobs,
     downloads,
     fulfilment,
-    events,
   );
   const deletion = new DeletionService(
     orm.em,
@@ -265,8 +264,6 @@ async function createHub() {
     libraryService,
     requests,
     serverLog,
-    fulfilment,
-    events,
   );
   const status = new StatusService(orm.em, requests, libraryService, scan);
   for (const service of [

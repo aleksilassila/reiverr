@@ -7,9 +7,8 @@ import {
 } from '@nestjs/common';
 import { Dirent, promises as fs } from 'fs';
 import * as path from 'path';
-import { MediaType, Title } from '../common/common.dto.js';
+import { MediaType } from '../common/common.dto.js';
 import { Transaction, transactional } from '../common/transaction.utils.js';
-import { EventsService } from '../events/events.service.js';
 import { JobPayloads } from '../jobs/job-types.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { RequestsService } from '../requests/requests.service.js';
@@ -17,7 +16,6 @@ import { LogType } from '../server-log/log-entry.entity.js';
 import { ServerLogService } from '../server-log/server-log.service.js';
 import { isCleanupDay } from './cleanup.utils.js';
 import { entryExists, readDirectory } from './disk.utils.js';
-import { FulfilmentService } from './fulfilment.service.js';
 import { DeleteLibraryEntriesResultDto } from './library.dto.js';
 import { LibraryService } from './library.service.js';
 import {
@@ -55,8 +53,6 @@ export class DeletionService implements OnModuleInit {
     private readonly libraryService: LibraryService,
     private readonly requestsService: RequestsService,
     private readonly serverLog: ServerLogService,
-    private readonly fulfilment: FulfilmentService,
-    private readonly events: EventsService,
   ) {}
 
   onModuleInit() {
@@ -137,13 +133,7 @@ export class DeletionService implements OnModuleInit {
         const forgotten = goneIds.length
           ? await tx.find(MediaFile, { id: { $in: goneIds } })
           : [];
-        if (forgotten.length) {
-          await tx.nativeDelete(MediaFile, {
-            id: { $in: forgotten.map((file) => file.id) },
-          });
-          this.filesChanged(forgotten);
-          await this.fulfilment.filesForgotten(tx, forgotten);
-        }
+        await this.libraryService.forgetFiles(tx, forgotten);
         for (const file of forgotten) {
           await this.logDeleted(tx, file.path, reason, file);
         }
@@ -213,8 +203,7 @@ export class DeletionService implements OnModuleInit {
 
     if (!libraryFolder || !isStillImported(file, stats)) {
       this.logger.warn(`"${file.path}" is not as imported, it is kept`);
-      await this.em.nativeUpdate(MediaFile, { id }, { managed: false });
-      this.filesChanged([file]);
+      await this.libraryService.setManaged([file], false);
       return 'kept';
     }
 
@@ -351,35 +340,24 @@ export class DeletionService implements OnModuleInit {
     return unheld;
   }
 
-  /** Forgets the row of a file unless a request holds it, in one transaction */
-  private async forget(file: MediaFile): Promise<boolean> {
-    const forgotten = await transactional(this.em, async (tx) => {
+  /**
+   * Forgets the row of a managed file unless a request holds it, in one
+   * transaction. A row that is gone or external by now is left as it is.
+   */
+  private forget(file: MediaFile): Promise<boolean> {
+    return transactional(this.em, async (tx) => {
       const held = await tx.count(RequestBinding, { mediaFileId: file.id });
       if (held) return false;
 
-      const deleted = await tx.nativeDelete(MediaFile, {
+      const current = await tx.findOne(MediaFile, {
         id: file.id,
         managed: true,
       });
+      if (!current) return false;
+      await this.libraryService.forgetFiles(tx, [current]);
 
-      return deleted > 0;
+      return true;
     });
-    if (forgotten) this.filesChanged([file]);
-
-    return forgotten;
-  }
-
-  /** Tells the clients that show the titles of files that the index of the titles changed */
-  private filesChanged(files: Title[]): void {
-    const titles = new Map(
-      files.map(({ mediaType, tmdbId }) => [
-        `${mediaType}:${tmdbId}`,
-        { mediaType, tmdbId },
-      ]),
-    );
-    for (const title of titles.values()) {
-      this.events.emit({ type: 'library', data: title });
-    }
   }
 
   private logDeleted(

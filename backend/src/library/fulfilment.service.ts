@@ -3,6 +3,7 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import { MediaType, Title, titleOf } from '../common/common.dto.js';
 import { Transaction, transactional } from '../common/transaction.utils.js';
 import { DownloadsService } from '../downloads/downloads.service.js';
+import type { TorrentItem } from '../downloads/torrent-item.entity.js';
 import { EventsService } from '../events/events.service.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { MetadataService } from '../metadata/metadata.service.js';
@@ -12,6 +13,9 @@ import { coversMedia, expectedBytes } from './library.utils.js';
 import { MediaFile } from './media-file.entity.js';
 import { FulfilmentError, RequestBinding } from './request-binding.entity.js';
 import { StorageService } from './storage.service.js';
+
+/** The torrent item of an import, with the title it is of */
+type ImportedTorrentItem = Pick<TorrentItem, 'id' | 'mediaType' | 'tmdbId'>;
 
 /** What a binding is to say, in the columns that change */
 interface BindingChange {
@@ -57,7 +61,7 @@ const DISK_FULL: BindingChange = {
  * the other writes react to one thing, in the transaction of what
  * happened: `filesForgotten` lets the bindings go of files the library
  * forgot, `itemImported` gives the file of an import to the bindings of
- * its torrent item, and `itemImportFailed` keeps the failure on them.
+ * its torrent item, and `torrentItemImportFailed` keeps the failure on them.
  * `library.sweepRequests` has every active request
  * that is bound to nothing looked at again, which is how a request that
  * was held back gets what it wants once there is room. Every write of a
@@ -378,12 +382,12 @@ export class FulfilmentService implements OnModuleInit {
    */
   async torrentItemImported(
     tx: Transaction,
-    torrentItemId: string,
+    torrentItem: ImportedTorrentItem,
     mediaFileId: string,
   ): Promise<void> {
     await tx.nativeUpdate(
       RequestBinding,
-      { torrentItemId },
+      { torrentItemId: torrentItem.id },
       {
         torrentItemId: null,
         pendingBytes: null,
@@ -393,25 +397,27 @@ export class FulfilmentService implements OnModuleInit {
         updatedAt: new Date(),
       },
     );
-    await this.downloadsService.releaseTorrentItem(tx, torrentItemId);
+    this.bindingChanged(titleOf(torrentItem));
+    await this.downloadsService.releaseTorrentItem(tx, torrentItem.id);
     await this.sweepLater(tx);
   }
 
   /** Keeps the failure of an import on the requests that wait for the torrent item, which the status shows */
   async torrentItemImportFailed(
     em: EntityManager,
-    torrentItemId: string,
+    torrentItem: ImportedTorrentItem,
     message: string,
   ): Promise<void> {
     await em.nativeUpdate(
       RequestBinding,
-      { torrentItemId },
+      { torrentItemId: torrentItem.id },
       {
         error: FulfilmentError.ImportFailed,
         errorMessage: `Import failed: ${message}`,
         updatedAt: new Date(),
       },
     );
+    this.bindingChanged(titleOf(torrentItem));
   }
 
   /** The title of what a binding refers to, for a request that is gone */

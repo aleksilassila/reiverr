@@ -1,4 +1,3 @@
-import type { EntityManager } from '@mikro-orm/sqlite';
 import { randomUUID } from 'node:crypto';
 import { MediaType, Pair } from '../common/common.dto.js';
 import { Transaction } from '../common/transaction.utils.js';

@@ -9,7 +9,7 @@ import { Dirent, promises as fs } from 'fs';
 import { randomUUID } from 'node:crypto';
 import * as path from 'path';
 import { MediaType, Title } from '../common/common.dto.js';
-import { transactional } from '../common/transaction.utils.js';
+import { Transaction, transactional } from '../common/transaction.utils.js';
 import { EventsService } from '../events/events.service.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { MetadataService } from '../metadata/metadata.service.js';
@@ -60,6 +60,18 @@ export type IndexableFile = Pick<
   | 'modifiedAt'
 >;
 
+/** A file that an import put into the library */
+export interface PlacedFile {
+  path: string;
+  mediaType: MediaType;
+  tmdbId: string;
+  season: number;
+  episodes: number[];
+  infoHash: string;
+  size: number;
+  modifiedAt: Date;
+}
+
 /**
  * A library folder that cannot be read, or that is empty while files are
  * indexed in it: taken for a disk that is not mounted, so nothing is forgotten
@@ -71,8 +83,9 @@ export class LibraryUnavailableError extends ServiceUnavailableException {}
  * The index of the library: its settings and folders, the rows of the
  * files that are on disk, and what an admin sees of a folder. The scans
  * bring the rows in line with the disk, the imports add to them, and the
- * playback serves them. Every change of the rows tells the clients that
- * show the title.
+ * playback serves them. The rows are written here and nowhere else
+ * (`upsertFiles`, `indexImportedFile`, `setManaged`, `forgetFiles`), and
+ * every one of those writes tells the clients that show the title.
  */
 @Injectable()
 export class LibraryService {
@@ -163,7 +176,7 @@ export class LibraryService {
         `${forgotten.length} indexed files are in the folders that are removed. Removing them forgets the files, and their requests download them again`,
       );
     }
-    await this.forgetFiles(forgotten);
+    await transactional(this.em, (tx) => this.forgetFiles(tx, forgotten));
 
     const saved = await this.settingsService.saveValue(
       LIBRARY_SETTINGS_KEY,
@@ -418,20 +431,66 @@ export class LibraryService {
     return { added: added.length, updated: changed.length - added.length };
   }
 
+  /** Indexes a file that an import put into the library as a managed version; a rerun changes nothing */
+  async indexImportedFile(
+    tx: Transaction,
+    file: PlacedFile,
+  ): Promise<MediaFile> {
+    await tx
+      .createQueryBuilder(MediaFile)
+      .insert({
+        id: randomUUID(),
+        path: file.path,
+        mediaType: file.mediaType,
+        tmdbId: file.tmdbId,
+        season: file.season,
+        episode: Math.min(...file.episodes),
+        lastEpisode: Math.max(...file.episodes),
+        size: file.size,
+        modifiedAt: file.modifiedAt,
+        infoHash: file.infoHash,
+        managed: true,
+        createdAt: new Date(),
+      })
+      // A scan of the title or of its folder can have indexed the file already
+      .onConflict('path')
+      .merge([...INDEXED_FIELDS, 'infoHash', 'managed'])
+      .execute();
+    this.filesChanged([file]);
+
+    return tx.findOneOrFail(MediaFile, { path: file.path });
+  }
+
   /**
-   * Forgets indexed files: the requests that had them let go of them in
-   * the same transaction, and download the files again
+   * Marks indexed files managed, so that the cleanup may delete them when
+   * no request holds them, or external, so that it never does. How many
+   * rows that changed
    */
-  async forgetFiles(files: MediaFile[]): Promise<void> {
+  async setManaged(files: MediaFile[], managed: boolean): Promise<number> {
+    if (!files.length) return 0;
+
+    const changed = await this.em.nativeUpdate(
+      MediaFile,
+      { id: { $in: files.map((file) => file.id) } },
+      { managed },
+    );
+    this.filesChanged(files);
+
+    return changed;
+  }
+
+  /**
+   * Forgets indexed files, in the caller's transaction: the requests that
+   * had them let go of them in it, and download the files again
+   */
+  async forgetFiles(tx: Transaction, files: MediaFile[]): Promise<void> {
     if (!files.length) return;
 
-    await transactional(this.em, async (tx) => {
-      await tx.nativeDelete(MediaFile, {
-        id: { $in: files.map((file) => file.id) },
-      });
-      this.filesChanged(files);
-      await this.fulfilment.filesForgotten(tx, files);
+    await tx.nativeDelete(MediaFile, {
+      id: { $in: files.map((file) => file.id) },
     });
+    this.filesChanged(files);
+    await this.fulfilment.filesForgotten(tx, files);
   }
 
   /** Tells the clients that show the titles of files that the index of the titles changed */
@@ -583,16 +642,8 @@ export class LibraryService {
     const files = (await this.findLibraryEntryFiles(folder, paths)).filter(
       (file) => file.managed !== managed,
     );
-    const changed = files.length
-      ? await this.em.nativeUpdate(
-          MediaFile,
-          { id: { $in: files.map((file) => file.id) } },
-          { managed },
-        )
-      : 0;
-    this.filesChanged(files);
 
-    return { changed };
+    return { changed: await this.setManaged(files, managed) };
   }
 }
 

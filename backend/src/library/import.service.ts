@@ -1,16 +1,14 @@
 import { EntityManager } from '@mikro-orm/sqlite';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { promises as fs } from 'fs';
-import { randomUUID } from 'node:crypto';
 import * as path from 'path';
-import { MediaType, titleOf } from '../common/common.dto.js';
-import { Transaction, transactional } from '../common/transaction.utils.js';
+import { MediaType } from '../common/common.dto.js';
+import { transactional } from '../common/transaction.utils.js';
 import { DownloadsService } from '../downloads/downloads.service.js';
-import { EventsService } from '../events/events.service.js';
 import { JobPayloads } from '../jobs/job-types.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { FulfilmentService } from './fulfilment.service.js';
-import { LibraryService } from './library.service.js';
+import { LibraryService, PlacedFile } from './library.service.js';
 import {
   episodeFileName,
   libraryFolderPaths,
@@ -21,7 +19,7 @@ import {
   subtitleFileName,
   titleFolderName,
 } from './library.utils.js';
-import { INDEXED_FIELDS, MediaFile } from './media-file.entity.js';
+import { MediaFile } from './media-file.entity.js';
 
 // The length of the version label in the names of imported files
 const VERSION_LABEL_LENGTH = 8;
@@ -41,18 +39,6 @@ export interface ImportTarget {
   subtitles: { sourcePath: string; name: string }[];
 }
 
-/** A file that an import put into the library */
-export interface PlacedFile {
-  path: string;
-  mediaType: MediaType;
-  tmdbId: string;
-  season: number;
-  episodes: number[];
-  infoHash: string;
-  size: number;
-  modifiedAt: Date;
-}
-
 /**
  * Puts the files that downloads finish into the library, as versions of their
  * movies and episodes: the job `library.importTorrentItem`, which downloads
@@ -69,7 +55,6 @@ export class ImportService implements OnModuleInit {
     private readonly jobs: JobsService,
     private readonly downloadsService: DownloadsService,
     private readonly fulfilment: FulfilmentService,
-    private readonly events: EventsService,
   ) {}
 
   onModuleInit() {
@@ -89,8 +74,7 @@ export class ImportService implements OnModuleInit {
    * complete is skipped; a wanted torrent item is always waited for, since the
    * fulfilment releases a torrent item in the transaction that lets go of it. A
    * failure is kept on the requests and the job retries; the next reconcile of
-   * the torrent enqueues the import again. Either way the clients that show the
-   * title are told.
+   * the torrent enqueues the import again.
    */
   private async importTorrentItem({
     infoHash,
@@ -139,20 +123,18 @@ export class ImportService implements OnModuleInit {
       this.logger.warn(`Importing "${file.path}" failed: ${message}`);
       await this.fulfilment.torrentItemImportFailed(
         this.em,
-        torrentItemId,
+        torrentItem,
         message,
       );
-      this.events.emit({ type: 'library', data: titleOf(torrentItem) });
       throw error;
     }
 
     // Indexed and handed over at once: the row is never a managed file that
     // nothing holds, which a cleanup would delete
     await transactional(this.em, async (tx) => {
-      const imported = await this.indexImportedFile(tx, placed);
-      await this.fulfilment.torrentItemImported(tx, torrentItemId, imported.id);
+      const imported = await this.libraryService.indexImportedFile(tx, placed);
+      await this.fulfilment.torrentItemImported(tx, torrentItem, imported.id);
     });
-    this.events.emit({ type: 'library', data: titleOf(torrentItem) });
   }
 
   /**
@@ -230,35 +212,6 @@ export class ImportService implements OnModuleInit {
       await fs.copyFile(sourcePath, partial);
       await fs.rename(partial, destination);
     });
-  }
-
-  /** Indexes a file that was put into the library as a managed version; a rerun changes nothing */
-  async indexImportedFile(
-    tx: Transaction,
-    file: PlacedFile,
-  ): Promise<MediaFile> {
-    await tx
-      .createQueryBuilder(MediaFile)
-      .insert({
-        id: randomUUID(),
-        path: file.path,
-        mediaType: file.mediaType,
-        tmdbId: file.tmdbId,
-        season: file.season,
-        episode: Math.min(...file.episodes),
-        lastEpisode: Math.max(...file.episodes),
-        size: file.size,
-        modifiedAt: file.modifiedAt,
-        infoHash: file.infoHash,
-        managed: true,
-        createdAt: new Date(),
-      })
-      // A scan of the title or of its folder can have indexed the file already
-      .onConflict('path')
-      .merge([...INDEXED_FIELDS, 'infoHash', 'managed'])
-      .execute();
-
-    return tx.findOneOrFail(MediaFile, { path: file.path });
   }
 
   /** Where the version of the torrent for the movie or the episodes is, when it was imported before */

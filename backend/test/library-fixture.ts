@@ -103,7 +103,6 @@ export async function createLibraryFixture() {
     jobs as unknown as JobsService,
     {} as DownloadsService,
     {} as FulfilmentService,
-    events,
   );
   const deletion = new DeletionService(
     orm.em,
@@ -111,8 +110,6 @@ export async function createLibraryFixture() {
     libraryService,
     requests as unknown as RequestsService,
     serverLog,
-    fulfilment as unknown as FulfilmentService,
-    events,
   );
 
   // Every call gets its own entity manager, as every HTTP request does
@@ -144,7 +141,7 @@ export async function createLibraryFixture() {
     const placed = await importService.placeVersion(target);
 
     return transactional(orm.em.fork(), (tx) =>
-      importService.indexImportedFile(tx, placed),
+      libraryService.indexImportedFile(tx, placed),
     );
   };
 
