@@ -2,17 +2,19 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { Dirent, promises as fs } from 'fs';
 import * as path from 'path';
 import { MediaType } from '../common/common.dto.js';
+import { isSubtitleFile } from '../common/file-name.utils.js';
+import { getNextCleanup } from './cleanup.utils.js';
 import { readDirectory } from './disk.utils.js';
 import {
   LibraryEpisodeFileDto,
   LibraryFileDto,
+  MediaFileDto,
   SubtitleFileDto,
 } from './library.dto.js';
 import { LibraryService } from './library.service.js';
 import {
   fileEpisodes,
   isInsideFolder,
-  isSubtitleFile,
   libraryFolderPaths,
   parseSubtitleName,
   srtToWebVtt,
@@ -96,6 +98,33 @@ export class PlaybackService {
     }
 
     return files;
+  }
+
+  /**
+   * The files of a title in the index, by path, as of its last scan and
+   * whether or not they are on disk now, each managed one that no request
+   * holds with when the next cleanup deletes it. Asks for a scan.
+   */
+  async describeTitleFiles(
+    mediaType: MediaType,
+    tmdbId: string,
+  ): Promise<MediaFileDto[]> {
+    const files = await this.libraryService.findFilesOfTitle(mediaType, tmdbId);
+    await this.scanService.requestScan(mediaType, tmdbId);
+
+    const { cleanup } = await this.libraryService.getSettings();
+    const nextCleanup = getNextCleanup(new Date(), cleanup);
+
+    return files.map((file) => ({
+      id: file.id,
+      fileName: path.basename(file.path),
+      size: file.size,
+      managed: file.managed,
+      infoHash: file.infoHash,
+      season: file.season,
+      episodes: fileEpisodes(file),
+      cleanupAt: file.managed && file.unheldSince ? nextCleanup : undefined,
+    }));
   }
 
   /** The indexed files of a title that are files in a library folder, and whether any is not */

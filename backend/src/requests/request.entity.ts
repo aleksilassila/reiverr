@@ -13,7 +13,7 @@ import { User } from '../users/user.entity.js';
 /**
  * A user's wish for a movie or an episode on disk, made by the user or by
  * the download ahead of their rule. The row says what the user wants; how
- * it is fulfilled is the library's business.
+ * it is fulfilled is what its binding says.
  */
 @Entity({ tableName: 'request' })
 @Unique({

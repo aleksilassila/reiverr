@@ -32,6 +32,16 @@ const INVARIANTS: Record<string, string> = {
   'only a binding with an error has an error message': `
     select request_id as id from request_binding
     where error_message is not null and error is null`,
+  'a file a binding has is held': `
+    select f.id as id from media_file f
+    where f.unheld_since is not null
+      and exists (
+        select 1 from request_binding b where b.media_file_id = f.id)`,
+  'a file no binding has is not held': `
+    select f.id as id from media_file f
+    where f.unheld_since is null
+      and not exists (
+        select 1 from request_binding b where b.media_file_id = f.id)`,
 };
 
 /**

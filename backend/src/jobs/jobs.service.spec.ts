@@ -52,10 +52,10 @@ describe('JobsService', () => {
   });
 
   it('refuses a type that is defined twice', () => {
-    jobs.define('library.sweepRequests', { run: async () => {} });
+    jobs.define('requests.sweepRequests', { run: async () => {} });
 
     expect(() =>
-      jobs.define('library.sweepRequests', { run: async () => {} }),
+      jobs.define('requests.sweepRequests', { run: async () => {} }),
     ).toThrow('defined already');
   });
 
@@ -108,9 +108,9 @@ describe('JobsService', () => {
 
   it('runs what the jobs enqueue, and leaves the jobs that are not due', async () => {
     const ran: string[] = [];
-    jobs.define('library.sweepRequests', {
+    jobs.define('requests.sweepRequests', {
       run: async () => {
-        ran.push('library');
+        ran.push('sweep');
         await jobs.enqueue(orm.em, 'library.cleanUpTitle', cleanup('1'));
         await jobs.enqueue(orm.em, 'library.cleanUpTitle', cleanup('2'), {
           runAt: new Date(Date.now() + MINUTE),
@@ -123,10 +123,10 @@ describe('JobsService', () => {
       },
     });
 
-    await jobs.enqueue(orm.em.fork(), 'library.sweepRequests', {});
+    await jobs.enqueue(orm.em.fork(), 'requests.sweepRequests', {});
     await jobs.drain();
 
-    expect(ran).toEqual(['library', '1']);
+    expect(ran).toEqual(['sweep', '1']);
     expect((await all()).map((job) => job.dedupeKey)).toEqual([
       'library.cleanUpTitle:series:2',
     ]);
@@ -140,7 +140,7 @@ describe('JobsService', () => {
       await new Promise((resolve) => setTimeout(resolve, 5));
       running--;
     };
-    jobs.define('library.importTorrentItem', { concurrency: 2, run });
+    jobs.define('requests.importTorrentItem', { concurrency: 2, run });
 
     const em = orm.em.fork();
     // Two files of one torrent, then one of each of two others
@@ -150,7 +150,7 @@ describe('JobsService', () => {
       ['b', 0],
       ['c', 0],
     ] as const) {
-      await jobs.enqueue(em, 'library.importTorrentItem', {
+      await jobs.enqueue(em, 'requests.importTorrentItem', {
         infoHash: torrentId,
         torrentItemId: `${torrentId}-${fileIndex}`,
       });
@@ -242,10 +242,10 @@ describe('JobsService', () => {
 
   it('claims nothing of a paused type until it is resumed', async () => {
     const run = vi.fn(async () => {});
-    jobs.define('library.sweepRequests', { run });
-    await jobs.enqueue(orm.em.fork(), 'library.sweepRequests', {});
+    jobs.define('requests.sweepRequests', { run });
+    await jobs.enqueue(orm.em.fork(), 'requests.sweepRequests', {});
 
-    const resume = jobs.pause('library.sweepRequests');
+    const resume = jobs.pause('requests.sweepRequests');
     await jobs.drain();
     expect(run).not.toHaveBeenCalled();
 
@@ -257,9 +257,9 @@ describe('JobsService', () => {
   it('fails the jobs that a restart interrupted', async () => {
     await orm.em.fork().insert(Job, {
       ...new Job(),
-      type: 'library.sweepRequests',
-      dedupeKey: 'library.sweepRequests',
-      lockKey: 'library',
+      type: 'requests.sweepRequests',
+      dedupeKey: 'requests.sweepRequests',
+      lockKey: 'requests',
       status: JobStatus.Running,
     });
 
@@ -335,11 +335,11 @@ describe('JobsService', () => {
 
   it('runs jobs from the loop once started', async () => {
     const ran = new Promise<void>((resolve) =>
-      jobs.define('library.sweepRequests', { run: async () => resolve() }),
+      jobs.define('requests.sweepRequests', { run: async () => resolve() }),
     );
 
     await jobs.start();
-    await jobs.enqueue(orm.em.fork(), 'library.sweepRequests', {});
+    await jobs.enqueue(orm.em.fork(), 'requests.sweepRequests', {});
 
     await ran;
   });

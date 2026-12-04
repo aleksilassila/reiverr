@@ -48,14 +48,14 @@ export const libraryQueries = {
 	seriesStatus: (tmdbId: string) =>
 		queryOptions({
 			queryKey: libraryKeys.status('series', tmdbId),
-			queryFn: () => reiverrApi.library.getSeriesStatus(tmdbId).then((r) => r.data),
+			queryFn: () => reiverrApi.requests.getSeriesStatus(tmdbId).then((r) => r.data),
 			select: toSeriesStatus
 		}),
 	/** How the library fulfils the request of the user, and the files of the movie */
 	movieStatus: (tmdbId: string) =>
 		queryOptions({
 			queryKey: libraryKeys.status('movie', tmdbId),
-			queryFn: () => reiverrApi.library.getMovieStatus(tmdbId).then((r) => r.data)
+			queryFn: () => reiverrApi.requests.getMovieStatus(tmdbId).then((r) => r.data)
 		}),
 	/** The files of the episode on disk, with their subtitles, for the player; nothing without an episode */
 	episodeFiles: (tmdbId: string, season: number, episode: number | undefined) =>

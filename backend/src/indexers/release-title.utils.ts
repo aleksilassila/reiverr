@@ -1,7 +1,5 @@
-import {
-  normalizeTitle,
-  parseEpisodeNumbers,
-} from '../library/library.utils.js';
+import { parseEpisodeNumbers } from '../common/file-name.utils.js';
+import { normalizeTitle } from '../common/title.utils.js';
 
 export type ReleaseKind = 'episode' | 'season-pack' | 'other';
 

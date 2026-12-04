@@ -5,22 +5,18 @@ import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { vi } from 'vitest';
 import { MediaType } from '../src/common/common.dto.js';
-import { DownloadsService } from '../src/downloads/downloads.service.js';
 import { EventsService } from '../src/events/events.service.js';
 import { JobsService } from '../src/jobs/jobs.service.js';
 import { DeletionService } from '../src/library/deletion.service.js';
-import { FulfilmentService } from '../src/library/fulfilment.service.js';
 import { ImportService, ImportTarget } from '../src/library/import.service.js';
 import { CleanupSchedule } from '../src/library/library.dto.js';
 import { LibraryService } from '../src/library/library.service.js';
 import { MediaFile } from '../src/library/media-file.entity.js';
 import { PlaybackService } from '../src/library/playback.service.js';
-import { RequestBinding } from '../src/library/request-binding.entity.js';
 import { ScanService } from '../src/library/scan.service.js';
 import { MetadataService } from '../src/metadata/metadata.service.js';
 import { TmdbService } from '../src/metadata/tmdb/tmdb.service.js';
 import mikroOrmConfig from '../src/mikro-orm.config.js';
-import { RequestsService } from '../src/requests/requests.service.js';
 import { ServerLogService } from '../src/server-log/server-log.service.js';
 import { SettingsService } from '../src/settings/settings.service.js';
 import { transactional } from '../src/common/transaction.utils.js';
@@ -33,7 +29,7 @@ export type LibraryFixture = Awaited<ReturnType<typeof createLibraryFixture>>;
 
 /**
  * The library services on an in-memory database with a temporary library
- * folder, and their neighbours as mocks
+ * folder, and what they call as mocks
  */
 export async function createLibraryFixture() {
   const root = mkdtempSync(path.join(tmpdir(), 'reiverr-library-'));
@@ -69,14 +65,10 @@ export async function createLibraryFixture() {
       tmdbMovie: { title: 'Test Movie', release_date: '2021-05-05' },
     }),
   };
-  const requests = {
-    deleteRequests: vi.fn(async (_em: EntityManager, _ids: string[]) => 0),
-  };
-  const fulfilment = {
-    filesForgotten: vi.fn(
-      async (_em: EntityManager, _files: Pick<MediaFile, 'id'>[]) => {},
-    ),
-  };
+  // What the caller of a deletion does in the transaction that forgets files
+  const filesGone = vi.fn(
+    async (_tx: EntityManager, _mediaFileIds: string[]) => {},
+  );
 
   const settings = new SettingsService(orm.em);
   const serverLog = new ServerLogService(orm.em, settings);
@@ -86,7 +78,6 @@ export async function createLibraryFixture() {
     settings,
     metadata as unknown as MetadataService,
     jobs as unknown as JobsService,
-    fulfilment as unknown as FulfilmentService,
     events,
   );
   const scan = new ScanService(
@@ -97,18 +88,11 @@ export async function createLibraryFixture() {
     serverLog,
   );
   const playback = new PlaybackService(libraryService, scan);
-  const importService = new ImportService(
-    orm.em,
-    libraryService,
-    jobs as unknown as JobsService,
-    {} as DownloadsService,
-    {} as FulfilmentService,
-  );
+  const importService = new ImportService(orm.em, libraryService);
   const deletion = new DeletionService(
     orm.em,
     jobs as unknown as JobsService,
     libraryService,
-    requests as unknown as RequestsService,
     serverLog,
   );
 
@@ -207,19 +191,17 @@ export async function createLibraryFixture() {
       }),
     );
 
-  /** A request that has a file, as the fulfilment binds it */
-  const bind = (requestId: string, mediaFileId: string) =>
-    orm.em.fork().insert(RequestBinding, {
-      requestId,
-      mediaFileId,
-      updatedAt: new Date(),
-    });
-
-  /** The files the fulfilment was told are forgotten, whose requests let go of them and download them again */
-  const unbound = () =>
-    fulfilment.filesForgotten.mock.calls.flatMap(([, files]) =>
-      files.map((file) => file.id),
+  /** Says that a file is held, as whoever holds files tells the library */
+  const hold = (mediaFileId: string) =>
+    transactional(orm.em.fork(), (tx) =>
+      libraryService.holdFiles(tx, [mediaFileId]),
     );
+
+  /** How many times the requests were to be swept, as they are when files are forgotten: the ones that had the files download them again */
+  const sweeps = () =>
+    jobs.enqueue.mock.calls.filter(
+      ([, type]) => type === 'requests.sweepRequests',
+    ).length;
 
   const close = async () => {
     await orm.close();
@@ -232,13 +214,14 @@ export async function createLibraryFixture() {
     library,
     movies,
     libraryService,
+    settings,
     scan,
     playback,
     importService,
     deletion,
     jobs,
     tmdb,
-    requests,
+    filesGone,
     request,
     write,
     indexed,
@@ -246,8 +229,8 @@ export async function createLibraryFixture() {
     importMovie,
     scanSeries,
     saveFoldersAround,
-    bind,
-    unbound,
+    hold,
+    sweeps,
     close,
   };
 }

@@ -6,7 +6,6 @@ import {
   measureDisk,
   readDirectory,
 } from '../library/disk.utils.js';
-import { FulfilmentService } from '../library/fulfilment.service.js';
 import {
   CleanupPreviewDto,
   DeleteLibraryEntriesResultDto,
@@ -16,6 +15,7 @@ import {
 import { LibraryService } from '../library/library.service.js';
 import { describeError } from '../library/library.utils.js';
 import { ScanService } from '../library/scan.service.js';
+import { FulfilmentService } from '../requests/fulfilment.service.js';
 import { RequestsService } from '../requests/requests.service.js';
 import { User } from '../users/user.entity.js';
 import {
@@ -163,7 +163,7 @@ export class ServerService {
     folder: string,
     paths: string[],
   ): Promise<DeleteLibraryEntriesResultDto> {
-    return this.deletionService.deleteLibraryEntries(
+    return this.fulfilmentService.deleteLibraryEntries(
       folder,
       paths,
       `deleted by ${admin.name}`,

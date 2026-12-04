@@ -9,15 +9,15 @@ import {
 import { DownloadsService } from '../downloads/downloads.service.js';
 import { CleanupSchedule } from '../library/library.dto.js';
 import { LibraryService } from '../library/library.service.js';
+import { JobsService } from '../jobs/jobs.service.js';
 import { MediaFile } from '../library/media-file.entity.js';
-import { RequestBinding } from '../library/request-binding.entity.js';
+import { RequestBinding } from '../requests/request-binding.entity.js';
 import { MovieMetadata, SeriesMetadata } from '../metadata/metadata.entity.js';
 import { MetadataService } from '../metadata/metadata.service.js';
 import { TmdbMovieFull, TmdbSeriesFull } from '../metadata/tmdb/tmdb.dto.js';
 import mikroOrmConfig from '../mikro-orm.config.js';
 import { RequestRule } from '../requests/request-rule.entity.js';
 import { MediaRequest } from '../requests/request.entity.js';
-import { RequestsService } from '../requests/requests.service.js';
 import { PlayState } from '../user-data/play-state.entity.js';
 import { PlayStatesService } from '../user-data/play-states.service.js';
 import { TitleState } from '../user-data/title-state.entity.js';
@@ -110,6 +110,8 @@ describe('CatalogService', () => {
     row.modifiedAt = createdAt;
     row.createdAt = createdAt;
     row.managed = options.managed ?? false;
+    // Not held, until a binding has it
+    row.unheldSince = createdAt;
     return insert(row);
   };
   const request = (tmdbId: string, mediaType: MediaType, episode = 0) => {
@@ -121,13 +123,19 @@ describe('CatalogService', () => {
     row.episode = episode;
     return insert(row);
   };
-  const bind = (
+  const bind = async (
     requestId: string,
     to: Pick<RequestBinding, 'mediaFileId' | 'torrentItemId' | 'pendingBytes'>,
   ) => {
     const row = new RequestBinding();
     row.requestId = requestId;
     Object.assign(row, to);
+    // The library is told of the file a binding has
+    if (to.mediaFileId) {
+      await orm.em
+        .fork()
+        .nativeUpdate(MediaFile, { id: to.mediaFileId }, { unheldSince: null });
+    }
     return insert(row);
   };
   const listed = (mediaType: MediaType, tmdbId: string) =>
@@ -193,7 +201,7 @@ describe('CatalogService', () => {
     playStates = new PlayStatesService(
       orm.em.getRepository(PlayState),
       orm.em,
-      { reconcileRequests: async () => {} } as unknown as RequestsService,
+      { enqueue: async () => {} } as unknown as JobsService,
       titleStates,
     );
     catalog = new CatalogService(

@@ -1,22 +1,17 @@
 import { EntityManager } from '@mikro-orm/sqlite';
 import { Injectable } from '@nestjs/common';
-import { DOWNLOADS_DIR } from '../consts.js';
-import { measureDisk } from './disk.utils.js';
-import type { MediaRequest } from '../requests/request.entity.js';
-import { RequestsService } from '../requests/requests.service.js';
-import { SettingsService } from '../settings/settings.service.js';
+import { LibraryService } from '../library/library.service.js';
 import { UsersService } from '../users/users.service.js';
-import { readLibrarySettings } from './library-settings.js';
-import { StorageUsageDto } from './library.dto.js';
-import { libraryFolderPaths } from './library.utils.js';
-import { MediaFile } from './media-file.entity.js';
+import { StorageUsageDto } from './fulfilment.dto.js';
 import { RequestBinding } from './request-binding.entity.js';
+import type { MediaRequest } from './request.entity.js';
+import { RequestsService } from './requests.service.js';
 
 /**
- * The capacity side of the library: what the requests of users take, the
- * quotas of the users and the disk limit of the server. The fulfilment asks
- * before it gives a request a file or a download; nothing is taken back
- * for being over.
+ * What the requests of users take, against the quotas of the users. The
+ * fulfilment asks before it gives a request a file or a download; nothing
+ * is taken back for being over. Whether a disk is full is the library's to
+ * say.
  */
 @Injectable()
 export class StorageService {
@@ -24,7 +19,7 @@ export class StorageService {
     private readonly em: EntityManager,
     private readonly requestsService: RequestsService,
     private readonly usersService: UsersService,
-    private readonly settingsService: SettingsService,
+    private readonly libraryService: LibraryService,
   ) {}
 
   /**
@@ -46,29 +41,6 @@ export class StorageService {
     );
 
     return heldBytes + pendingBytes + bytes <= quota;
-  }
-
-  /**
-   * Whether a disk the files go to, the download directory or a library
-   * folder, is at the limit of the library settings
-   */
-  async isDiskFull(): Promise<boolean> {
-    const settings = await readLibrarySettings(this.settingsService);
-    const { maxDiskUsagePercent } = settings;
-    if (maxDiskUsagePercent === null) return false;
-
-    const paths = new Set([
-      DOWNLOADS_DIR,
-      ...libraryFolderPaths(settings.seriesFolders),
-      ...libraryFolderPaths(settings.movieFolders),
-    ]);
-    for (const path of paths) {
-      // A path that cannot be measured, as one that is not there, is left out
-      const disk = await measureDisk(path);
-      if (disk && disk.usedPercent >= maxDiskUsagePercent) return true;
-    }
-
-    return false;
   }
 
   /** The quota of a user and what their requests take */
@@ -95,11 +67,9 @@ export class StorageService {
     const bindings = await em.find(RequestBinding, {
       requestId: { $in: requestIds },
     });
-    const files = await em.find(
-      MediaFile,
-      { id: { $in: bindings.flatMap((b) => b.mediaFileId ?? []) } },
-      { fields: ['size'] },
-    );
+    const files = await this.libraryService.findFiles(em, [
+      ...new Set(bindings.flatMap((binding) => binding.mediaFileId ?? [])),
+    ]);
 
     return {
       heldBytes: files.reduce((sum, file) => sum + file.size, 0),

@@ -47,7 +47,7 @@ export class RequestSourceDto {
   @ApiProperty({
     required: false,
     description:
-      'The id of the file in the library the user picked. The library tells whether it is still there',
+      'The id of the file in the library the user picked. The status of the request tells whether it is still there',
   })
   mediaFileId?: string;
 }

@@ -1,31 +1,21 @@
 import { EntityManager } from '@mikro-orm/sqlite';
 import { Injectable } from '@nestjs/common';
-import * as path from 'node:path';
 import { MediaType, Pair } from '../common/common.dto.js';
-import {
-  RequestsService,
-  RequestWithSource,
-} from '../requests/requests.service.js';
-import { isActive } from '../requests/requests.utils.js';
-import { getNextCleanup } from './cleanup.utils.js';
+import { PlaybackService } from '../library/playback.service.js';
 import {
   FulfilmentStatus,
   FulfilmentStatusDto,
-  MediaFileDto,
   MovieStatusDto,
   SeriesStatusDto,
-} from './library.dto.js';
-import { LibraryService } from './library.service.js';
-import { fileEpisodes } from './library.utils.js';
-import { MediaFile } from './media-file.entity.js';
+} from './fulfilment.dto.js';
 import { RequestBinding } from './request-binding.entity.js';
-import { findHeldFileIds } from './request-binding.utils.js';
-import { ScanService } from './scan.service.js';
+import { RequestsService, RequestWithSource } from './requests.service.js';
+import { isActive } from './requests.utils.js';
 
 /**
- * How the library fulfils the requests of a user for a title, and the files
- * of the title, by the rows the library wrote. Whether a request is
- * approved or has a source, the requests of the title say; what the
+ * How the requests of a user for a title are fulfilled, by their bindings,
+ * and the files of the title, which the library serves. Whether a request
+ * is approved or has a source, the requests of the title say; what the
  * engine is doing, the torrents of the title. The clients combine the three,
  * and are told when a row changes.
  */
@@ -34,8 +24,7 @@ export class StatusService {
   constructor(
     private readonly em: EntityManager,
     private readonly requestsService: RequestsService,
-    private readonly libraryService: LibraryService,
-    private readonly scanService: ScanService,
+    private readonly playbackService: PlaybackService,
   ) {}
 
   async describeTitleStatus({
@@ -47,18 +36,10 @@ export class StatusService {
       this.em,
       { userId, mediaType, tmdbId },
     );
-    const files = await this.em.find(
-      MediaFile,
-      { mediaType, tmdbId },
-      { orderBy: { path: 'asc' } },
-    );
-
-    // The index of the title is brought in line with the disk soon
-    await this.scanService.requestScan(mediaType, tmdbId);
 
     return {
       fulfilments: await this.describeFulfilments(requests),
-      files: await this.describeFiles(files),
+      files: await this.playbackService.describeTitleFiles(mediaType, tmdbId),
     };
   }
 
@@ -92,34 +73,13 @@ export class StatusService {
       (request) => describeFulfilment(request, bindingOf.get(request.id)) ?? [],
     );
   }
-
-  /** The files of a title, with when the next cleanup deletes the managed ones no request of anyone holds */
-  private async describeFiles(files: MediaFile[]): Promise<MediaFileDto[]> {
-    const held = await findHeldFileIds(
-      this.em,
-      files.map((file) => file.id),
-    );
-    const { cleanup } = await this.libraryService.getSettings();
-    const nextCleanup = getNextCleanup(new Date(), cleanup);
-
-    return files.map((file) => ({
-      id: file.id,
-      fileName: path.basename(file.path),
-      size: file.size,
-      managed: file.managed,
-      infoHash: file.infoHash,
-      season: file.season,
-      episodes: fileEpisodes(file),
-      cleanupAt: file.managed && !held.has(file.id) ? nextCleanup : undefined,
-    }));
-  }
 }
 
 /**
- * How the library fulfils a request, if it has anything to say of it: what
- * the binding of the request says, as a binding has a file, a torrent item
- * or an error, or that an active request bound to nothing is yet to be
- * looked at
+ * How a request is fulfilled, if there is anything to say of it: what the
+ * binding of the request says, as a binding has a file, a torrent item or
+ * an error, or that an active request bound to nothing is yet to be looked
+ * at
  */
 function describeFulfilment(
   request: RequestWithSource,

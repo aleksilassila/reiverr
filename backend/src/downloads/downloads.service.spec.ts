@@ -123,7 +123,7 @@ describe('DownloadsService', () => {
   const imports = async () =>
     (
       await orm.em.fork().find(Job, {
-        type: 'library.importTorrentItem',
+        type: 'requests.importTorrentItem',
         status: JobStatus.Queued,
       })
     ).map((job) => job.payload.torrentItemId);

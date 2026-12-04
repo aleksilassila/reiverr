@@ -10,6 +10,8 @@ import { randomUUID } from 'node:crypto';
 import * as path from 'path';
 import { MediaType, Title } from '../common/common.dto.js';
 import { Transaction, transactional } from '../common/transaction.utils.js';
+import { normalizeTitle, yearOf } from '../common/title.utils.js';
+import { DOWNLOADS_DIR } from '../consts.js';
 import { EventsService } from '../events/events.service.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { MetadataService } from '../metadata/metadata.service.js';
@@ -18,14 +20,10 @@ import {
   byName,
   entryExists,
   isDirectory,
+  measureDisk,
   readDirectory,
   STAT_BATCH_SIZE,
 } from './disk.utils.js';
-import { FulfilmentService } from './fulfilment.service.js';
-import {
-  LIBRARY_SETTINGS_KEY,
-  readLibrarySettings,
-} from './library-settings.js';
 import {
   CleanupSchedule,
   LibraryEntryDto,
@@ -37,16 +35,25 @@ import {
   folderMatchesTitle,
   isInsideFolder,
   libraryFolderPaths,
+  Media,
   TitleMatch,
-  normalizeTitle,
   parseMediaFolderName,
   relativePath,
-  yearOf,
 } from './library.utils.js';
 import { INDEXED_FIELDS, MediaFile } from './media-file.entity.js';
 
 // SQLite limits the number of values in one statement
 const INDEX_BATCH_SIZE = 500;
+
+/** The key of the library settings in the settings store */
+const LIBRARY_SETTINGS_KEY = 'library';
+
+const DEFAULT_LIBRARY_SETTINGS: LibrarySettingsDto = {
+  movieFolders: {},
+  seriesFolders: {},
+  cleanup: CleanupSchedule.Daily,
+  maxDiskUsagePercent: null,
+};
 
 /** A file on disk with the title it belongs to, as a scan found it */
 export type IndexableFile = Pick<
@@ -84,8 +91,13 @@ export class LibraryUnavailableError extends ServiceUnavailableException {}
  * files that are on disk, and what an admin sees of a folder. The scans
  * bring the rows in line with the disk, the imports add to them, and the
  * playback serves them. The rows are written here and nowhere else
- * (`upsertFiles`, `indexImportedFile`, `setManaged`, `forgetFiles`), and
+ * (`upsertFiles`, `indexImportedFile`, `setManaged`, `forgetFiles`, and
+ * `holdFiles`, `letGoOfFiles` and `setHeldFiles` for the held stamp), and
  * every one of those writes tells the clients that show the title.
+ *
+ * Whether a file is held is what the library is told, by whoever holds
+ * files: a new row is not held, and a managed file that is not held is the
+ * cleanup's to delete.
  */
 @Injectable()
 export class LibraryService {
@@ -94,12 +106,38 @@ export class LibraryService {
     private readonly settingsService: SettingsService,
     private readonly metadataService: MetadataService,
     private readonly jobs: JobsService,
-    private readonly fulfilment: FulfilmentService,
     private readonly events: EventsService,
   ) {}
 
+  /** The library folders, the cleanup schedule and the disk limit */
   getSettings(): Promise<LibrarySettingsDto> {
-    return readLibrarySettings(this.settingsService);
+    return this.settingsService.getOrCreateValue(
+      LIBRARY_SETTINGS_KEY,
+      DEFAULT_LIBRARY_SETTINGS,
+    );
+  }
+
+  /**
+   * Whether a disk the files go to, the download directory or a library
+   * folder, is at the limit of the settings
+   */
+  async isDiskFull(): Promise<boolean> {
+    const settings = await this.getSettings();
+    const { maxDiskUsagePercent } = settings;
+    if (maxDiskUsagePercent === null) return false;
+
+    const paths = new Set([
+      DOWNLOADS_DIR,
+      ...libraryFolderPaths(settings.seriesFolders),
+      ...libraryFolderPaths(settings.movieFolders),
+    ]);
+    for (const diskPath of paths) {
+      // A path that cannot be measured, as one that is not there, is left out
+      const disk = await measureDisk(diskPath);
+      if (disk && disk.usedPercent >= maxDiskUsagePercent) return true;
+    }
+
+    return false;
   }
 
   /**
@@ -186,10 +224,10 @@ export class LibraryService {
         value,
       );
       // Imports that wait for a folder that was missing or unreadable
-      await this.jobs.runNow(tx, 'library.importTorrentItem');
+      await this.jobs.runNow(tx, 'requests.importTorrentItem');
       // Requests held back by the limit may fit the new one
       if (current.maxDiskUsagePercent !== maxDiskUsagePercent) {
-        await this.jobs.enqueue(tx, 'library.sweepRequests', {});
+        await this.jobs.enqueue(tx, 'requests.sweepRequests', {});
       }
 
       return saved;
@@ -347,9 +385,45 @@ export class LibraryService {
     return file;
   }
 
-  /** The indexed files of a title, as of its last scan */
+  /** The files among the given ids that are in the index, in the caller's entity manager */
+  async findFiles(em: EntityManager, ids: string[]): Promise<MediaFile[]> {
+    if (!ids.length) return [];
+
+    return em.find(MediaFile, { id: { $in: ids } });
+  }
+
+  /**
+   * The version of a torrent for a movie or an episode that is in the
+   * library, the first by path, in the caller's entity manager
+   */
+  async findVersion(
+    em: EntityManager,
+    infoHash: string,
+    media: Media,
+  ): Promise<MediaFile | undefined> {
+    const version = await em.findOne(
+      MediaFile,
+      {
+        mediaType: media.mediaType,
+        tmdbId: media.tmdbId,
+        infoHash,
+        season: media.season,
+        episode: { $lte: media.episode },
+        lastEpisode: { $gte: media.episode },
+      },
+      { orderBy: { path: 'asc' } },
+    );
+
+    return version ?? undefined;
+  }
+
+  /** The indexed files of a title, as of its last scan, by path */
   findFilesOfTitle(mediaType: MediaType, tmdbId: string): Promise<MediaFile[]> {
-    return this.em.find(MediaFile, { mediaType, tmdbId });
+    return this.em.find(
+      MediaFile,
+      { mediaType, tmdbId },
+      { orderBy: { path: 'asc' } },
+    );
   }
 
   findFilesInside(dir: string): Promise<MediaFile[]> {
@@ -417,6 +491,7 @@ export class LibraryService {
             size: file.size,
             modifiedAt: file.modifiedAt,
             managed: false,
+            unheldSince: new Date(),
             createdAt: new Date(),
           })),
         )
@@ -435,7 +510,12 @@ export class LibraryService {
     return { added: added.length, updated: changed.length - added.length };
   }
 
-  /** Indexes a file that an import put into the library as a managed version; a rerun changes nothing */
+  /**
+   * Indexes a file that an import put into the library as a managed
+   * version; a rerun changes nothing. A new row is not held: the caller
+   * says who holds the file in the same transaction, or the next cleanup
+   * deletes it.
+   */
   async indexImportedFile(
     tx: Transaction,
     file: PlacedFile,
@@ -454,6 +534,7 @@ export class LibraryService {
         modifiedAt: file.modifiedAt,
         infoHash: file.infoHash,
         managed: true,
+        unheldSince: new Date(),
         createdAt: new Date(),
       })
       // A scan of the title or of its folder can have indexed the file already
@@ -484,8 +565,9 @@ export class LibraryService {
   }
 
   /**
-   * Forgets indexed files, in the caller's transaction: the requests that
-   * had them let go of them in it, and download the files again
+   * Forgets indexed files, in the caller's transaction, and has the
+   * requests swept: the ones that had the files find them gone, let go of
+   * them and download them again
    */
   async forgetFiles(tx: Transaction, files: MediaFile[]): Promise<void> {
     if (!files.length) return;
@@ -494,7 +576,64 @@ export class LibraryService {
       id: { $in: files.map((file) => file.id) },
     });
     this.filesChanged(files);
-    await this.fulfilment.filesForgotten(tx, files);
+    await this.jobs.enqueue(tx, 'requests.sweepRequests', {});
+  }
+
+  /** Says that the files are held, in the caller's transaction: the cleanup leaves them */
+  holdFiles(tx: Transaction, mediaFileIds: string[]): Promise<void> {
+    return this.writeHeld(tx, mediaFileIds, true);
+  }
+
+  /** Says that nothing holds the files any more, in the caller's transaction */
+  letGoOfFiles(tx: Transaction, mediaFileIds: string[]): Promise<void> {
+    return this.writeHeld(tx, mediaFileIds, false);
+  }
+
+  /**
+   * Says which files are held, of all of them and in the caller's
+   * transaction: the given ones are, and no other file is. A stamp that is
+   * right already stays as it is.
+   */
+  async setHeldFiles(tx: Transaction, mediaFileIds: string[]): Promise<void> {
+    await this.writeHeld(tx, mediaFileIds, true);
+
+    const held = new Set(mediaFileIds);
+    const saidHeld = await tx.find(
+      MediaFile,
+      { unheldSince: null },
+      { fields: ['id'] },
+    );
+    await this.writeHeld(
+      tx,
+      saidHeld.map((file) => file.id).filter((id) => !held.has(id)),
+      false,
+    );
+  }
+
+  /** Stamps the files among the given ones whose stamp says otherwise */
+  private async writeHeld(
+    tx: Transaction,
+    mediaFileIds: string[],
+    held: boolean,
+  ): Promise<void> {
+    if (!mediaFileIds.length) return;
+
+    const changed = await tx.find(
+      MediaFile,
+      {
+        id: { $in: mediaFileIds },
+        unheldSince: held ? { $ne: null } : null,
+      },
+      { fields: ['id', 'mediaType', 'tmdbId'] },
+    );
+    if (!changed.length) return;
+
+    await tx.nativeUpdate(
+      MediaFile,
+      { id: { $in: changed.map((file) => file.id) } },
+      { unheldSince: held ? null : new Date() },
+    );
+    this.filesChanged(changed);
   }
 
   /** Tells the clients that show the titles of files that the index of the titles changed */

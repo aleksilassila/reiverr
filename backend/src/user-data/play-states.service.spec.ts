@@ -9,7 +9,7 @@ import { User } from '../users/user.entity.js';
 import { TitleState } from './title-state.entity.js';
 import { TitleStateService } from './title-state.service.js';
 import { PlayState } from './play-state.entity.js';
-import { RequestsService } from '../requests/requests.service.js';
+import { JobsService } from '../jobs/jobs.service.js';
 import { PlayStatesService } from './play-states.service.js';
 
 // Movies and series have separate id ranges on TMDB that overlap
@@ -18,7 +18,7 @@ const TMDB_ID = '1';
 describe('PlayStatesService', () => {
   let orm: MikroORM;
   let playStates: PlayStatesService;
-  const requests = { reconcileRequests: vi.fn(async () => {}) };
+  const jobs = { enqueue: vi.fn(async () => {}) };
   let userId: string;
 
   // Every call gets its own entity manager, as every HTTP request does
@@ -35,11 +35,11 @@ describe('PlayStatesService', () => {
     await orm.em.fork().insert(user);
     userId = user.id;
 
-    requests.reconcileRequests.mockClear();
+    jobs.enqueue.mockClear();
     playStates = new PlayStatesService(
       orm.em.getRepository(PlayState),
       orm.em,
-      requests as unknown as RequestsService,
+      jobs as unknown as JobsService,
       new TitleStateService(
         orm.em.getRepository(TitleState),
         orm.em,
@@ -210,8 +210,8 @@ describe('PlayStatesService', () => {
     ]);
   });
 
-  it('has the rule applied to the requests of the series when something becomes watched or unwatched, not on progress', async () => {
-    const changes = requests.reconcileRequests;
+  it('tells the requests module of the series when something becomes watched or unwatched, not on progress', async () => {
+    const changes = jobs.enqueue;
     const update = (playState: { watched?: boolean; progress?: number }) =>
       request(() =>
         playStates.updateOrCreateEpisodePlayState(
@@ -230,11 +230,11 @@ describe('PlayStatesService', () => {
     await update({ progress: 0.95, watched: true });
     await update({ progress: 0.97, watched: true });
     expect(changes).toHaveBeenCalledTimes(1);
-    expect(changes).toHaveBeenCalledWith(expect.anything(), {
-      userId,
-      mediaType: MediaType.Series,
-      tmdbId: TMDB_ID,
-    });
+    expect(changes).toHaveBeenCalledWith(
+      expect.anything(),
+      'requests.reconcileRequests',
+      { userId, mediaType: MediaType.Series, tmdbId: TMDB_ID },
+    );
 
     await request(() =>
       playStates.updateOrCreateSeriesPlayStates(userId, TMDB_ID, [

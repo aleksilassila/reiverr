@@ -211,9 +211,7 @@
       },
       "indexes": [
         {
-          "columnNames": [
-            "dedupe_key"
-          ],
+          "columnNames": ["dedupe_key"],
           "composite": false,
           "constraint": false,
           "keyName": "jobs_dedupe_key_index",
@@ -221,9 +219,7 @@
           "unique": false
         },
         {
-          "columnNames": [
-            "dedupe_key"
-          ],
+          "columnNames": ["dedupe_key"],
           "composite": false,
           "constraint": false,
           "keyName": "jobs_dedupe_key_unique",
@@ -232,9 +228,7 @@
           "where": "`status` = 'queued'"
         },
         {
-          "columnNames": [
-            "lock_key"
-          ],
+          "columnNames": ["lock_key"],
           "composite": false,
           "constraint": false,
           "keyName": "jobs_lock_key_unique",
@@ -243,10 +237,7 @@
           "where": "`status` = 'running'"
         },
         {
-          "columnNames": [
-            "status",
-            "run_at"
-          ],
+          "columnNames": ["status", "run_at"],
           "composite": true,
           "constraint": false,
           "keyName": "jobs_status_run_at_index",
@@ -254,9 +245,7 @@
           "unique": false
         },
         {
-          "columnNames": [
-            "id"
-          ],
+          "columnNames": ["id"],
           "composite": false,
           "constraint": true,
           "keyName": "primary",
@@ -360,9 +349,7 @@
       },
       "indexes": [
         {
-          "columnNames": [
-            "created_at"
-          ],
+          "columnNames": ["created_at"],
           "composite": false,
           "constraint": false,
           "keyName": "log_entry_created_at_index",
@@ -370,9 +357,7 @@
           "unique": false
         },
         {
-          "columnNames": [
-            "id"
-          ],
+          "columnNames": ["id"],
           "composite": false,
           "constraint": true,
           "keyName": "primary",
@@ -591,14 +576,28 @@
           "collation": null,
           "enumItems": [],
           "mappedType": "text"
+        },
+        "unheld_since": {
+          "name": "unheld_since",
+          "type": "datetime",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "datetime"
         }
       },
       "indexes": [
         {
-          "columnNames": [
-            "media_type",
-            "tmdb_id"
-          ],
+          "columnNames": ["media_type", "tmdb_id"],
           "composite": true,
           "constraint": false,
           "keyName": "media_file_media_type_tmdb_id_index",
@@ -606,9 +605,7 @@
           "unique": false
         },
         {
-          "columnNames": [
-            "path"
-          ],
+          "columnNames": ["path"],
           "composite": false,
           "constraint": true,
           "keyName": "media_file_path_unique",
@@ -616,9 +613,7 @@
           "unique": true
         },
         {
-          "columnNames": [
-            "id"
-          ],
+          "columnNames": ["id"],
           "composite": false,
           "constraint": true,
           "keyName": "primary",
@@ -773,9 +768,7 @@
       },
       "indexes": [
         {
-          "columnNames": [
-            "tmdb_id"
-          ],
+          "columnNames": ["tmdb_id"],
           "composite": false,
           "constraint": true,
           "keyName": "movie_metadata_tmdb_id_unique",
@@ -783,9 +776,7 @@
           "unique": true
         },
         {
-          "columnNames": [
-            "id"
-          ],
+          "columnNames": ["id"],
           "composite": false,
           "constraint": true,
           "keyName": "primary",
@@ -974,9 +965,7 @@
       },
       "indexes": [
         {
-          "columnNames": [
-            "user_id"
-          ],
+          "columnNames": ["user_id"],
           "composite": false,
           "constraint": false,
           "keyName": "play_state_user_id_index",
@@ -998,9 +987,7 @@
           "unique": true
         },
         {
-          "columnNames": [
-            "id"
-          ],
+          "columnNames": ["id"],
           "composite": false,
           "constraint": true,
           "keyName": "primary",
@@ -1012,14 +999,10 @@
       "triggers": [],
       "foreignKeys": {
         "play_state_user_id_foreign": {
-          "columnNames": [
-            "user_id"
-          ],
+          "columnNames": ["user_id"],
           "constraintName": "play_state_user_id_foreign",
           "localTableName": "play_state",
-          "referencedColumnNames": [
-            "id"
-          ],
+          "referencedColumnNames": ["id"],
           "referencedTableName": "user",
           "deleteRule": "cascade"
         }
@@ -1202,9 +1185,7 @@
       },
       "indexes": [
         {
-          "columnNames": [
-            "id"
-          ],
+          "columnNames": ["id"],
           "composite": false,
           "constraint": true,
           "keyName": "primary",
@@ -1212,9 +1193,7 @@
           "unique": true
         },
         {
-          "columnNames": [
-            "user_id"
-          ],
+          "columnNames": ["user_id"],
           "composite": false,
           "constraint": false,
           "keyName": "request_user_id_index",
@@ -1240,14 +1219,10 @@
       "triggers": [],
       "foreignKeys": {
         "request_user_id_foreign": {
-          "columnNames": [
-            "user_id"
-          ],
+          "columnNames": ["user_id"],
           "constraintName": "request_user_id_foreign",
           "localTableName": "request",
-          "referencedColumnNames": [
-            "id"
-          ],
+          "referencedColumnNames": ["id"],
           "referencedTableName": "user",
           "deleteRule": "cascade"
         }
@@ -1379,9 +1354,7 @@
       },
       "indexes": [
         {
-          "columnNames": [
-            "request_id"
-          ],
+          "columnNames": ["request_id"],
           "composite": false,
           "constraint": true,
           "keyName": "primary",
@@ -1389,9 +1362,7 @@
           "unique": true
         },
         {
-          "columnNames": [
-            "media_file_id"
-          ],
+          "columnNames": ["media_file_id"],
           "composite": false,
           "constraint": false,
           "keyName": "request_binding_media_file_id_index",
@@ -1399,9 +1370,7 @@
           "unique": false
         },
         {
-          "columnNames": [
-            "torrent_item_id"
-          ],
+          "columnNames": ["torrent_item_id"],
           "composite": false,
           "constraint": false,
           "keyName": "request_binding_torrent_item_id_index",
@@ -1539,9 +1508,7 @@
       },
       "indexes": [
         {
-          "columnNames": [
-            "id"
-          ],
+          "columnNames": ["id"],
           "composite": false,
           "constraint": true,
           "keyName": "primary",
@@ -1549,9 +1516,7 @@
           "unique": true
         },
         {
-          "columnNames": [
-            "user_id"
-          ],
+          "columnNames": ["user_id"],
           "composite": false,
           "constraint": false,
           "keyName": "request_rule_user_id_index",
@@ -1559,11 +1524,7 @@
           "unique": false
         },
         {
-          "columnNames": [
-            "user_id",
-            "media_type",
-            "tmdb_id"
-          ],
+          "columnNames": ["user_id", "media_type", "tmdb_id"],
           "composite": true,
           "constraint": true,
           "keyName": "request_rule_user_id_media_type_tmdb_id_unique",
@@ -1575,14 +1536,10 @@
       "triggers": [],
       "foreignKeys": {
         "request_rule_user_id_foreign": {
-          "columnNames": [
-            "user_id"
-          ],
+          "columnNames": ["user_id"],
           "constraintName": "request_rule_user_id_foreign",
           "localTableName": "request_rule",
-          "referencedColumnNames": [
-            "id"
-          ],
+          "referencedColumnNames": ["id"],
           "referencedTableName": "user",
           "deleteRule": "cascade"
         }
@@ -1850,9 +1807,7 @@
       },
       "indexes": [
         {
-          "columnNames": [
-            "id"
-          ],
+          "columnNames": ["id"],
           "composite": false,
           "constraint": true,
           "keyName": "primary",
@@ -1860,9 +1815,7 @@
           "unique": true
         },
         {
-          "columnNames": [
-            "user_id"
-          ],
+          "columnNames": ["user_id"],
           "composite": false,
           "constraint": false,
           "keyName": "request_source_user_id_index",
@@ -1888,14 +1841,10 @@
       "triggers": [],
       "foreignKeys": {
         "request_source_user_id_foreign": {
-          "columnNames": [
-            "user_id"
-          ],
+          "columnNames": ["user_id"],
           "constraintName": "request_source_user_id_foreign",
           "localTableName": "request_source",
-          "referencedColumnNames": [
-            "id"
-          ],
+          "referencedColumnNames": ["id"],
           "referencedTableName": "user",
           "deleteRule": "cascade"
         }
@@ -2095,9 +2044,7 @@
       },
       "indexes": [
         {
-          "columnNames": [
-            "id"
-          ],
+          "columnNames": ["id"],
           "composite": false,
           "constraint": true,
           "keyName": "primary",
@@ -2105,9 +2052,7 @@
           "unique": true
         },
         {
-          "columnNames": [
-            "tmdb_id"
-          ],
+          "columnNames": ["tmdb_id"],
           "composite": false,
           "constraint": true,
           "keyName": "series_metadata_tmdb_id_unique",
@@ -2177,9 +2122,7 @@
       },
       "indexes": [
         {
-          "columnNames": [
-            "key"
-          ],
+          "columnNames": ["key"],
           "composite": false,
           "constraint": true,
           "keyName": "primary",
@@ -2368,9 +2311,7 @@
       },
       "indexes": [
         {
-          "columnNames": [
-            "id"
-          ],
+          "columnNames": ["id"],
           "composite": false,
           "constraint": true,
           "keyName": "primary",
@@ -2378,9 +2319,7 @@
           "unique": true
         },
         {
-          "columnNames": [
-            "user_id"
-          ],
+          "columnNames": ["user_id"],
           "composite": false,
           "constraint": false,
           "keyName": "title_state_user_id_index",
@@ -2388,11 +2327,7 @@
           "unique": false
         },
         {
-          "columnNames": [
-            "user_id",
-            "media_type",
-            "tmdb_id"
-          ],
+          "columnNames": ["user_id", "media_type", "tmdb_id"],
           "composite": true,
           "constraint": true,
           "keyName": "title_state_user_id_media_type_tmdb_id_unique",
@@ -2404,14 +2339,10 @@
       "triggers": [],
       "foreignKeys": {
         "title_state_user_id_foreign": {
-          "columnNames": [
-            "user_id"
-          ],
+          "columnNames": ["user_id"],
           "constraintName": "title_state_user_id_foreign",
           "localTableName": "title_state",
-          "referencedColumnNames": [
-            "id"
-          ],
+          "referencedColumnNames": ["id"],
           "referencedTableName": "user",
           "deleteRule": "cascade"
         }
@@ -2611,9 +2542,7 @@
       },
       "indexes": [
         {
-          "columnNames": [
-            "info_hash"
-          ],
+          "columnNames": ["info_hash"],
           "composite": false,
           "constraint": true,
           "keyName": "primary",
@@ -2836,9 +2765,7 @@
       },
       "indexes": [
         {
-          "columnNames": [
-            "id"
-          ],
+          "columnNames": ["id"],
           "composite": false,
           "constraint": true,
           "keyName": "primary",
@@ -2846,9 +2773,7 @@
           "unique": true
         },
         {
-          "columnNames": [
-            "released_at"
-          ],
+          "columnNames": ["released_at"],
           "composite": false,
           "constraint": false,
           "keyName": "torrent_item_released_at_index",
@@ -2856,9 +2781,7 @@
           "unique": false
         },
         {
-          "columnNames": [
-            "torrent_hash"
-          ],
+          "columnNames": ["torrent_hash"],
           "composite": false,
           "constraint": false,
           "keyName": "torrent_item_torrent_hash_index",
@@ -2884,14 +2807,10 @@
       "triggers": [],
       "foreignKeys": {
         "torrent_item_torrent_hash_foreign": {
-          "columnNames": [
-            "torrent_hash"
-          ],
+          "columnNames": ["torrent_hash"],
           "constraintName": "torrent_item_torrent_hash_foreign",
           "localTableName": "torrent_item",
-          "referencedColumnNames": [
-            "info_hash"
-          ],
+          "referencedColumnNames": ["info_hash"],
           "referencedTableName": "torrent",
           "deleteRule": "cascade"
         }
@@ -3040,9 +2959,7 @@
       },
       "indexes": [
         {
-          "columnNames": [
-            "id"
-          ],
+          "columnNames": ["id"],
           "composite": false,
           "constraint": true,
           "keyName": "primary",
@@ -3050,9 +2967,7 @@
           "unique": true
         },
         {
-          "columnNames": [
-            "name"
-          ],
+          "columnNames": ["name"],
           "composite": false,
           "constraint": true,
           "keyName": "user_name_unique",

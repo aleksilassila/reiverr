@@ -11,7 +11,7 @@ import { MediaType, Title } from '../common/common.dto.js';
 import { Transaction, transactional } from '../common/transaction.utils.js';
 import { DOWNLOADS_DIR } from '../consts.js';
 import { EventsService } from '../events/events.service.js';
-import { parseTorrentSource } from '../indexers/torrent-source.utils.js';
+import { parseTorrentSource } from '../common/torrent-source.utils.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { LogType } from '../server-log/log-entry.entity.js';
 import { ServerLogService } from '../server-log/server-log.service.js';
@@ -118,14 +118,14 @@ function torrentItemStatusOf(
 }
 
 /**
- * Downloads the torrent items that the library wants from torrents and seeds
- * the torrents up to the seed ratio. It knows torrents, their files and the
- * torrent items wanted of them, and nothing of requests or the library: the
- * library asks for torrent items and releases them, and is told through
- * `library.importTorrentItem` when a torrent item's file is complete. The job
- * of a torrent decides what the torrent does from its torrent items, the engine
- * and the settings, does it, and tells the clients that show the titles of its
- * torrent items.
+ * Downloads the torrent items that are wanted from torrents and seeds the
+ * torrents up to the seed ratio. It knows torrents, their files and the
+ * torrent items wanted of them, and nothing of who wants them or why: the
+ * requests module asks for torrent items and releases them, and is told
+ * through `requests.importTorrentItem` when a torrent item's file is
+ * complete. The job of a torrent decides what the torrent does from its
+ * torrent items, the engine and the settings, does it, and tells the
+ * clients that show the titles of its torrent items.
  */
 @Injectable()
 export class DownloadsService implements OnModuleInit {
@@ -519,10 +519,10 @@ export class DownloadsService implements OnModuleInit {
         }
       }
 
-      // Whatever the torrent does, a complete torrent item is the library's to import
+      // Whatever the torrent does, a complete torrent item is to be imported
       for (const torrentItem of wanted) {
         if (!torrentItem.completedAt) continue;
-        await this.jobs.enqueue(tx, 'library.importTorrentItem', {
+        await this.jobs.enqueue(tx, 'requests.importTorrentItem', {
           infoHash,
           torrentItemId: torrentItem.id,
         });
@@ -627,8 +627,8 @@ export class DownloadsService implements OnModuleInit {
           `Deleted the downloaded data of "${torrent.title}"`,
           { directory, infoHash },
         );
-        // The library may wait for room on the disk
-        await this.jobs.enqueue(tx, 'library.sweepRequests', {});
+        // A request may wait for room on the disk
+        await this.jobs.enqueue(tx, 'requests.sweepRequests', {});
       }
       await tx.nativeUpdate(
         Torrent,

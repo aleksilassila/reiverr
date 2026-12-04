@@ -12,6 +12,6 @@ export const storageQueries = {
 	user: () =>
 		queryOptions({
 			queryKey: storageKeys.user(),
-			queryFn: () => reiverrApi.library.getUserStorage().then((r) => r.data)
+			queryFn: () => reiverrApi.requests.getUserStorage().then((r) => r.data)
 		})
 };

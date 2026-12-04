@@ -124,6 +124,26 @@ describe('LibraryService', () => {
     expect((await save({})).seriesFolders).toEqual({});
   });
 
+  it('is full at the disk limit, and never without one, leaving out a folder that is not there', async () => {
+    // The movie folder goes without the service, which forgets nothing
+    const withLimit = async (maxDiskUsagePercent: number | null) => {
+      await request(() =>
+        fixture.settings.saveValue('library', {
+          movieFolders: { [path.join(root, 'missing')]: { primary: true } },
+          seriesFolders: { [folder]: { primary: true } },
+          cleanup: CleanupSchedule.Daily,
+          maxDiskUsagePercent,
+        }),
+      );
+
+      return request(() => library.isDiskFull());
+    };
+
+    expect(await withLimit(null)).toBe(false);
+    expect(await withLimit(100)).toBe(false);
+    expect(await withLimit(0)).toBe(true);
+  });
+
   describe('a library folder that is not available', () => {
     const disk = () => path.join(root, 'disk');
     const attempts = [

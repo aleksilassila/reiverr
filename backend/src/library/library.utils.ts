@@ -1,35 +1,12 @@
 import * as path from 'path';
-import { MediaType } from '../common/common.dto.js';
+import type { Title } from '../common/common.dto.js';
+import { normalizeTitle } from '../common/title.utils.js';
 import type { LibraryFolderDto } from './library.dto.js';
 import { MediaFile } from './media-file.entity.js';
-
-const VIDEO_EXTENSIONS = new Set([
-  '.mkv',
-  '.mp4',
-  '.m4v',
-  '.webm',
-  '.avi',
-  '.mov',
-  '.ts',
-  '.m2ts',
-  '.wmv',
-  '.flv',
-  '.mpg',
-  '.mpeg',
-]);
-
-const SUBTITLE_EXTENSIONS = new Set(['.srt', '.vtt']);
 
 // "[tmdbid-123]" (Jellyfin), "{tmdb-123}" (Radarr/Sonarr), imdb and tvdb likewise
 const ID_TAG_PATTERN = /[[{](tmdb|imdb|tvdb)(?:id)?[-=](tt\d+|\d+)[\]}]/gi;
 const YEAR_PATTERN = /\((\d{4})\)/g;
-
-// "S01E02", "S01E01E02", "S01E01-E02", "S01E01-S01E02" and "S01E01-02" (Sonarr multi-episode styles)
-const SEASON_EPISODE_PATTERN =
-  /(?<![a-z0-9])s(\d{1,2})[ ._-]?e(\d{1,3})(?:(?:[ ._-]*(?:s\d{1,2})?[ ._-]?e|-)(\d{1,3}))?(?![a-z0-9])/i;
-// "1x02"
-const SEASON_X_EPISODE_PATTERN =
-  /(?<![a-z0-9])(\d{1,2})x(\d{1,3})(?![a-z0-9])/i;
 
 /**
  * What the name of a title folder tells of its title (`parseMediaFolderName`)
@@ -77,29 +54,6 @@ export interface TitleMatch {
   tvdbId?: string;
 }
 
-/**
- * The episodes a video file is by its name (`parseEpisodeNumbers`), every
- * episode of a multi-episode range
- *
- * @example
- * // "Money Heist - S01E01-E03.mkv"
- * { season: 1, episodes: [1, 2, 3] }
- * // "Money Heist - 1x02.mkv"
- * { season: 1, episodes: [2] }
- */
-export interface ParsedEpisodeNumbers {
-  season: number;
-  episodes: number[];
-}
-
-export function isVideoFile(fileName: string): boolean {
-  return VIDEO_EXTENSIONS.has(path.extname(fileName).toLowerCase());
-}
-
-export function isSubtitleFile(fileName: string): boolean {
-  return SUBTITLE_EXTENSIONS.has(path.extname(fileName).toLowerCase());
-}
-
 export interface ParsedSubtitleName {
   lang?: string;
   label: string;
@@ -140,24 +94,6 @@ export function srtToWebVtt(srt: string): string {
     .replace(/\{\\[^}]*\}/g, '');
 
   return `WEBVTT\n\n${body}\n`;
-}
-
-/**
- * Reduces a title to a comparison key so that punctuation, casing and characters
- * Radarr and Sonarr strip from folder names ("Title: Part 2" -> "Title Part 2") do not matter.
- */
-export function normalizeTitle(title: string): string {
-  return title
-    .toLowerCase()
-    .replace(/&/g, 'and')
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/[^\p{L}\p{N}]/gu, '');
-}
-
-export function yearOf(date?: string): number | undefined {
-  const year = date ? Number(date.slice(0, 4)) : NaN;
-  return Number.isNaN(year) ? undefined : year;
 }
 
 export function parseMediaFolderName(name: string): ParsedMediaFolderName {
@@ -204,27 +140,6 @@ export function folderMatchesTitle(
     match.year === undefined ||
     folder.year === match.year
   );
-}
-
-export function parseEpisodeNumbers(
-  fileName: string,
-): ParsedEpisodeNumbers | undefined {
-  const match =
-    SEASON_EPISODE_PATTERN.exec(fileName) ??
-    SEASON_X_EPISODE_PATTERN.exec(fileName);
-
-  if (!match) return undefined;
-
-  const season = Number(match[1]);
-  const first = Number(match[2]);
-  const last = match[3] !== undefined ? Number(match[3]) : first;
-
-  const episodes: number[] = [];
-  for (let episode = first; episode <= Math.max(first, last); episode++) {
-    episodes.push(episode);
-  }
-
-  return { season, episodes };
 }
 
 /** Removes the characters that are not allowed in file names on common filesystems */
@@ -388,6 +303,12 @@ export function countEpisodes(
   return episodes.size;
 }
 
+/** A movie, or an episode of a series: what a file is of. A movie is season and episode 0. */
+export interface Media extends Title {
+  season: number;
+  episode: number;
+}
+
 /**
  * Whether a file is of a movie, or of an episode of a series: of its title
  * and season, and the episode is among the file's. A movie and its files
@@ -398,12 +319,7 @@ export function coversMedia(
     MediaFile,
     'mediaType' | 'tmdbId' | 'season' | 'episode' | 'lastEpisode'
   >,
-  media: {
-    mediaType: MediaType;
-    tmdbId: string;
-    season: number;
-    episode: number;
-  },
+  media: Media,
 ): boolean {
   return (
     file.mediaType === media.mediaType &&
@@ -412,20 +328,4 @@ export function coversMedia(
     file.episode <= media.episode &&
     media.episode <= file.lastEpisode
   );
-}
-
-/**
- * What the download of an episode from a release is expected to take: the
- * whole release for a torrent picked for the episode, its share of the
- * season for a season torrent, and the whole release again when the number
- * of episodes of the season is not known
- */
-export function expectedBytes(
-  releaseSize: number,
-  forEpisode: boolean,
-  episodesInSeason: number | undefined,
-): number {
-  return forEpisode || !episodesInSeason
-    ? releaseSize
-    : Math.ceil(releaseSize / episodesInSeason);
 }

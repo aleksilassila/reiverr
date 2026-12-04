@@ -27,15 +27,18 @@ import { ReleaseDto } from '../src/indexers/indexers.dto.js';
 import { TorrentWithItemsDto } from '../src/downloads/downloads.dto.js';
 import { JobsService } from '../src/jobs/jobs.service.js';
 import { DeletionService } from '../src/library/deletion.service.js';
-import { MovieStatusDto, SeriesStatusDto } from '../src/library/library.dto.js';
 import { MediaFile } from '../src/library/media-file.entity.js';
-import { RequestBinding } from '../src/library/request-binding.entity.js';
 import { ScanService } from '../src/library/scan.service.js';
 import {
   MovieMetadata,
   SeriesMetadata,
 } from '../src/metadata/metadata.entity.js';
 import mikroOrmConfig from '../src/mikro-orm.config.js';
+import {
+  MovieStatusDto,
+  SeriesStatusDto,
+} from '../src/requests/fulfilment.dto.js';
+import { RequestBinding } from '../src/requests/request-binding.entity.js';
 import { MediaRequest } from '../src/requests/request.entity.js';
 import {
   RequestRuleDto,
@@ -199,7 +202,7 @@ describe('Series downloads (e2e)', () => {
       .then((res) => ({ id: res.body.user.id, token: res.body.accessToken }));
 
   const getSeriesStatus = (user = admin): Promise<SeriesStatusDto> =>
-    api('get', `/library/series/${TMDB_ID}/status`, user)
+    api('get', `/me/requests/series/${TMDB_ID}/status`, user)
       .expect(200)
       .then((res) => res.body);
 
@@ -934,7 +937,7 @@ describe('Series downloads (e2e)', () => {
   });
 
   it('answers a request before the library has looked at it', async () => {
-    const resume = app.get(JobsService).pause('library.reconcileBinding');
+    const resume = app.get(JobsService).pause('requests.reconcileBinding');
 
     await setRequested([1], true, { season: 2 });
     expect(statuses(await getStatus())).toContainEqual([2, 1, 'no-source']);
@@ -1530,7 +1533,9 @@ describe('Series downloads (e2e)', () => {
 
       return movieView(
         await read(`/me/requests/movies/${MOVIE_ID}`),
-        (await read(`/library/movies/${MOVIE_ID}/status`)) as MovieStatusDto,
+        (await read(
+          `/me/requests/movies/${MOVIE_ID}/status`,
+        )) as MovieStatusDto,
         await read(`/downloads/movies/${MOVIE_ID}`),
       );
     };

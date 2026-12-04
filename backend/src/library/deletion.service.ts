@@ -9,9 +9,9 @@ import { Dirent, promises as fs } from 'fs';
 import * as path from 'path';
 import { MediaType } from '../common/common.dto.js';
 import { Transaction, transactional } from '../common/transaction.utils.js';
+import { isSubtitleFile } from '../common/file-name.utils.js';
 import { JobPayloads } from '../jobs/job-types.js';
 import { JobsService } from '../jobs/jobs.service.js';
-import { RequestsService } from '../requests/requests.service.js';
 import { LogType } from '../server-log/log-entry.entity.js';
 import { ServerLogService } from '../server-log/server-log.service.js';
 import { isCleanupDay } from './cleanup.utils.js';
@@ -21,14 +21,11 @@ import { LibraryService } from './library.service.js';
 import {
   describeError,
   isInsideFolder,
-  isSubtitleFile,
   libraryFolderPaths,
   parseSubtitleName,
   relativePath,
 } from './library.utils.js';
 import { MediaFile } from './media-file.entity.js';
-import { RequestBinding } from './request-binding.entity.js';
-import { findHeldFileIds } from './request-binding.utils.js';
 
 /** Whether a file is still the one that was imported, as its row has it */
 const isStillImported = (
@@ -40,9 +37,8 @@ const isStillImported = (
   stats.mtime.getTime() === file.modifiedAt.getTime();
 
 /**
- * What the library deletes: the managed files that no request holds, at
- * the cleanup, and what an admin selects, together with the requests that
- * have the files
+ * What the library deletes: the managed files that are not held, at the
+ * cleanup, and what an admin selects
  */
 @Injectable()
 export class DeletionService implements OnModuleInit {
@@ -52,7 +48,6 @@ export class DeletionService implements OnModuleInit {
     private readonly em: EntityManager,
     private readonly jobs: JobsService,
     private readonly libraryService: LibraryService,
-    private readonly requestsService: RequestsService,
     private readonly serverLog: ServerLogService,
   ) {}
 
@@ -76,16 +71,21 @@ export class DeletionService implements OnModuleInit {
 
   /**
    * Deletes what an admin selected in a library folder, a directory with
-   * everything in it, and forgets the indexed files among them together
-   * with the requests that have them, which would download them again.
-   * Nothing else is removed: a directory that this leaves empty stays. An
-   * entry that cannot be deleted, or only in part, is reported and the
-   * others are deleted anyway. Every deletion is logged with the reason.
+   * everything in it, and forgets the indexed files among them. Nothing
+   * else is removed: a directory that this leaves empty stays. An entry
+   * that cannot be deleted, or only in part, is reported and the others are
+   * deleted anyway. Every deletion is logged with the reason.
+   *
+   * `filesGone` is what else happens in the transaction that forgets the
+   * files of an entry, before they are forgotten: it gets the ids of the
+   * indexed files of the entry that are gone from the disk. Whoever holds
+   * files passes what keeps the files from being downloaded again.
    */
   async deleteLibraryEntries(
     folder: string,
     paths: string[],
     reason: string,
+    filesGone: (tx: Transaction, mediaFileIds: string[]) => Promise<void>,
   ): Promise<DeleteLibraryEntriesResultDto> {
     const entries = await this.libraryService.validateLibraryEntries(
       folder,
@@ -116,20 +116,8 @@ export class DeletionService implements OnModuleInit {
 
       await transactional(this.em, async (tx) => {
         const goneIds = gone.map((file) => file.id);
-        if (goneIds.length) {
-          // The requests that have the files go, so that nothing downloads
-          // them again; a reconcile between the rm and here would have
-          // bound them again, so they are read now
-          const bindings = await tx.find(
-            RequestBinding,
-            { mediaFileId: { $in: goneIds } },
-            { fields: ['requestId'] },
-          );
-          await this.requestsService.deleteRequests(
-            tx,
-            bindings.map((binding) => binding.requestId),
-          );
-        }
+        // Also of a file whose row a cleanup or a scan forgot meanwhile
+        if (goneIds.length) await filesGone(tx, goneIds);
         // The rows that a cleanup or a scan did not forget meanwhile
         const forgotten = goneIds.length
           ? await tx.find(MediaFile, { id: { $in: goneIds } })
@@ -153,7 +141,7 @@ export class DeletionService implements OnModuleInit {
 
     // The room the entries took is free
     if (result.deleted) {
-      await this.jobs.enqueue(this.em, 'library.sweepRequests', {});
+      await this.jobs.enqueue(this.em, 'requests.sweepRequests', {});
     }
 
     return result;
@@ -161,10 +149,10 @@ export class DeletionService implements OnModuleInit {
 
   /**
    * Deletes a managed file that no request holds from the library, with the
-   * folders that it leaves empty, and logs it with the reason. Whether a
-   * request holds it is asked in the transaction that forgets the row,
-   * before the file is unlinked, so that a file that something came to hold
-   * meanwhile is kept. A file that is not what was imported, or that the
+   * folders that it leaves empty, and logs it with the reason. Whether it
+   * is held is asked in the transaction that forgets the row, before the
+   * file is unlinked, so that a file that something came to hold meanwhile
+   * is kept. A file that is not what was imported, or that the
    * library folders no longer contain, is kept and becomes an external
    * file.
    */
@@ -299,16 +287,12 @@ export class DeletionService implements OnModuleInit {
     { mediaType, tmdbId }: JobPayloads['library.cleanUpTitle'],
     dryRun = false,
   ): Promise<MediaFile[]> {
-    const files = await this.em.find(MediaFile, {
+    const unheld = await this.em.find(MediaFile, {
       mediaType,
       tmdbId,
       managed: true,
+      unheldSince: { $ne: null },
     });
-    const held = await findHeldFileIds(
-      this.em,
-      files.map((file) => file.id),
-    );
-    const unheld = files.filter((file) => !held.has(file.id));
     if (dryRun) return unheld;
 
     let failed = 0;
@@ -326,7 +310,7 @@ export class DeletionService implements OnModuleInit {
 
     // The room the files took is free
     if (unheld.length > failed) {
-      await this.jobs.enqueue(this.em, 'library.sweepRequests', {});
+      await this.jobs.enqueue(this.em, 'requests.sweepRequests', {});
     }
     if (failed) {
       throw new Error(`${failed} of ${unheld.length} files were not deleted`);
@@ -335,17 +319,15 @@ export class DeletionService implements OnModuleInit {
   }
 
   /**
-   * Forgets the row of a managed file unless a request holds it, in one
-   * transaction. A row that is gone or external by now is left as it is.
+   * Forgets the row of a managed file that is not held, in one transaction.
+   * A row that is gone, external or held by now is left as it is.
    */
   private forget(file: MediaFile): Promise<boolean> {
     return transactional(this.em, async (tx) => {
-      const held = await findHeldFileIds(tx, [file.id]);
-      if (held.size) return false;
-
       const current = await tx.findOne(MediaFile, {
         id: file.id,
         managed: true,
+        unheldSince: { $ne: null },
       });
       if (!current) return false;
       await this.libraryService.forgetFiles(tx, [current]);

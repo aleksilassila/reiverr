@@ -3,6 +3,7 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  OnModuleInit,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import {
@@ -78,12 +79,17 @@ const toRequestSourceDto = (source: RequestSource): RequestSourceDto => {
  * the user for the title, whose download ahead requests the next episodes
  * as the user watches and whose keep settings delete the requests of the
  * episodes they have watched. Every change of a request, or of what its
- * source is, has the library look at the request again, through the job
- * `library.reconcileBinding`, and tells the clients of the user that their
- * requests of the title changed.
+ * source is, has the fulfilment look at the request again, through the job
+ * `requests.reconcileBinding`, and tells the clients of the user that their
+ * requests of the title changed. This is the intent: it knows nothing of
+ * how a request is fulfilled, and imports nothing of the fulfilment.
+ *
+ * The writers of this module apply the rule in their transaction. The
+ * play states are written by user-data, which knows nothing of requests
+ * and enqueues `requests.reconcileRequests` when a watched flag changed.
  */
 @Injectable()
-export class RequestsService {
+export class RequestsService implements OnModuleInit {
   constructor(
     private readonly em: EntityManager,
     private readonly metadataService: MetadataService,
@@ -91,18 +97,28 @@ export class RequestsService {
     private readonly events: EventsService,
   ) {}
 
+  onModuleInit() {
+    this.jobs.define('requests.reconcileRequests', {
+      retry: true,
+      run: ({ userId, mediaType, tmdbId }) =>
+        transactional(this.em, (tx) =>
+          this.reconcileRequests(tx, { userId, mediaType, tmdbId }),
+        ),
+    });
+  }
+
   /**
    * Applies the rule of a user for a title to their requests, after a
    * change of anything it goes by, the requests, the rule, the sources or
    * the play states of the pair, in the caller's transaction: the requests
    * download ahead is to make are made, and the ones the keep settings do
    * not keep are deleted, unless they are pinned (`getRuleEffects`). The
-   * library looks at the requests that are made or deleted.
+   * fulfilment looks at the requests that are made or deleted.
    *
-   * Every writer of the requests, the rule, the sources or the play
-   * states of the pair calls this, so this is where the clients of
-   * the user are told that their requests of the title changed, whether
-   * or not the rule changed anything.
+   * Every writer of the requests, the rule or the sources of the pair
+   * calls this, and the job of a changed watched flag, so this is where
+   * the clients of the user are told that their requests of the title
+   * changed, whether or not the rule changed anything.
    */
   async reconcileRequests(tx: Transaction, pair: Pair): Promise<void> {
     const { userId, mediaType, tmdbId } = pair;
@@ -152,14 +168,14 @@ export class RequestsService {
     }
   }
 
-  /** Tells the library that requests changed, in the caller's transaction */
+  /** Tells the fulfilment that requests changed, in the caller's transaction */
   async reconcileBindingsLater(tx: Transaction, ids: string[]): Promise<void> {
     for (const requestId of new Set(ids)) {
-      await this.jobs.enqueue(tx, 'library.reconcileBinding', { requestId });
+      await this.jobs.enqueue(tx, 'requests.reconcileBinding', { requestId });
     }
   }
 
-  /** A request with the source its user selected for it, for the library */
+  /** A request with the source its user selected for it, for the fulfilment */
   async readRequestWithSource(
     em: EntityManager,
     id: string,
@@ -186,7 +202,7 @@ export class RequestsService {
   /**
    * The requests of a user for a title with their sources, in season and
    * episode order, without the .torrent files: for reconciling them and for
-   * what the library says of them. The fulfilment reads the one it acts on
+   * what the status says of them. The fulfilment reads the one it acts on
    * with readRequestWithSource.
    */
   async findRequestsWithSources(
@@ -206,7 +222,7 @@ export class RequestsService {
     }));
   }
 
-  /** The ids of the requests of a user: for what the library says they take */
+  /** The ids of the requests of a user: for what the storage says they take */
   async findRequestIds(em: EntityManager, userId: string): Promise<string[]> {
     const requests = await em.find(
       MediaRequest,
@@ -219,7 +235,7 @@ export class RequestsService {
 
   /**
    * Every request with whether it is active, in user, title and episode
-   * order: for the sweep of the library, which looks at the active ones
+   * order: for the sweep of the fulfilment, which looks at the active ones
    * that have nothing
    */
   async findRequestActivity(
@@ -442,14 +458,6 @@ export class RequestsService {
     return this.deleteWhere(tx, { id: { $in: ids } });
   }
 
-  /** For a user that is deleted, before the rows go: the library lets go of what their requests had */
-  async userDeleting(tx: Transaction, userId: string): Promise<void> {
-    await this.reconcileBindingsLater(
-      tx,
-      await this.findRequestIds(tx, userId),
-    );
-  }
-
   private async assertMovieExists(tmdbId: string): Promise<void> {
     const movie = await this.metadataService.getMovieByTmdbId(tmdbId);
     if (!movie) throw new NotFoundException('Movie not found');
@@ -536,7 +544,7 @@ export class RequestsService {
 
   /**
    * Requests the episodes of a title that have no request yet, approved,
-   * and has the library look at the new requests. In a transaction, which
+   * and has the fulfilment look at the new requests. In a transaction, which
    * no other writer runs next to
    */
   private async insertRequests(
@@ -610,7 +618,7 @@ export class RequestsService {
   }
 
   /**
-   * Deletes the requests that match, has the library let go of what they
+   * Deletes the requests that match, has the fulfilment let go of what they
    * had, and reconciles the rest of their pairs
    */
   private async deleteWhere(

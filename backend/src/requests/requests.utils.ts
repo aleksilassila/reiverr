@@ -70,7 +70,7 @@ export function resolvedSourceOf(
   return source && resolvedOf(source);
 }
 
-/** A request is active when it is approved and has a source: what the library acts on */
+/** A request is active when it is approved and has a source: what the fulfilment acts on */
 export const isActive = (request: {
   approved: boolean;
   source?: ResolvedSource;

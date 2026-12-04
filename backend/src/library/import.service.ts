@@ -1,19 +1,13 @@
 import { EntityManager } from '@mikro-orm/sqlite';
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { promises as fs } from 'fs';
 import * as path from 'path';
 import { MediaType } from '../common/common.dto.js';
-import { transactional } from '../common/transaction.utils.js';
-import { DownloadsService } from '../downloads/downloads.service.js';
-import { JobPayloads } from '../jobs/job-types.js';
-import { JobsService } from '../jobs/jobs.service.js';
-import { FulfilmentService } from './fulfilment.service.js';
 import { LibraryService, PlacedFile } from './library.service.js';
 import {
   episodeFileName,
   libraryFolderPaths,
   movieFileName,
-  parseEpisodeNumbers,
   primaryLibraryFolder,
   seasonFolderName,
   subtitleFileName,
@@ -40,102 +34,18 @@ export interface ImportTarget {
 }
 
 /**
- * Puts the files that downloads finish into the library, as versions of their
- * movies and episodes: the job `library.importTorrentItem`, which downloads
- * enqueues for every complete torrent item. What the file does for the requests
- * that waited for the torrent item is the fulfilment's.
+ * Puts files into the library as versions of their movies and episodes,
+ * for whoever has a complete file of a torrent. An import is two calls:
+ * `placeVersion` puts the file where it goes, outside any transaction, and
+ * `LibraryService.indexImportedFile` writes its row in the caller's
+ * transaction, where the caller also says who holds the file.
  */
 @Injectable()
-export class ImportService implements OnModuleInit {
-  private readonly logger = new Logger(ImportService.name);
-
+export class ImportService {
   constructor(
     private readonly em: EntityManager,
     private readonly libraryService: LibraryService,
-    private readonly jobs: JobsService,
-    private readonly downloadsService: DownloadsService,
-    private readonly fulfilment: FulfilmentService,
   ) {}
-
-  onModuleInit() {
-    this.jobs.define('library.importTorrentItem', {
-      concurrency: 2,
-      retry: true,
-      // A library that was not mounted is noticed soon after it is again
-      maxRetryDelay: 5 * 60 * 1000,
-      run: (payload) => this.importTorrentItem(payload),
-    });
-  }
-
-  /**
-   * Puts the complete file of a torrent item into the library and hands it to
-   * the fulfilment, which gives it to the requests that waited for the torrent
-   * item and lets the torrent item go. A torrent item that is released or not
-   * complete is skipped; a wanted torrent item is always waited for, since the
-   * fulfilment releases a torrent item in the transaction that lets go of it. A
-   * failure is kept on the requests and the job retries; the next reconcile of
-   * the torrent enqueues the import again.
-   */
-  private async importTorrentItem({
-    infoHash,
-    torrentItemId,
-  }: JobPayloads['library.importTorrentItem']): Promise<void> {
-    const [torrentItem] = await this.downloadsService.findTorrentItems(
-      this.em,
-      [torrentItemId],
-    );
-    if (!torrentItem || torrentItem.releasedAt || !torrentItem.completedAt)
-      return;
-
-    const file = await this.downloadsService.getTorrentItemFile(
-      this.em,
-      torrentItemId,
-    );
-    if (!file)
-      throw new Error(`The file of torrent item ${torrentItemId} is not known`);
-
-    // The file is the episodes its name says when those include the wanted
-    // one, else the wanted one, so that the library always gets what was
-    // wanted; a movie is its own
-    const numbers =
-      torrentItem.mediaType === MediaType.Series
-        ? parseEpisodeNumbers(file.name)
-        : undefined;
-    const isNamed =
-      numbers?.season === torrentItem.season &&
-      numbers.episodes.includes(torrentItem.episode);
-    let placed: PlacedFile;
-    try {
-      placed = await this.placeVersion({
-        sourcePath: file.path,
-        infoHash,
-        mediaType: torrentItem.mediaType,
-        tmdbId: torrentItem.tmdbId,
-        season: torrentItem.season,
-        episodes: isNamed ? numbers.episodes : [torrentItem.episode],
-        subtitles: file.subtitles.map((subtitle) => ({
-          sourcePath: subtitle.path,
-          name: subtitle.name,
-        })),
-      });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.logger.warn(`Importing "${file.path}" failed: ${message}`);
-      await this.fulfilment.torrentItemImportFailed(
-        this.em,
-        torrentItem,
-        message,
-      );
-      throw error;
-    }
-
-    // Indexed and handed over at once: the row is never a managed file that
-    // nothing holds, which a cleanup would delete
-    await transactional(this.em, async (tx) => {
-      const imported = await this.libraryService.indexImportedFile(tx, placed);
-      await this.fulfilment.torrentItemImported(tx, torrentItem, imported.id);
-    });
-  }
 
   /**
    * Puts a video file into the library as the version of the torrent it

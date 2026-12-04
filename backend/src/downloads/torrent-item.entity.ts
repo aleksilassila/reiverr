@@ -12,10 +12,10 @@ import { Torrent } from './torrent.entity.js';
 
 /**
  * A claim on a torrent for one episode of a series, or for a movie with
- * season and episode 0. The library asks for it and releases it; downloads
- * matches it to a file of the torrent once the file list is known and
- * downloads that file. The data of a torrent stays while a torrent item is
- * wanted, which is until the library has imported the file or lets it go.
+ * season and episode 0. The requests module asks for it and releases it;
+ * downloads matches it to a file of the torrent once the file list is known
+ * and downloads that file. The data of a torrent stays while a torrent item
+ * is wanted, which is until its file is imported or it is let go.
  */
 @Entity({ tableName: 'torrent_item' })
 @Unique({
@@ -68,7 +68,7 @@ export class TorrentItem {
   @Property({ nullable: true })
   completedAt?: Date;
 
-  /** When the library let the torrent item go: imported, or no longer needed */
+  /** When the torrent item was let go: imported, or no longer needed */
   @Property({ nullable: true })
   releasedAt?: Date;
 

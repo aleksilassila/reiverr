@@ -2,11 +2,11 @@ import { Controller, Get, UseGuards } from '@nestjs/common';
 import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { GetAuthUser, UserAccessControl } from '../auth/auth.guard.js';
 import { User } from '../users/user.entity.js';
-import { StorageUsageDto } from './library.dto.js';
+import { StorageUsageDto } from './fulfilment.dto.js';
 import { StorageService } from './storage.service.js';
 
 /** What the requests of the user of the session take */
-@ApiTags('library')
+@ApiTags('requests')
 @Controller('me/storage')
 @UseGuards(UserAccessControl)
 export class UserStorageController {

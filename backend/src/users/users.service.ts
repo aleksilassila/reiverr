@@ -4,7 +4,6 @@ import { Injectable } from '@nestjs/common';
 import { transactional } from '../common/transaction.utils.js';
 import { EventsService } from '../events/events.service.js';
 import { JobsService } from '../jobs/jobs.service.js';
-import { RequestsService } from '../requests/requests.service.js';
 import { hashPassword, verifyPassword } from './password.utils.js';
 import { CreateUserDto, UpdateUserDto, UserDto } from './user.dto.js';
 import { User } from './user.entity.js';
@@ -21,7 +20,6 @@ export class UsersService {
     @InjectRepository(User)
     private readonly userRepository: EntityRepository<User>,
     private readonly em: EntityManager,
-    private readonly requestsService: RequestsService,
     private readonly jobs: JobsService,
     private readonly events: EventsService,
   ) {}
@@ -132,7 +130,7 @@ export class UsersService {
         await tx.nativeUpdate(User, { id: userId }, changes);
         // Requests held back by the quota may fit the new one
         if (quotaChanged) {
-          await this.jobs.enqueue(tx, 'library.sweepRequests', {});
+          await this.jobs.enqueue(tx, 'requests.sweepRequests', {});
         }
       });
     }
@@ -163,12 +161,16 @@ export class UsersService {
     }
   }
 
-  /** The requests and rules of the user go with it */
+  /**
+   * The requests and rules of the user go with it, and the sweep finds
+   * what the requests had, which nothing holds or waits for any more
+   */
   async remove(id: string) {
     return transactional(this.em, async (tx) => {
-      await this.requestsService.userDeleting(tx, id);
+      const deleted = await tx.nativeDelete(User, { id });
+      await this.jobs.enqueue(tx, 'requests.sweepRequests', {});
 
-      return tx.nativeDelete(User, { id });
+      return deleted;
     });
   }
 

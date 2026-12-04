@@ -1322,7 +1322,7 @@ export interface SelectedReleaseDto {
 export interface RequestSourceDto {
   /** The release the user picked, as it was picked */
   release?: SelectedReleaseDto;
-  /** The id of the file in the library the user picked. The library tells whether it is still there */
+  /** The id of the file in the library the user picked. The status of the request tells whether it is still there */
   mediaFileId?: string;
 }
 
@@ -1360,7 +1360,7 @@ export interface EpisodeRequestSourceDto {
   episode: number;
   /** The release the user picked, as it was picked */
   release?: SelectedReleaseDto;
-  /** The id of the file in the library the user picked. The library tells whether it is still there */
+  /** The id of the file in the library the user picked. The status of the request tells whether it is still there */
   mediaFileId?: string;
 }
 
@@ -1385,6 +1385,62 @@ export interface UpdateSeriesRequestsDto {
   requested: boolean;
   /** Pins or unpins the requests of the episodes, the ones they had included. Left out, the requests stay as they are. Only with requested */
   pinned?: boolean;
+}
+
+export interface FulfilmentStatusDto {
+  requestId: string;
+  status: "pending" | "downloading" | "fulfilled" | "failed";
+  /** The file the request has, one of the files of the title */
+  mediaFileId?: string;
+  /** Why the request has no file */
+  error?:
+    | "import-failed"
+    | "file-not-in-library"
+    | "file-not-of-media"
+    | "over-quota"
+    | "disk-full";
+  /** The same, to show to the user */
+  errorMessage?: string;
+}
+
+export interface MediaFileDto {
+  id: string;
+  fileName: string;
+  size: number;
+  /** Whether the cleanup may delete the file when no request holds it */
+  managed: boolean;
+  /** The torrent the file was imported from */
+  infoHash?: string;
+  season: number;
+  episodes: number[];
+  /**
+   * When the next cleanup deletes the file: a managed file that no request of anyone holds
+   * @format date-time
+   */
+  cleanupAt?: string;
+}
+
+export interface MovieStatusDto {
+  /** Of the request of the user, when it has a file or is acted on */
+  fulfilment?: FulfilmentStatusDto;
+  /** The files of the movie in the index, by path */
+  files: MediaFileDto[];
+}
+
+export interface SeriesStatusDto {
+  /** Of the requests of the user that have a file or that are acted on */
+  fulfilments: FulfilmentStatusDto[];
+  /** The files of the series in the index, by path */
+  files: MediaFileDto[];
+}
+
+export interface StorageUsageDto {
+  /** Bytes; null for no quota */
+  quotaBytes: number | null;
+  /** Bytes of the files that the requests of the user hold */
+  heldBytes: number;
+  /** Bytes that the downloads the requests of the user wait for are expected to take */
+  pendingBytes: number;
 }
 
 export interface LibraryFolderDto {
@@ -1423,46 +1479,6 @@ export interface LibraryFileDto {
   infoHash?: string;
 }
 
-export interface FulfilmentStatusDto {
-  requestId: string;
-  status: "pending" | "downloading" | "fulfilled" | "failed";
-  /** The file the request has, one of the files of the title */
-  mediaFileId?: string;
-  /** Why the request has no file */
-  error?:
-    | "import-failed"
-    | "file-not-in-library"
-    | "file-not-of-media"
-    | "over-quota"
-    | "disk-full";
-  /** The same, to show to the user */
-  errorMessage?: string;
-}
-
-export interface MediaFileDto {
-  id: string;
-  fileName: string;
-  size: number;
-  /** Whether the cleanup may delete the file when no request holds it */
-  managed: boolean;
-  /** The torrent the file was imported from */
-  infoHash?: string;
-  season: number;
-  episodes: number[];
-  /**
-   * When the next cleanup deletes the file: a managed file that no request of anyone holds
-   * @format date-time
-   */
-  cleanupAt?: string;
-}
-
-export interface MovieStatusDto {
-  /** Of the request of the user, when it has a file or the library acts on it */
-  fulfilment?: FulfilmentStatusDto;
-  /** The files of the movie in the index, by path */
-  files: MediaFileDto[];
-}
-
 export interface LibraryEpisodeFileDto {
   id: string;
   fileName: string;
@@ -1475,22 +1491,6 @@ export interface LibraryEpisodeFileDto {
   infoHash?: string;
   season: number;
   episodes: number[];
-}
-
-export interface SeriesStatusDto {
-  /** Of the requests of the user that have a file or that the library acts on */
-  fulfilments: FulfilmentStatusDto[];
-  /** The files of the series in the index, by path */
-  files: MediaFileDto[];
-}
-
-export interface StorageUsageDto {
-  /** Bytes; null for no quota */
-  quotaBytes: number | null;
-  /** Bytes of the files that the requests of the user hold */
-  heldBytes: number;
-  /** Bytes that the downloads the requests of the user wait for are expected to take */
-  pendingBytes: number;
 }
 
 export interface JobDto {
@@ -2625,6 +2625,51 @@ export class Api<
         format: "json",
         ...params,
       }),
+
+    /**
+     * No description
+     *
+     * @tags requests
+     * @name GetMovieStatus
+     * @request GET:/api/me/requests/movies/{tmdbId}/status
+     */
+    getMovieStatus: (tmdbId: string, params: RequestParams = {}) =>
+      this.request<MovieStatusDto, any>({
+        path: `/api/me/requests/movies/${tmdbId}/status`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags requests
+     * @name GetSeriesStatus
+     * @request GET:/api/me/requests/series/{tmdbId}/status
+     */
+    getSeriesStatus: (tmdbId: string, params: RequestParams = {}) =>
+      this.request<SeriesStatusDto, any>({
+        path: `/api/me/requests/series/${tmdbId}/status`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags requests
+     * @name GetUserStorage
+     * @request GET:/api/me/storage
+     */
+    getUserStorage: (params: RequestParams = {}) =>
+      this.request<StorageUsageDto, any>({
+        path: `/api/me/storage`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
   };
   library = {
     /**
@@ -2686,42 +2731,12 @@ export class Api<
      * No description
      *
      * @tags library
-     * @name GetMovieStatus
-     * @request GET:/api/library/movies/{tmdbId}/status
-     */
-    getMovieStatus: (tmdbId: string, params: RequestParams = {}) =>
-      this.request<MovieStatusDto, any>({
-        path: `/api/library/movies/${tmdbId}/status`,
-        method: "GET",
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags library
      * @name GetSeriesFiles
      * @request GET:/api/library/series/{tmdbId}
      */
     getSeriesFiles: (tmdbId: string, params: RequestParams = {}) =>
       this.request<LibraryEpisodeFileDto[], any>({
         path: `/api/library/series/${tmdbId}`,
-        method: "GET",
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags library
-     * @name GetSeriesStatus
-     * @request GET:/api/library/series/{tmdbId}/status
-     */
-    getSeriesStatus: (tmdbId: string, params: RequestParams = {}) =>
-      this.request<SeriesStatusDto, any>({
-        path: `/api/library/series/${tmdbId}/status`,
         method: "GET",
         format: "json",
         ...params,
@@ -2772,21 +2787,6 @@ export class Api<
       this.request<void, any>({
         path: `/api/library/files/${id}/stream`,
         method: "GET",
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags library
-     * @name GetUserStorage
-     * @request GET:/api/me/storage
-     */
-    getUserStorage: (params: RequestParams = {}) =>
-      this.request<StorageUsageDto, any>({
-        path: `/api/me/storage`,
-        method: "GET",
-        format: "json",
         ...params,
       }),
   };

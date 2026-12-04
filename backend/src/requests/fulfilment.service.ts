@@ -1,17 +1,24 @@
 import { EntityManager } from '@mikro-orm/sqlite';
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { MediaType, Title, titleOf } from '../common/common.dto.js';
+import { parseEpisodeNumbers } from '../common/file-name.utils.js';
 import { Transaction, transactional } from '../common/transaction.utils.js';
 import { DownloadsService } from '../downloads/downloads.service.js';
 import type { TorrentItem } from '../downloads/torrent-item.entity.js';
 import { EventsService } from '../events/events.service.js';
+import { JobPayloads } from '../jobs/job-types.js';
 import { JobsService } from '../jobs/jobs.service.js';
+import { DeletionService } from '../library/deletion.service.js';
+import { ImportService } from '../library/import.service.js';
+import { DeleteLibraryEntriesResultDto } from '../library/library.dto.js';
+import { LibraryService, PlacedFile } from '../library/library.service.js';
+import { coversMedia } from '../library/library.utils.js';
+import type { MediaFile } from '../library/media-file.entity.js';
 import { MetadataService } from '../metadata/metadata.service.js';
-import { isActive, mediaOf } from '../requests/requests.utils.js';
-import { RequestsService } from '../requests/requests.service.js';
-import { coversMedia, expectedBytes } from './library.utils.js';
-import { MediaFile } from './media-file.entity.js';
 import { FulfilmentError, RequestBinding } from './request-binding.entity.js';
+import { expectedBytes, findHeldFileIds } from './request-binding.utils.js';
+import { RequestsService } from './requests.service.js';
+import { isActive, mediaOf } from './requests.utils.js';
 import { StorageService } from './storage.service.js';
 
 /** The torrent item of an import, with the title it is of */
@@ -56,36 +63,56 @@ const DISK_FULL: BindingChange = {
  * Fulfils requests: gives an active request the file it wants from the
  * library, or has downloads get it, as far as the quota of its user and
  * the disk limit allow. The binding of a request is what it waits for or
- * has, and this service is its only writer. The job
- * `library.reconcileBinding` decides what a request gets, whatever changed;
- * the other writes react to one thing, in the transaction of what
- * happened: `filesForgotten` lets the bindings go of files the library
- * forgot, `itemImported` gives the file of an import to the bindings of
- * its torrent item, and `torrentItemImportFailed` keeps the failure on them.
- * `library.sweepRequests` has every active request
- * that is bound to nothing looked at again, which is how a request that
- * was held back gets what it wants once there is room. Every write of a
- * binding tells the clients that show its title.
+ * has, and this service is its only writer. It reads the requests and
+ * their sources through `RequestsService`, which knows nothing of it, and
+ * calls downloads and the library with its transaction; they tell it what
+ * happened through the jobs it defines.
+ *
+ * `requests.reconcileBinding` decides what a request gets, whatever
+ * changed. `requests.importTorrentItem`, which downloads enqueues for every
+ * complete torrent item, has the library place the file and gives it to
+ * the bindings of the torrent item, or keeps the failure on them.
+ * `requests.sweepRequests` has every request looked at again that may have
+ * something to get or to let go of: the active ones that are bound to
+ * nothing, which is how a request that was held back gets what it wants
+ * once there is room, and the bindings whose request or file is gone.
+ * Every write of a binding tells the clients that show its title.
+ *
+ * A request holds its file through its binding, and the library is told
+ * which files are held: with every write that changes the file of a
+ * binding, for the files of that write, and of every file by the sweep.
  */
 @Injectable()
 export class FulfilmentService implements OnModuleInit {
+  private readonly logger = new Logger(FulfilmentService.name);
+
   constructor(
     private readonly em: EntityManager,
     private readonly jobs: JobsService,
     private readonly requestsService: RequestsService,
     private readonly downloadsService: DownloadsService,
+    private readonly libraryService: LibraryService,
+    private readonly importService: ImportService,
+    private readonly deletionService: DeletionService,
     private readonly metadataService: MetadataService,
     private readonly storage: StorageService,
     private readonly events: EventsService,
   ) {}
 
   onModuleInit() {
-    this.jobs.define('library.reconcileBinding', {
+    this.jobs.define('requests.reconcileBinding', {
       concurrency: 4,
       retry: true,
       run: ({ requestId }) => this.reconcileBinding(requestId),
     });
-    this.jobs.define('library.sweepRequests', {
+    this.jobs.define('requests.importTorrentItem', {
+      concurrency: 2,
+      retry: true,
+      // A library that was not mounted is noticed soon after it is again
+      maxRetryDelay: 5 * 60 * 1000,
+      run: (payload) => this.importTorrentItem(payload),
+    });
+    this.jobs.define('requests.sweepRequests', {
       run: () => this.sweep(),
     });
   }
@@ -93,21 +120,25 @@ export class FulfilmentService implements OnModuleInit {
   /**
    * Has the sweep run, in the caller's transaction when it has one, when
    * room may have been made here: a binding let go of a file or a torrent item,
-   * or an import settled what a request takes. The other services and
-   * modules enqueue the job themselves when they delete files or data, or
-   * set a quota or the disk limit.
+   * or an import settled what a request takes. Downloads, the library and
+   * users enqueue the job themselves when they delete files or data, forget
+   * files, or set a quota or the disk limit.
    */
   private sweepLater(em: EntityManager): Promise<void> {
-    return this.jobs.enqueue(em, 'library.sweepRequests', {});
+    return this.jobs.enqueue(em, 'requests.sweepRequests', {});
   }
 
   /**
    * Has every active request that is bound to nothing looked at, in user,
-   * title and episode order, and every binding whose request is gone. A
-   * request that was held back by the quota of its user or by the disk
-   * limit has only that error on its binding, so this is how it gets what
-   * it wants once there is room. A request that is not active is left
-   * alone: the change that makes it active has it looked at.
+   * title and episode order, and every binding whose request is gone or
+   * whose file the library forgot. A request that was held back by the
+   * quota of its user or by the disk limit has only that error on its
+   * binding, so this is how it gets what it wants once there is room. A
+   * request that is not active is left alone: the change that makes it
+   * active has it looked at.
+   *
+   * And tells the library of every file whether it is held, so that a
+   * stamp that is wrong, whatever made it so, is right by the next cleanup.
    */
   async sweep(): Promise<void> {
     await transactional(this.em, async (tx) => {
@@ -116,6 +147,14 @@ export class FulfilmentService implements OnModuleInit {
         RequestBinding,
         {},
         { fields: ['requestId', 'torrentItemId', 'mediaFileId'] },
+      );
+      const heldFileIds = [
+        ...new Set(bindings.flatMap((binding) => binding.mediaFileId ?? [])),
+      ];
+      const indexed = new Set(
+        (await this.libraryService.findFiles(tx, heldFileIds)).map(
+          (file) => file.id,
+        ),
       );
       const exists = new Set(requests.map((request) => request.id));
       const attached = new Set(
@@ -128,13 +167,54 @@ export class FulfilmentService implements OnModuleInit {
         .filter((request) => request.active && !attached.has(request.id))
         .map((request) => request.id);
       const orphaned = bindings
-        .map((binding) => binding.requestId)
-        .filter((requestId) => !exists.has(requestId));
+        .filter((binding) => !exists.has(binding.requestId))
+        .map((binding) => binding.requestId);
+      const forgotten = bindings
+        .filter(
+          (binding) => binding.mediaFileId && !indexed.has(binding.mediaFileId),
+        )
+        .map((binding) => binding.requestId);
 
-      for (const requestId of [...unbound, ...orphaned]) {
-        await this.jobs.enqueue(tx, 'library.reconcileBinding', { requestId });
+      for (const requestId of new Set([
+        ...unbound,
+        ...orphaned,
+        ...forgotten,
+      ])) {
+        await this.jobs.enqueue(tx, 'requests.reconcileBinding', { requestId });
       }
+      await this.libraryService.setHeldFiles(tx, heldFileIds);
     });
+  }
+
+  /**
+   * Deletes what an admin selected in a library folder, and with the files
+   * that go the requests that have them, so that nothing downloads them
+   * again: the library deletes and forgets, and the requests go in the
+   * transaction that forgets the files of an entry
+   */
+  deleteLibraryEntries(
+    folder: string,
+    paths: string[],
+    reason: string,
+  ): Promise<DeleteLibraryEntriesResultDto> {
+    return this.deletionService.deleteLibraryEntries(
+      folder,
+      paths,
+      reason,
+      async (tx, mediaFileIds) => {
+        // A reconcile since the files went can have bound them again, so
+        // the bindings are read now
+        const bindings = await tx.find(
+          RequestBinding,
+          { mediaFileId: { $in: mediaFileIds } },
+          { fields: ['requestId'] },
+        );
+        await this.requestsService.deleteRequests(
+          tx,
+          bindings.map((binding) => binding.requestId),
+        );
+      },
+    );
   }
 
   /** How many requests hold a file, for every file that is held */
@@ -172,7 +252,7 @@ export class FulfilmentService implements OnModuleInit {
   private async reconcileBinding(requestId: string): Promise<void> {
     // Read and measured outside the transaction: the settings are read
     // outside it, and the disk is not what the transaction keeps consistent
-    const diskFull = await this.storage.isDiskFull();
+    const diskFull = await this.libraryService.isDiskFull();
 
     await transactional(this.em, async (tx) => {
       const request = await this.requestsService.readRequestWithSource(
@@ -209,7 +289,9 @@ export class FulfilmentService implements OnModuleInit {
       const media = mediaOf(request);
 
       if (source.kind === 'file') {
-        const file = await tx.findOne(MediaFile, { id: source.mediaFileId });
+        const [file] = await this.libraryService.findFiles(tx, [
+          source.mediaFileId,
+        ]);
         await this.releaseTorrentItemOf(tx, binding);
         if (!file || !coversMedia(file, media)) {
           await write({
@@ -257,17 +339,10 @@ export class FulfilmentService implements OnModuleInit {
       }
 
       // A version from the torrent that is in the library already
-      const version = await tx.findOne(
-        MediaFile,
-        {
-          mediaType: media.mediaType,
-          tmdbId: media.tmdbId,
-          infoHash,
-          season: media.season,
-          episode: { $lte: media.episode },
-          lastEpisode: { $gte: media.episode },
-        },
-        { orderBy: { path: 'asc' } },
+      const version = await this.libraryService.findVersion(
+        tx,
+        infoHash,
+        media,
       );
       if (version) {
         await this.releaseTorrentItemOf(tx, binding);
@@ -340,38 +415,69 @@ export class FulfilmentService implements OnModuleInit {
   }
 
   /**
-   * Lets the bindings go of files whose rows the library deletes, in that
-   * transaction, and has their requests looked at again, so that they
-   * download the files again. So a bound file always has its row.
+   * Has the library place the complete file of a torrent item and gives it
+   * to the requests that waited for the torrent item, which lets the
+   * torrent item go. A torrent item that is released or not complete is
+   * skipped; a wanted torrent item is always waited for, since a torrent
+   * item is released in the transaction that lets go of it. A failure is
+   * kept on the requests and the job retries; the next reconcile of the
+   * torrent enqueues the import again.
    */
-  async filesForgotten(
-    tx: Transaction,
-    files: Pick<MediaFile, 'id' | 'mediaType' | 'tmdbId'>[],
-  ): Promise<void> {
-    const byId = new Map(files.map((file) => [file.id, file]));
-    if (!byId.size) return;
+  private async importTorrentItem({
+    infoHash,
+    torrentItemId,
+  }: JobPayloads['requests.importTorrentItem']): Promise<void> {
+    const [torrentItem] = await this.downloadsService.findTorrentItems(
+      this.em,
+      [torrentItemId],
+    );
+    if (!torrentItem || torrentItem.releasedAt || !torrentItem.completedAt)
+      return;
 
-    const bindings = await tx.find(RequestBinding, {
-      mediaFileId: { $in: [...byId.keys()] },
-    });
-    for (const binding of bindings) {
-      await this.writeBinding(
-        tx,
-        binding.requestId,
-        binding,
-        {
-          torrentItemId: binding.torrentItemId ?? null,
-          pendingBytes: binding.pendingBytes,
-          mediaFileId: null,
-          error: binding.error ?? null,
-          errorMessage: binding.errorMessage,
-        },
-        titleOf(byId.get(binding.mediaFileId)),
-      );
-      await this.jobs.enqueue(tx, 'library.reconcileBinding', {
-        requestId: binding.requestId,
+    const file = await this.downloadsService.getTorrentItemFile(
+      this.em,
+      torrentItemId,
+    );
+    if (!file)
+      throw new Error(`The file of torrent item ${torrentItemId} is not known`);
+
+    // The file is the episodes its name says when those include the wanted
+    // one, else the wanted one, so that the library always gets what was
+    // wanted; a movie is its own
+    const numbers =
+      torrentItem.mediaType === MediaType.Series
+        ? parseEpisodeNumbers(file.name)
+        : undefined;
+    const isNamed =
+      numbers?.season === torrentItem.season &&
+      numbers.episodes.includes(torrentItem.episode);
+    let placed: PlacedFile;
+    try {
+      placed = await this.importService.placeVersion({
+        sourcePath: file.path,
+        infoHash,
+        mediaType: torrentItem.mediaType,
+        tmdbId: torrentItem.tmdbId,
+        season: torrentItem.season,
+        episodes: isNamed ? numbers.episodes : [torrentItem.episode],
+        subtitles: file.subtitles.map((subtitle) => ({
+          sourcePath: subtitle.path,
+          name: subtitle.name,
+        })),
       });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`Importing "${file.path}" failed: ${message}`);
+      await this.torrentItemImportFailed(this.em, torrentItem, message);
+      throw error;
     }
+
+    // Indexed and handed over at once: the row is never a managed file that
+    // nothing holds, which a cleanup would delete
+    await transactional(this.em, async (tx) => {
+      const imported = await this.libraryService.indexImportedFile(tx, placed);
+      await this.torrentItemImported(tx, torrentItem, imported.id);
+    });
   }
 
   /**
@@ -380,7 +486,7 @@ export class FulfilmentService implements OnModuleInit {
    * What the requests take is settled, which can be less than expected, so the
    * sweep runs.
    */
-  async torrentItemImported(
+  private async torrentItemImported(
     tx: Transaction,
     torrentItem: ImportedTorrentItem,
     mediaFileId: string,
@@ -398,12 +504,13 @@ export class FulfilmentService implements OnModuleInit {
       },
     );
     this.bindingChanged(titleOf(torrentItem));
+    await this.filesBound(tx, [mediaFileId]);
     await this.downloadsService.releaseTorrentItem(tx, torrentItem.id);
     await this.sweepLater(tx);
   }
 
   /** Keeps the failure of an import on the requests that wait for the torrent item, which the status shows */
-  async torrentItemImportFailed(
+  private async torrentItemImportFailed(
     em: EntityManager,
     torrentItem: ImportedTorrentItem,
     message: string,
@@ -443,8 +550,32 @@ export class FulfilmentService implements OnModuleInit {
   ): Promise<MediaFile | undefined> {
     if (!binding?.mediaFileId) return undefined;
 
-    return (
-      (await em.findOne(MediaFile, { id: binding.mediaFileId })) ?? undefined
+    const [file] = await this.libraryService.findFiles(em, [
+      binding.mediaFileId,
+    ]);
+
+    return file;
+  }
+
+  /**
+   * Tells the library which of the files are held, after a write that
+   * changed which bindings have them, in its transaction: held is a file
+   * that a binding has, as the rows say now
+   */
+  private async filesBound(
+    tx: Transaction,
+    mediaFileIds: (string | null | undefined)[],
+  ): Promise<void> {
+    const ids = [...new Set(mediaFileIds.flatMap((id) => id ?? []))];
+    const held = await findHeldFileIds(tx, ids);
+
+    await this.libraryService.holdFiles(
+      tx,
+      ids.filter((id) => held.has(id)),
+    );
+    await this.libraryService.letGoOfFiles(
+      tx,
+      ids.filter((id) => !held.has(id)),
     );
   }
 
@@ -466,10 +597,10 @@ export class FulfilmentService implements OnModuleInit {
   }
 
   /**
-   * Writes what a binding is to say, when that is not what it says, and
-   * tells the clients that show the title. A binding that lets go of a
-   * file or a torrent item may make room for a request that was held back, so
-   * the sweep runs.
+   * Writes what a binding is to say, when that is not what it says, tells
+   * the clients that show the title, and tells the library when the file
+   * of the binding changed. A binding that lets go of a file or a torrent
+   * item may make room for a request that was held back, so the sweep runs.
    */
   private async writeBinding(
     tx: Transaction,
@@ -494,36 +625,34 @@ export class FulfilmentService implements OnModuleInit {
         current.torrentItemId !== next.torrentItemId) ||
       (!!current?.mediaFileId && current.mediaFileId !== next.mediaFileId);
 
-    if (!current) {
-      if (isEmpty) return;
-      await tx.insert(RequestBinding, {
-        requestId,
-        ...next,
-        updatedAt: new Date(),
-      });
-      this.bindingChanged(title);
-      return;
-    }
-    if (isEmpty) {
-      await tx.nativeDelete(RequestBinding, { requestId });
-      this.bindingChanged(title);
-      if (letsGo) await this.sweepLater(tx);
-      return;
-    }
     const isSame =
+      !!current &&
       (current.torrentItemId ?? null) === next.torrentItemId &&
       (current.pendingBytes ?? null) === next.pendingBytes &&
       (current.mediaFileId ?? null) === next.mediaFileId &&
       (current.error ?? null) === next.error &&
       (current.errorMessage ?? null) === next.errorMessage;
-    if (isSame) return;
+    if ((isSame && !isEmpty) || (!current && isEmpty)) return;
 
-    await tx.nativeUpdate(
-      RequestBinding,
-      { requestId },
-      { ...next, updatedAt: new Date() },
-    );
+    if (!current) {
+      await tx.insert(RequestBinding, {
+        requestId,
+        ...next,
+        updatedAt: new Date(),
+      });
+    } else if (isEmpty) {
+      await tx.nativeDelete(RequestBinding, { requestId });
+    } else {
+      await tx.nativeUpdate(
+        RequestBinding,
+        { requestId },
+        { ...next, updatedAt: new Date() },
+      );
+    }
     this.bindingChanged(title);
+    if ((current?.mediaFileId ?? null) !== next.mediaFileId) {
+      await this.filesBound(tx, [current?.mediaFileId, next.mediaFileId]);
+    }
     if (letsGo) await this.sweepLater(tx);
   }
 

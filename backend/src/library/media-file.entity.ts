@@ -51,6 +51,14 @@ export class MediaFile {
   @Property({ default: false })
   managed: boolean = false;
 
+  /**
+   * Since when no request holds the file: null while one does. The library
+   * is told (`LibraryService.holdFiles`, `letGoOfFiles`, `setHeldFiles`)
+   * and does not know who holds a file or why. A new row is not held.
+   */
+  @Property({ nullable: true })
+  unheldSince?: Date;
+
   @Property()
   createdAt: Date = new Date();
 }

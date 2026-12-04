@@ -83,7 +83,7 @@ describe('ScanService', () => {
     let indexed: LibraryFixture['indexed'];
     let importEpisode: LibraryFixture['importEpisode'];
     let scanSeries: LibraryFixture['scanSeries'];
-    let unbound: LibraryFixture['unbound'];
+    let sweeps: LibraryFixture['sweeps'];
 
     beforeEach(async () => {
       fixture = await createLibraryFixture();
@@ -99,7 +99,7 @@ describe('ScanService', () => {
         indexed,
         importEpisode,
         scanSeries,
-        unbound,
+        sweeps,
       } = fixture);
     });
 
@@ -280,10 +280,10 @@ describe('ScanService', () => {
           [MediaType.Series, 'Unknown', 1999],
         ]);
         expect(tmdb.findByExternalId).not.toHaveBeenCalled();
-        expect(unbound()).toEqual([]);
+        expect(sweeps()).toBe(0);
 
         // A changed file is updated, a deleted one forgotten, and the
-        // requests that had it let go of it
+        // requests are swept for the ones that had it
         write('tv/Third {tvdb-456}/Season 2/Third - S02E03.mkv', 'longer');
         const forgotten = (await indexed()).find(
           (file) => file.path === another,
@@ -294,7 +294,8 @@ describe('ScanService', () => {
           updated: 1,
           forgotten: 1,
         });
-        expect(unbound()).toEqual([forgotten.id]);
+        expect(forgotten).toBeDefined();
+        expect(sweeps()).toBe(1);
         expect(await preview()).toMatchObject({ available: true, missing: [] });
       });
 
@@ -372,8 +373,7 @@ describe('ScanService', () => {
           missing: [{ episode: 1 }, { episode: 2 }],
         });
         expect(await indexed()).toHaveLength(2);
-        expect(unbound()).toEqual([]);
-        const forgotten = (await indexed()).map((file) => file.id);
+        expect(sweeps()).toBe(0);
 
         expect(await scanFolder({ evenIfUnavailable: true })).toEqual({
           added: 0,
@@ -384,7 +384,7 @@ describe('ScanService', () => {
         });
         expect(await indexed()).toEqual([]);
         // The requests that had them download them again
-        expect(unbound().sort()).toEqual(forgotten.sort());
+        expect(sweeps()).toBe(1);
         expect(await preview()).toMatchObject({ available: true, missing: [] });
       });
 

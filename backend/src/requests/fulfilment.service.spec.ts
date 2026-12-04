@@ -14,32 +14,33 @@ import { assertInvariants } from '../../test/invariants.js';
 import { movieView, seriesView } from '../../test/title-view.js';
 import { createTorrent } from '../../test/torrent-fixture.js';
 import { MediaType } from '../common/common.dto.js';
+import { parseTorrentSource } from '../common/torrent-source.utils.js';
 import { DownloadsService } from '../downloads/downloads.service.js';
-import { EventsService } from '../events/events.service.js';
 import { TorrentItem } from '../downloads/torrent-item.entity.js';
 import { TorrentRuntime } from '../downloads/torrent-runtime.js';
+import { EventsService } from '../events/events.service.js';
 import { IndexersService, Release } from '../indexers/indexers.service.js';
-import { parseTorrentSource } from '../indexers/torrent-source.utils.js';
 import { Job, JobStatus } from '../jobs/job.entity.js';
 import { JobsService } from '../jobs/jobs.service.js';
+import { DeletionService } from '../library/deletion.service.js';
+import { ImportService } from '../library/import.service.js';
+import { CleanupSchedule } from '../library/library.dto.js';
+import { LibraryService } from '../library/library.service.js';
+import { MediaFile } from '../library/media-file.entity.js';
+import { PlaybackService } from '../library/playback.service.js';
+import { ScanService } from '../library/scan.service.js';
 import { MetadataService } from '../metadata/metadata.service.js';
 import { TmdbService } from '../metadata/tmdb/tmdb.service.js';
 import mikroOrmConfig from '../mikro-orm.config.js';
-import { MediaRequest } from '../requests/request.entity.js';
-import { RequestSourcesService } from '../requests/request-sources.service.js';
-import { RequestsService } from '../requests/requests.service.js';
 import { ServerLogService } from '../server-log/server-log.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { User } from '../users/user.entity.js';
 import { UsersService } from '../users/users.service.js';
-import { DeletionService } from './deletion.service.js';
 import { FulfilmentService } from './fulfilment.service.js';
-import { ImportService } from './import.service.js';
-import { CleanupSchedule } from './library.dto.js';
-import { LibraryService } from './library.service.js';
-import { MediaFile } from './media-file.entity.js';
 import { RequestBinding } from './request-binding.entity.js';
-import { ScanService } from './scan.service.js';
+import { RequestSourcesService } from './request-sources.service.js';
+import { MediaRequest } from './request.entity.js';
+import { RequestsService } from './requests.service.js';
 import { StatusService } from './status.service.js';
 import { StorageService } from './storage.service.js';
 
@@ -147,7 +148,7 @@ const torrentFiles: Record<string, Buffer> = {
   movie: MOVIE_TORRENT,
 };
 
-/** The three modules on an in-memory database, with the fake engine and a temporary library folder */
+/** Requests with downloads and the library under it, on an in-memory database, with the fake engine and a temporary library folder */
 async function createHub() {
   const orm = await MikroORM.init({ ...mikroOrmConfig, dbName: ':memory:' });
   await orm.migrator.up();
@@ -213,7 +214,6 @@ async function createHub() {
   const users = new UsersService(
     orm.em.getRepository(User),
     orm.em,
-    requests,
     jobs,
     events,
   );
@@ -227,22 +227,11 @@ async function createHub() {
     runtime,
     events,
   );
-  const storage = new StorageService(orm.em, requests, users, settings);
-  const fulfilment = new FulfilmentService(
-    orm.em,
-    jobs,
-    requests,
-    downloads,
-    metadata as unknown as MetadataService,
-    storage,
-    events,
-  );
   const libraryService = new LibraryService(
     orm.em,
     settings,
     metadata as unknown as MetadataService,
     jobs,
-    fulfilment,
     events,
   );
   const scan = new ScanService(
@@ -252,28 +241,24 @@ async function createHub() {
     jobs,
     serverLog,
   );
-  const importService = new ImportService(
-    orm.em,
-    libraryService,
-    jobs,
-    downloads,
-    fulfilment,
-  );
-  const deletion = new DeletionService(
+  const playback = new PlaybackService(libraryService, scan);
+  const importService = new ImportService(orm.em, libraryService);
+  const deletion = new DeletionService(orm.em, jobs, libraryService, serverLog);
+  const storage = new StorageService(orm.em, requests, users, libraryService);
+  const fulfilment = new FulfilmentService(
     orm.em,
     jobs,
-    libraryService,
     requests,
-    serverLog,
-  );
-  const status = new StatusService(orm.em, requests, libraryService, scan);
-  for (const service of [
-    scan,
     downloads,
-    deletion,
-    fulfilment,
+    libraryService,
     importService,
-  ]) {
+    deletion,
+    metadata as unknown as MetadataService,
+    storage,
+    events,
+  );
+  const status = new StatusService(orm.em, requests, playback);
+  for (const service of [scan, downloads, deletion, fulfilment]) {
     service.onModuleInit();
   }
   await request(() => settings.saveValue('downloads', { seedRatio: 0 }));
@@ -309,6 +294,7 @@ async function createHub() {
     fulfilment,
     status,
     storage,
+    users,
     userId: user.id,
     otherId: other.id,
   };
@@ -588,16 +574,16 @@ describe('FulfilmentService', () => {
     await select(1, 'episode');
     await settle();
     expect(await bindings()).toEqual([[1, 'torrentItem:1111', null, null]]);
-    expect(await queued('library.reconcileBinding')).toMatchObject([
+    expect(await queued('requests.reconcileBinding')).toMatchObject([
       { error: 'no', attempts: 1 },
     ]);
 
-    await hub.jobs.runNow(orm.em.fork(), 'library.reconcileBinding');
+    await hub.jobs.runNow(orm.em.fork(), 'requests.reconcileBinding');
     await settle();
     expect(await bindings()).toEqual([
       [1, `torrentItem:${EPISODE.slice(0, 4)}`, null, null],
     ]);
-    expect(await queued('library.reconcileBinding')).toEqual([]);
+    expect(await queued('requests.reconcileBinding')).toEqual([]);
   });
 
   it('has downloads get the files of active requests and imports them as they complete', async () => {
@@ -906,7 +892,7 @@ describe('FulfilmentService', () => {
     await hub.fulfilment.sweep();
 
     expect(
-      (await queued('library.reconcileBinding'))
+      (await queued('requests.reconcileBinding'))
         .map((job) => job.payload.requestId)
         .sort(),
     ).toEqual([first.id, 'gone'].sort());
@@ -914,6 +900,71 @@ describe('FulfilmentService', () => {
     expect(
       await orm.em.fork().count(RequestBinding, { requestId: 'gone' }),
     ).toBe(0);
+  });
+
+  it('says of every file whether it is held when it sweeps, whatever the library was told before', async () => {
+    await setRequested([1]);
+    await select(0, 'pack');
+    await settle();
+    hub.engine.running(PACK).download(0);
+    await settle();
+    const em = orm.em.fork();
+    const [held] = await em.find(MediaFile, {});
+    expect(held.unheldSince).toBeNull();
+
+    // The library has it the wrong way round for both files
+    await em.nativeUpdate(
+      MediaFile,
+      { id: held.id },
+      { unheldSince: new Date() },
+    );
+    await em.insert(MediaFile, {
+      id: 'stray',
+      path: path.join(dirs.library, 'stray.mkv'),
+      mediaType: MediaType.Series,
+      tmdbId: TMDB_ID,
+      season: 1,
+      episode: 2,
+      lastEpisode: 2,
+      size: 1,
+      modifiedAt: new Date(),
+      managed: true,
+      createdAt: new Date(),
+    });
+
+    await hub.fulfilment.sweep();
+
+    const files = await orm.em
+      .fork()
+      .find(MediaFile, {}, { orderBy: { episode: 'asc' } });
+    expect(files.map((file) => [file.id, !file.unheldSince])).toEqual([
+      [held.id, true],
+      ['stray', false],
+    ]);
+  });
+
+  it('lets go of what the requests of a deleted user had', async () => {
+    await setRequested([1, 2]);
+    await select(0, 'pack');
+    await settle();
+    const pack = hub.engine.running(PACK);
+    pack.download(0);
+    await settle();
+    expect(await bindings()).toEqual([
+      [1, null, 'file:1111', null],
+      [2, 'torrentItem:1111', null, null],
+    ]);
+
+    await request(() => hub.users.remove(userId));
+    await settle();
+
+    expect(await orm.em.fork().count(MediaRequest, {})).toBe(0);
+    expect(await orm.em.fork().count(RequestBinding, {})).toBe(0);
+    // The download stops, and the file stays for the cleanup
+    expect(pack.destroyed).toBe(true);
+    expect(libraryFiles()).toEqual([episodeFile(1, PACK)]);
+    const [file] = await orm.em.fork().find(MediaFile, {});
+    expect(file.unheldSince).toEqual(expect.any(Date));
   });
 
   it('holds back a download that does not fit the quota of the user, and lets it through when room is made', async () => {

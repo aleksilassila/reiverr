@@ -31,6 +31,7 @@ describe('RequestsService', () => {
   let requests: RequestsService;
   let requestSources: RequestSourcesService;
   let events: EventsService;
+  let jobs: JobsService;
   let userId: string;
 
   const request = <T>(run: () => Promise<T>) =>
@@ -204,7 +205,7 @@ describe('RequestsService', () => {
   /** The episodes of the requests the library is to look at, and the ids of requests that are gone */
   const reconciled = async () => {
     const jobs = await orm.em.fork().find(Job, {
-      type: 'library.reconcileBinding',
+      type: 'requests.reconcileBinding',
       status: JobStatus.Queued,
     });
     const requests = await rows();
@@ -248,10 +249,11 @@ describe('RequestsService', () => {
     };
     indexers.resolveTorrent.mockClear();
     events = new EventsService();
+    jobs = new JobsService(orm.em, events);
     requests = new RequestsService(
       orm.em,
       metadata as unknown as MetadataService,
-      new JobsService(orm.em, events),
+      jobs,
       events,
     );
     requestSources = new RequestSourcesService(
@@ -435,6 +437,35 @@ describe('RequestsService', () => {
     expect(await requested()).toEqual([1, 2, 3, 4]);
   });
 
+  it('applies the rule of a pair in the job that a changed watched flag enqueues', async () => {
+    const pair = { userId, mediaType: MediaType.Series, tmdbId: SERIES };
+    requests.onModuleInit();
+    await setRule({ keepNext: 1 });
+    await select(0, 'pack');
+    expect(await requested()).toEqual([1]);
+
+    // As user-data writes a play state: with the job, in one transaction
+    await transactional(orm.em.fork(), async (tx) => {
+      await tx.insert(PlayState, {
+        ...new PlayState(),
+        ...pair,
+        season: 1,
+        episode: 1,
+        watched: true,
+        watchedAt: new Date(),
+      });
+      await jobs.enqueue(tx, 'requests.reconcileRequests', pair);
+      await jobs.enqueue(tx, 'requests.reconcileRequests', pair);
+    });
+    expect(await requested()).toEqual([1]);
+    expect(
+      await orm.em.fork().count(Job, { type: 'requests.reconcileRequests' }),
+    ).toBe(1);
+
+    await jobs.drain();
+    expect(await requested()).toEqual([1, 2]);
+  });
+
   it('requests nothing for the watched episodes after the next one, and nothing without a source', async () => {
     await setRule({ keepNext: 3 });
     await watch(2);
@@ -616,17 +647,6 @@ describe('RequestsService', () => {
     await unrequestEpisodes([2]);
     expect(await rows()).toEqual([]);
     expect(await reconciled()).toHaveLength(1);
-  });
-
-  it('tells the library about the requests of a user that is deleted', async () => {
-    await requestEpisodes([1, 2]);
-    await forgetJobs();
-
-    await transactional(orm.em.fork(), (tx) =>
-      requests.userDeleting(tx, userId),
-    );
-
-    expect(await reconciled()).toEqual([1, 2]);
   });
 
   it('requests a movie, and keeps it as long as its rule says', async () => {

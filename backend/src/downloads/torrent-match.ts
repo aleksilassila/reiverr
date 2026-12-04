@@ -4,7 +4,7 @@ import {
   isSubtitleFile,
   isVideoFile,
   parseEpisodeNumbers,
-} from '../library/library.utils.js';
+} from '../common/file-name.utils.js';
 import type { TorrentFileInfo } from './torrent-engine.js';
 import type { TorrentItem } from './torrent-item.entity.js';
 

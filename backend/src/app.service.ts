@@ -38,7 +38,7 @@ export class AppService implements OnApplicationBootstrap {
     // The requests can be behind after a restart or a migration
     await this.unit(() => this.requests.reconcileAllRequests());
     // A change that was made while the server was down has no job
-    await this.unit(() => this.enqueueLibrarySweep());
+    await this.unit(() => this.enqueueRequestsSweep());
     // Engine handles live in memory, so every torrent decides again
     await this.unit(() => this.downloads.enqueueEveryTorrent());
     // Not awaited: the documents are refreshed on the way, which takes a while
@@ -52,7 +52,7 @@ export class AppService implements OnApplicationBootstrap {
   preNightly(): Promise<void> {
     return this.runSteps({
       'reconcile requests': () => this.requests.reconcileAllRequests(),
-      'library sweep': () => this.enqueueLibrarySweep(),
+      'requests sweep': () => this.enqueueRequestsSweep(),
     });
   }
 
@@ -69,8 +69,8 @@ export class AppService implements OnApplicationBootstrap {
     });
   }
 
-  private enqueueLibrarySweep(): Promise<void> {
-    return this.jobs.enqueue(this.em, 'library.sweepRequests', {});
+  private enqueueRequestsSweep(): Promise<void> {
+    return this.jobs.enqueue(this.em, 'requests.sweepRequests', {});
   }
 
   private unit<T>(work: () => Promise<T>): Promise<T> {

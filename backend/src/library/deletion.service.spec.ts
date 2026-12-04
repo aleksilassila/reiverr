@@ -22,7 +22,6 @@ import { Job } from '../jobs/job.entity.js';
 import { EventsService } from '../events/events.service.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import mikroOrmConfig from '../mikro-orm.config.js';
-import { RequestsService } from '../requests/requests.service.js';
 import { LogEntry } from '../server-log/log-entry.entity.js';
 import { ServerLogService } from '../server-log/server-log.service.js';
 import { DeletionService } from './deletion.service.js';
@@ -54,7 +53,6 @@ describe('DeletionService', () => {
         orm.em,
         new JobsService(orm.em, events),
         library as unknown as LibraryService,
-        {} as RequestsService,
         {} as ServerLogService,
       );
     });
@@ -87,14 +85,14 @@ describe('DeletionService', () => {
     let root: string;
     let folder: string;
     let jobs: LibraryFixture['jobs'];
-    let requests: LibraryFixture['requests'];
+    let filesGone: LibraryFixture['filesGone'];
     let request: LibraryFixture['request'];
     let write: LibraryFixture['write'];
     let indexed: LibraryFixture['indexed'];
     let importEpisode: LibraryFixture['importEpisode'];
     let scanSeries: LibraryFixture['scanSeries'];
     let saveFoldersAround: LibraryFixture['saveFoldersAround'];
-    let bind: LibraryFixture['bind'];
+    let hold: LibraryFixture['hold'];
 
     const logged = async () =>
       (await orm.em.fork().find(LogEntry, {})).map((entry) => entry.message);
@@ -109,14 +107,14 @@ describe('DeletionService', () => {
         root,
         library: folder,
         jobs,
-        requests,
+        filesGone,
         request,
         write,
         indexed,
         importEpisode,
         scanSeries,
         saveFoldersAround,
-        bind,
+        hold,
       } = fixture);
     });
 
@@ -256,7 +254,7 @@ describe('DeletionService', () => {
           [1],
         );
         const id = await idOf(imported);
-        await bind('request-1', id);
+        await hold(id);
 
         expect(await deleteFile(id)).toBe('kept');
 
@@ -285,7 +283,9 @@ describe('DeletionService', () => {
     describe('deleting the entries of a library folder', () => {
       const SHOW = 'Test Show (2020) [tmdbid-100]';
       const deleteEntries = (paths: string[], target = folder) =>
-        request(() => deletion.deleteLibraryEntries(target, paths, 'a test'));
+        request(() =>
+          deletion.deleteLibraryEntries(target, paths, 'a test', filesGone),
+        );
 
       it('deletes what it can and reports what it cannot', async () => {
         const kept = write(`tv/${SHOW}/Season 1/Test Show - S01E01.mkv`);
@@ -320,7 +320,7 @@ describe('DeletionService', () => {
         );
       });
 
-      it('deletes files and directories, and forgets the indexed files among them with their requests', async () => {
+      it('deletes files and directories, forgets the indexed files among them and tells the caller of them', async () => {
         const first = await importEpisode(write('downloads/S01E01.mkv'), [1]);
         const second = write(`tv/${SHOW}/Season 2/Test Show - S02E01.mkv`);
         write(`tv/${SHOW}/Season 2/poster.jpg`);
@@ -330,7 +330,7 @@ describe('DeletionService', () => {
         const rows = await indexed();
         const firstRow = rows.find((row) => row.path === first);
         const secondRow = rows.find((row) => row.path === second);
-        await bind('request-1', firstRow.id);
+        await hold(firstRow.id);
         const selected = {
           mediaFile: path.relative(folder, first),
           directory: `${SHOW}/Season 2`,
@@ -346,11 +346,12 @@ describe('DeletionService', () => {
           ]),
         ).toEqual({ deleted: 3, failed: [] });
 
-        // The requests that held the files of an entry go with them
-        expect(secondRow).toBeDefined();
-        expect(
-          requests.deleteRequests.mock.calls.map(([, ids]) => ids),
-        ).toEqual([['request-1'], []]);
+        // The caller is told of the files of each entry that are gone, in
+        // the transaction that forgets them
+        expect(filesGone.mock.calls.map(([, ids]) => ids)).toEqual([
+          [firstRow.id],
+          [secondRow.id],
+        ]);
         // A directory that is left empty stays: it was not selected
         expect(
           readdirSync(folder, { recursive: true }).map(String).sort(),
@@ -372,11 +373,11 @@ describe('DeletionService', () => {
         expect(existsSync(path.join(root, 'downloads/S01E01.mkv'))).toBe(true);
       });
 
-      it('deletes the requests of a file whose row a scan forgot while the entry was deleted', async () => {
+      it('tells the caller of a file whose row a scan forgot while the entry was deleted', async () => {
         write('tv/Test Show (2020)/Season 1/Test Show - S01E01.mkv');
         await scanSeries();
         const [row] = await indexed();
-        await bind('request-1', row.id);
+        await hold(row.id);
         const rm = fsPromises.rm;
         // A scan of the title forgets the row while the entry is deleted
         vi.spyOn(fsPromises, 'rm').mockImplementationOnce(async (...args) => {
@@ -386,10 +387,7 @@ describe('DeletionService', () => {
 
         await deleteEntries(['Test Show (2020)/Season 1']);
 
-        expect(requests.deleteRequests).toHaveBeenCalledWith(
-          expect.anything(),
-          ['request-1'],
-        );
+        expect(filesGone).toHaveBeenCalledWith(expect.anything(), [row.id]);
       });
 
       it('deletes nothing outside the folder', async () => {

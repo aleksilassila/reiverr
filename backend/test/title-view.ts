@@ -2,14 +2,14 @@ import {
   TorrentItemStatus,
   TorrentWithItemsDto,
 } from '../src/downloads/downloads.dto.js';
+import { MediaFileDto } from '../src/library/library.dto.js';
 import {
   FulfilmentStatus,
   FulfilmentStatusDto,
-  MediaFileDto,
   MovieStatusDto,
   SeriesStatusDto,
-} from '../src/library/library.dto.js';
-import { FulfilmentError } from '../src/library/request-binding.entity.js';
+} from '../src/requests/fulfilment.dto.js';
+import { FulfilmentError } from '../src/requests/request-binding.entity.js';
 import {
   MediaRequestDto,
   MovieRequestsDto,

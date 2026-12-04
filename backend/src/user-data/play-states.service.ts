@@ -4,9 +4,9 @@ import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { MediaType } from '../common/common.dto.js';
 import { Transaction, transactional } from '../common/transaction.utils.js';
+import { JobsService } from '../jobs/jobs.service.js';
 import { UpdatePlayStateDto } from './user-data.dto.js';
 import { PlayState } from './play-state.entity.js';
-import { RequestsService } from '../requests/requests.service.js';
 import { TitleStateService } from './title-state.service.js';
 
 @Injectable()
@@ -15,7 +15,7 @@ export class PlayStatesService {
     @InjectRepository(PlayState)
     private readonly playStateRepository: EntityRepository<PlayState>,
     private readonly em: EntityManager,
-    private readonly requestsService: RequestsService,
+    private readonly jobs: JobsService,
     private readonly titleStateService: TitleStateService,
   ) {}
 
@@ -178,8 +178,9 @@ export class PlayStatesService {
 
   /**
    * Deletes the play state of a movie or an episode, read in the
-   * transaction that deletes it, so that whether it was watched is what the
-   * requests are reconciled by. The deleted play state, if there was one
+   * transaction that deletes it, so that whether it was watched is what
+   * says that the watch status changed. The deleted play state, if there
+   * was one
    */
   private deletePlayState(
     key: Pick<
@@ -247,8 +248,9 @@ export class PlayStatesService {
   }
 
   /**
-   * What the rule makes of the requests of the title changes with it, and
-   * what the user would watch next of it
+   * What the user would watch next of the title changes with it, and what
+   * the rule of the user makes of their requests of the title, which the
+   * requests module is told by a job in the same transaction
    */
   private async watchStatusChanged(
     tx: Transaction,
@@ -256,7 +258,7 @@ export class PlayStatesService {
     mediaType: MediaType,
     tmdbId: string,
   ) {
-    await this.requestsService.reconcileRequests(tx, {
+    await this.jobs.enqueue(tx, 'requests.reconcileRequests', {
       userId,
       mediaType,
       tmdbId,

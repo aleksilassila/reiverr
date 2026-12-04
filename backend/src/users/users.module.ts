@@ -2,7 +2,6 @@ import { MikroOrmModule } from '@mikro-orm/nestjs';
 import { Module } from '@nestjs/common';
 import { EventsModule } from '../events/events.module.js';
 import { JobsModule } from '../jobs/jobs.module.js';
-import { RequestsModule } from '../requests/requests.module.js';
 import { SettingsModule } from '../settings/settings.module.js';
 import { UserSettingsService } from './user-settings.service.js';
 import { User } from './user.entity.js';
@@ -13,7 +12,6 @@ import { UsersService } from './users.service.js';
   imports: [
     MikroOrmModule.forFeature([User]),
     SettingsModule,
-    RequestsModule,
     JobsModule,
     EventsModule,
   ],

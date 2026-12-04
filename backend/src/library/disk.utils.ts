@@ -1,7 +1,7 @@
+import { isVideoFile } from '../common/file-name.utils.js';
 import { Dirent, promises as fs } from 'fs';
 import * as path from 'path';
 import type { DiskUsageDto } from './library.dto.js';
-import { isVideoFile } from './library.utils.js';
 
 // How many files are looked at at a time
 export const STAT_BATCH_SIZE = 64;

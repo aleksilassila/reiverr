@@ -1,3 +1,4 @@
+import { normalizeTitle, yearOf } from '../common/title.utils.js';
 import {
   BadGatewayException,
   BadRequestException,
@@ -7,12 +8,14 @@ import {
 } from '@nestjs/common';
 import axios from 'axios';
 import { createHash, randomUUID } from 'node:crypto';
-import { normalizeTitle, yearOf } from '../library/library.utils.js';
 import { MetadataService } from '../metadata/metadata.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { IndexerDto } from './indexers.dto.js';
 import { isReleaseOfMovie, parseReleaseTitle } from './release-title.utils.js';
-import { parseTorrentSource, TorrentSource } from './torrent-source.utils.js';
+import {
+  parseTorrentSource,
+  TorrentSource,
+} from '../common/torrent-source.utils.js';
 import {
   parseTorznabCaps,
   parseTorznabItems,

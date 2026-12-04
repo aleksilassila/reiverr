@@ -18,8 +18,8 @@ import { getNextCleanup } from '../library/cleanup.utils.js';
 import { LibraryService } from '../library/library.service.js';
 import { countEpisodes } from '../library/library.utils.js';
 import { MediaFile } from '../library/media-file.entity.js';
-import { RequestBinding } from '../library/request-binding.entity.js';
 import { MetadataService } from '../metadata/metadata.service.js';
+import { RequestBinding } from '../requests/request-binding.entity.js';
 import { MediaRequest } from '../requests/request.entity.js';
 import { TitleState } from '../user-data/title-state.entity.js';
 import {
@@ -137,11 +137,9 @@ export class CatalogService {
             and ps.media_type = ts.media_type and ps.tmdb_id = ts.tmdb_id
           order by ps.last_played_at desc limit 1) as progress`,
         sql`exists (select 1 ${FILES_OF_TITLE} and ${OF_NEXT_EPISODE}) as next_on_disk`,
-        // Files, every one managed and held by no request of anyone: what the cleanup deletes
+        // Files, every one managed and not held: what the cleanup deletes
         sql`(exists (select 1 ${FILES_OF_TITLE}) and not exists (select 1 ${FILES_OF_TITLE}
-          and (not mf.managed or exists (
-            select 1 from request_binding b where b.media_file_id = mf.id
-          )))) as unretained`,
+          and (not mf.managed or mf.unheld_since is null))) as unretained`,
       ])
       .orderBy({ [sortKey]: direction, [sql`ts.id`]: 'asc' })
       .limit(itemsPerPage)
@@ -402,10 +400,8 @@ export class CatalogService {
         'mf.mediaType',
         'mf.tmdbId',
         sql`count(*) as file_count`,
-        // Managed and held by no request of anyone: what the cleanup deletes
-        sql`sum(mf.managed and not exists (
-          select 1 from request_binding b where b.media_file_id = mf.id
-        )) as unretained_count`,
+        // Managed and not held: what the cleanup deletes
+        sql`sum(mf.managed and mf.unheld_since is not null) as unretained_count`,
         sql`sum(mf.size) as disk_bytes`,
         sql`max(mf.created_at) as newest_file_at`,
         sql`(select count(*) ${requestsOfTitle}) as request_count`,

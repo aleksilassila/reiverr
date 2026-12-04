@@ -19,7 +19,7 @@ export interface SelectionTarget extends Pair {
 /**
  * Where the requests of a user get their files: the release or the file the
  * user selected for a movie, a season or an episode. Every change reconciles
- * the requests of the pair and has the library look at the requests in scope.
+ * the requests of the pair and has the fulfilment look at the requests in scope.
  */
 @Injectable()
 export class RequestSourcesService {
@@ -37,7 +37,7 @@ export class RequestSourcesService {
    * and kept with its magnet link or .torrent file so that it can be
    * downloaded long after the search result has expired. Download ahead
    * requests the episodes that have a source, so the requests are
-   * reconciled, and the library looks at the requests in scope.
+   * reconciled, and the fulfilment looks at the requests in scope.
    */
   async selectRelease(
     target: SelectionTarget,
@@ -70,7 +70,7 @@ export class RequestSourcesService {
   /**
    * Makes a file in the library what the requests of a user for an episode
    * or a movie have. Whether the file is of the episode and in the library
-   * is the library's to tell, when it looks at the request.
+   * is the fulfilment's to tell, when it looks at the request.
    */
   async selectFile(
     target: SelectionTarget,
@@ -127,7 +127,7 @@ export class RequestSourcesService {
     if (!exists) throw new NotFoundException('Season or episode not found');
   }
 
-  /** Reconciles the requests of the pair, and has the library look at the requests of the user in the scope of a source: the movie's, the season's or the episode's */
+  /** Reconciles the requests of the pair, and has the fulfilment look at the requests of the user in the scope of a source: the movie's, the season's or the episode's */
   private async sourceChanged(tx: Transaction, target: SelectionTarget) {
     const { userId, mediaType, tmdbId, season, episode } = target;
     await this.requestsService.reconcileRequests(tx, target);

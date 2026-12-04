@@ -16,24 +16,15 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import type { Response } from 'express';
-import {
-  AdminAccessControl,
-  GetAuthUser,
-  UserAccessControl,
-} from '../auth/auth.guard.js';
-import { MediaType } from '../common/common.dto.js';
-import { User } from '../users/user.entity.js';
+import { AdminAccessControl, UserAccessControl } from '../auth/auth.guard.js';
 import {
   LibraryEpisodeFileDto,
   LibraryFileDto,
   LibraryFolderDto,
   LibrarySettingsDto,
-  MovieStatusDto,
-  SeriesStatusDto,
 } from './library.dto.js';
 import { LibraryService } from './library.service.js';
 import { PlaybackService } from './playback.service.js';
-import { StatusService } from './status.service.js';
 
 @ApiTags('library')
 @ApiExtraModels(LibraryFolderDto)
@@ -43,7 +34,6 @@ export class LibraryController {
   constructor(
     private readonly libraryService: LibraryService,
     private readonly playbackService: PlaybackService,
-    private readonly statusService: StatusService,
   ) {}
 
   @Get('settings')
@@ -78,42 +68,12 @@ export class LibraryController {
     return this.playbackService.listMovieFiles(tmdbId);
   }
 
-  @Get('movies/:tmdbId/status')
-  @ApiOkResponse({
-    type: MovieStatusDto,
-    description:
-      'How the library fulfils the request of the user for the movie, and the files of the movie',
-  })
-  getMovieStatus(
-    @GetAuthUser() user: User,
-    @Param('tmdbId') tmdbId: string,
-  ): Promise<MovieStatusDto> {
-    return this.statusService.describeMovieStatus(user.id, tmdbId);
-  }
-
   @Get('series/:tmdbId')
   @ApiOkResponse({ type: [LibraryEpisodeFileDto] })
   getSeriesFiles(
     @Param('tmdbId') tmdbId: string,
   ): Promise<LibraryEpisodeFileDto[]> {
     return this.playbackService.listSeriesFiles(tmdbId);
-  }
-
-  @Get('series/:tmdbId/status')
-  @ApiOkResponse({
-    type: SeriesStatusDto,
-    description:
-      'How the library fulfils the requests of the user for the series, and the files of the series',
-  })
-  getSeriesStatus(
-    @GetAuthUser() user: User,
-    @Param('tmdbId') tmdbId: string,
-  ): Promise<SeriesStatusDto> {
-    return this.statusService.describeTitleStatus({
-      userId: user.id,
-      mediaType: MediaType.Series,
-      tmdbId,
-    });
   }
 
   @Get('series/:tmdbId/seasons/:season/episodes/:episode')
