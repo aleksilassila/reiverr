@@ -38,7 +38,7 @@
 	const componentStack = useComponentStack();
 	const { background } = backgroundContext.getContext();
 	const requestsQuery = usePageQuery(() => requestsQueries.series(tmdbId));
-	const status = usePageQuery(() => libraryQueries.seriesStatus(tmdbId));
+	const mediaFiles = usePageQuery(() => libraryQueries.seriesMediaFiles(tmdbId));
 	const torrents = usePageQuery(() => downloadsQueries.seriesTorrents(tmdbId));
 	const tmdbSeries = usePageQuery(() => metadataQueries.series(tmdbId));
 	const releases = usePageQuery(() => indexersQueries.seriesReleases(tmdbId, season, episode));
@@ -58,7 +58,7 @@
 	// A request that has its file keeps it when another torrent is selected for the season
 	let kept = $derived(
 		requestList.flatMap((r) => {
-			const file = heldFileOf(status.data?.fulfilments.get(r.id), status.data?.files);
+			const file = heldFileOf(requests?.fulfilments.get(r.id), mediaFiles.data);
 			const selected =
 				requests?.sources.get(episodeKey(r.season, r.episode)) ??
 				requests?.sources.get(episodeKey(r.season, 0));
@@ -80,13 +80,13 @@
 	let error = $state('');
 	// The files of the episode in the library, external or imported, which a request can have instead
 	let fileList = $derived(
-		(status.data?.files ?? []).filter(
+		(mediaFiles.data ?? []).filter(
 			(file) => episode !== undefined && file.season === season && file.episodes.includes(episode)
 		)
 	);
 	let releaseList = $derived(releases.data ?? []);
 	// The torrents that have the release already, which selecting downloads nothing anew from
-	let onServer = $derived(getOnServer(torrents.data, status.data?.files));
+	let onServer = $derived(getOnServer(torrents.data, mediaFiles.data));
 
 	let hasFiles = $derived(fileList.length > 0);
 	let selectedFile = $derived(fileList.find((file) => file.id === selection?.mediaFileId));
@@ -124,7 +124,7 @@
 			(r) =>
 				episode !== undefined ||
 				(!requests?.sources.has(episodeKey(r.season, r.episode)) &&
-					status.data?.fulfilments.get(r.id)?.status !== 'fulfilled')
+					requests?.fulfilments.get(r.id)?.status !== 'fulfilled')
 		)
 	);
 	let episodesInSeason = $derived(

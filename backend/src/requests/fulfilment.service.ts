@@ -1,6 +1,6 @@
 import { EntityManager } from '@mikro-orm/sqlite';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { MediaType, Title, titleOf } from '../common/common.dto.js';
+import { MediaType, Pair } from '../common/common.dto.js';
 import { parseEpisodeNumbers } from '../common/file-name.utils.js';
 import { Transaction, transactional } from '../common/transaction.utils.js';
 import { DownloadsService } from '../downloads/downloads.service.js';
@@ -18,11 +18,8 @@ import { MetadataService } from '../metadata/metadata.service.js';
 import { FulfilmentError, RequestBinding } from './request-binding.entity.js';
 import { expectedBytes, findHeldFileIds } from './request-binding.utils.js';
 import { RequestsService } from './requests.service.js';
-import { isActive, mediaOf } from './requests.utils.js';
+import { isActive, mediaOf, pairOf } from './requests.utils.js';
 import { StorageService } from './storage.service.js';
-
-/** The torrent item of an import, with the title it is of */
-type ImportedTorrentItem = Pick<TorrentItem, 'id' | 'mediaType' | 'tmdbId'>;
 
 /** What a binding is to say, in the columns that change */
 interface BindingChange {
@@ -76,7 +73,8 @@ const DISK_FULL: BindingChange = {
  * something to get or to let go of: the active ones that are bound to
  * nothing, which is how a request that was held back gets what it wants
  * once there is room, and the bindings whose request or file is gone.
- * Every write of a binding tells the clients that show its title.
+ * Every write of a binding tells the clients of the user of its request,
+ * who read how their requests are fulfilled with their requests.
  *
  * A request holds its file through its binding, and the library is told
  * which files are held: with every write that changes the file of a
@@ -261,11 +259,10 @@ export class FulfilmentService implements OnModuleInit {
       );
       const binding =
         (await tx.findOne(RequestBinding, { requestId })) ?? undefined;
-      const title = request
-        ? titleOf(request)
-        : await this.titleOfBinding(tx, binding);
+      // The user of a request that is gone was told when it went
+      const pair = request ? pairOf(request) : undefined;
       const write = (change: BindingChange) =>
-        this.writeBinding(tx, requestId, binding, change, title);
+        this.writeBinding(tx, requestId, binding, change, pair);
 
       if (!request) {
         await this.releaseTorrentItemOf(tx, binding);
@@ -488,9 +485,10 @@ export class FulfilmentService implements OnModuleInit {
    */
   private async torrentItemImported(
     tx: Transaction,
-    torrentItem: ImportedTorrentItem,
+    torrentItem: Pick<TorrentItem, 'id'>,
     mediaFileId: string,
   ): Promise<void> {
+    await this.bindingsOfTorrentItemChanged(tx, torrentItem.id);
     await tx.nativeUpdate(
       RequestBinding,
       { torrentItemId: torrentItem.id },
@@ -503,7 +501,6 @@ export class FulfilmentService implements OnModuleInit {
         updatedAt: new Date(),
       },
     );
-    this.bindingChanged(titleOf(torrentItem));
     await this.filesBound(tx, [mediaFileId]);
     await this.downloadsService.releaseTorrentItem(tx, torrentItem.id);
     await this.sweepLater(tx);
@@ -512,9 +509,10 @@ export class FulfilmentService implements OnModuleInit {
   /** Keeps the failure of an import on the requests that wait for the torrent item, which the status shows */
   private async torrentItemImportFailed(
     em: EntityManager,
-    torrentItem: ImportedTorrentItem,
+    torrentItem: Pick<TorrentItem, 'id'>,
     message: string,
   ): Promise<void> {
+    await this.bindingsOfTorrentItemChanged(em, torrentItem.id);
     await em.nativeUpdate(
       RequestBinding,
       { torrentItemId: torrentItem.id },
@@ -524,23 +522,23 @@ export class FulfilmentService implements OnModuleInit {
         updatedAt: new Date(),
       },
     );
-    this.bindingChanged(titleOf(torrentItem));
   }
 
-  /** The title of what a binding refers to, for a request that is gone */
-  private async titleOfBinding(
+  /** Tells the users whose requests wait for a torrent item that how the requests are fulfilled changes, with the write that follows */
+  private async bindingsOfTorrentItemChanged(
     em: EntityManager,
-    binding: RequestBinding | undefined,
-  ): Promise<Title | undefined> {
-    const file = await this.heldFile(em, binding);
-    if (file) return titleOf(file);
-    const [torrentItem] = binding?.torrentItemId
-      ? await this.downloadsService.findTorrentItems(em, [
-          binding.torrentItemId,
-        ])
-      : [];
-
-    return torrentItem && titleOf(torrentItem);
+    torrentItemId: string,
+  ): Promise<void> {
+    const bindings = await em.find(
+      RequestBinding,
+      { torrentItemId },
+      { fields: ['requestId'] },
+    );
+    const pairs = await this.requestsService.findPairsOfRequests(
+      em,
+      bindings.map((binding) => binding.requestId),
+    );
+    for (const pair of pairs) this.bindingChanged(pair);
   }
 
   /** The file a binding has, as long as its row is in the index */
@@ -598,16 +596,17 @@ export class FulfilmentService implements OnModuleInit {
 
   /**
    * Writes what a binding is to say, when that is not what it says, tells
-   * the clients that show the title, and tells the library when the file
-   * of the binding changed. A binding that lets go of a file or a torrent
-   * item may make room for a request that was held back, so the sweep runs.
+   * the clients of the user of the request, and tells the library when the
+   * file of the binding changed. A binding that lets go of a file or a
+   * torrent item may make room for a request that was held back, so the
+   * sweep runs.
    */
   private async writeBinding(
     tx: Transaction,
     requestId: string,
     current: RequestBinding | undefined,
     change: BindingChange,
-    title: Title | undefined,
+    pair: Pair | undefined,
   ): Promise<void> {
     const next = {
       torrentItemId: change.torrentItemId,
@@ -649,15 +648,15 @@ export class FulfilmentService implements OnModuleInit {
         { ...next, updatedAt: new Date() },
       );
     }
-    this.bindingChanged(title);
+    if (pair) this.bindingChanged(pair);
     if ((current?.mediaFileId ?? null) !== next.mediaFileId) {
       await this.filesBound(tx, [current?.mediaFileId, next.mediaFileId]);
     }
     if (letsGo) await this.sweepLater(tx);
   }
 
-  /** What the requests of users have of the title changed, which the pages of the title show */
-  private bindingChanged(title: Title | undefined): void {
-    if (title) this.events.emit({ type: 'library', data: title });
+  /** How the requests of the user for the title are fulfilled changed, which the pages of the title show with the requests */
+  private bindingChanged({ userId, mediaType, tmdbId }: Pair): void {
+    this.events.emit({ type: 'requests', userId, data: { mediaType, tmdbId } });
   }
 }

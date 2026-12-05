@@ -17,11 +17,13 @@ import {
 } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { AdminAccessControl, UserAccessControl } from '../auth/auth.guard.js';
+import { MediaType } from '../common/common.dto.js';
 import {
   LibraryEpisodeFileDto,
   LibraryFileDto,
   LibraryFolderDto,
   LibrarySettingsDto,
+  MediaFileDto,
 } from './library.dto.js';
 import { LibraryService } from './library.service.js';
 import { PlaybackService } from './playback.service.js';
@@ -68,12 +70,34 @@ export class LibraryController {
     return this.playbackService.listMovieFiles(tmdbId);
   }
 
+  @Get('movies/:tmdbId/media-files')
+  @ApiOkResponse({
+    type: [MediaFileDto],
+    description:
+      'The files of the movie in the index, by path, whether or not they are on disk now',
+  })
+  getMovieMediaFiles(@Param('tmdbId') tmdbId: string): Promise<MediaFileDto[]> {
+    return this.playbackService.describeTitleFiles(MediaType.Movie, tmdbId);
+  }
+
   @Get('series/:tmdbId')
   @ApiOkResponse({ type: [LibraryEpisodeFileDto] })
   getSeriesFiles(
     @Param('tmdbId') tmdbId: string,
   ): Promise<LibraryEpisodeFileDto[]> {
     return this.playbackService.listSeriesFiles(tmdbId);
+  }
+
+  @Get('series/:tmdbId/media-files')
+  @ApiOkResponse({
+    type: [MediaFileDto],
+    description:
+      'The files of the series in the index, by path, whether or not they are on disk now',
+  })
+  getSeriesMediaFiles(
+    @Param('tmdbId') tmdbId: string,
+  ): Promise<MediaFileDto[]> {
+    return this.playbackService.describeTitleFiles(MediaType.Series, tmdbId);
   }
 
   @Get('series/:tmdbId/seasons/:season/episodes/:episode')

@@ -25,10 +25,10 @@ import { RequestRule } from './request-rule.entity.js';
 import { MediaRequest } from './request.entity.js';
 import {
   MediaRequestDto,
-  MovieRequestsDto,
+  MovieIntentDto,
   RequestRuleDto,
   RequestSourceDto,
-  SeriesRequestsDto,
+  SeriesIntentDto,
 } from './requests.dto.js';
 import {
   isActive,
@@ -82,7 +82,8 @@ const toRequestSourceDto = (source: RequestSource): RequestSourceDto => {
  * source is, has the fulfilment look at the request again, through the job
  * `requests.reconcileBinding`, and tells the clients of the user that their
  * requests of the title changed. This is the intent: it knows nothing of
- * how a request is fulfilled, and imports nothing of the fulfilment.
+ * how a request is fulfilled, and imports nothing of the fulfilment, which
+ * serves the documents of the title pages on top of it (`StatusService`).
  *
  * The writers of this module apply the rule in their transaction. The
  * play states are written by user-data, which knows nothing of requests
@@ -222,6 +223,19 @@ export class RequestsService implements OnModuleInit {
     }));
   }
 
+  /** The pairs of requests, each once: for telling the users of the requests that something of theirs changed */
+  async findPairsOfRequests(em: EntityManager, ids: string[]): Promise<Pair[]> {
+    if (!ids.length) return [];
+
+    const requests = await em.find(
+      MediaRequest,
+      { id: { $in: ids } },
+      { fields: ['userId', 'mediaType', 'tmdbId'] },
+    );
+
+    return uniquePairs(requests.map(pairOf));
+  }
+
   /** The ids of the requests of a user: for what the storage says they take */
   async findRequestIds(em: EntityManager, userId: string): Promise<string[]> {
     const requests = await em.find(
@@ -274,11 +288,11 @@ export class RequestsService implements OnModuleInit {
     }));
   }
 
-  /** The request of a user for a movie with the rule and the source it is fulfilled by: the document of the movie page */
-  async describeMovieRequests(
+  /** The request of a user for a movie with the rule and the source it is fulfilled by: the document of the movie page without how the request is fulfilled, which the status adds */
+  async describeMovieIntent(
     userId: string,
     tmdbId: string,
-  ): Promise<MovieRequestsDto> {
+  ): Promise<MovieIntentDto> {
     const pair = { userId, mediaType: MediaType.Movie, tmdbId };
     const {
       requests: [request],
@@ -293,11 +307,11 @@ export class RequestsService implements OnModuleInit {
     };
   }
 
-  /** The requests of a user for a series with the rule and the sources they are fulfilled by: the document of the series page */
-  async describeSeriesRequests(
+  /** The requests of a user for a series with the rule and the sources they are fulfilled by: the document of the series page without how the requests are fulfilled, which the status adds */
+  async describeSeriesIntent(
     userId: string,
     tmdbId: string,
-  ): Promise<SeriesRequestsDto> {
+  ): Promise<SeriesIntentDto> {
     const pair = { userId, mediaType: MediaType.Series, tmdbId };
     const { requests, sources } = await this.readRequestDtos(pair);
     const rule = await this.findRule(pair);

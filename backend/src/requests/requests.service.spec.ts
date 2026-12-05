@@ -269,7 +269,7 @@ describe('RequestsService', () => {
   it('says what the rule does with the requests of the episodes', async () => {
     const effects = async () => {
       const document = await request(() =>
-        requests.describeSeriesRequests(userId, SERIES),
+        requests.describeSeriesIntent(userId, SERIES),
       );
 
       return document.ruleEffects.map((e) => [e.season, e.episode, e.effect]);
@@ -619,7 +619,7 @@ describe('RequestsService', () => {
     expect(await sourceOf(3)).toEqual({ kind: 'file', mediaFileId: 'f1' });
     // The movie likewise, with its first file
     const { request: movie } = await request(() =>
-      requests.describeMovieRequests(userId, MOVIE),
+      requests.describeMovieIntent(userId, MOVIE),
     );
     expect(movie).toMatchObject({ approved: true });
     expect(
@@ -652,7 +652,7 @@ describe('RequestsService', () => {
   it('requests a movie, and keeps it as long as its rule says', async () => {
     const readMovie = async () => {
       const { request: row } = await request(() =>
-        requests.describeMovieRequests(userId, MOVIE),
+        requests.describeMovieIntent(userId, MOVIE),
       );
       return (
         row && request(() => requests.readRequestWithSource(orm.em, row.id))

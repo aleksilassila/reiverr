@@ -6,18 +6,16 @@ import { MediaFileDto } from '../src/library/library.dto.js';
 import {
   FulfilmentStatus,
   FulfilmentStatusDto,
-  MovieStatusDto,
-  SeriesStatusDto,
+  MovieRequestsDto,
+  SeriesRequestsDto,
 } from '../src/requests/fulfilment.dto.js';
 import { FulfilmentError } from '../src/requests/request-binding.entity.js';
 import {
   MediaRequestDto,
-  MovieRequestsDto,
   RequestSourceDto,
-  SeriesRequestsDto,
 } from '../src/requests/requests.dto.js';
 
-/** An episode or a movie as a title page reads it from the requests, the status and the torrents of its title */
+/** An episode or a movie as a title page reads it from the requests, the media files and the torrents of its title */
 export interface MediaView {
   season: number;
   episode: number;
@@ -95,8 +93,8 @@ function viewOf(
 
 /** The episodes that the user requested or that are on disk, in season and episode order, and the files of the series */
 export function seriesView(
-  { requests, sources }: SeriesRequestsDto,
-  { fulfilments, files }: SeriesStatusDto,
+  { requests, sources, fulfilments }: SeriesRequestsDto,
+  files: MediaFileDto[],
   torrents: TorrentWithItemsDto[],
 ): { episodes: MediaView[]; files: MediaFileDto[] } {
   const episodes = new Map<string, { season: number; episode: number }>();
@@ -135,8 +133,8 @@ export function seriesView(
 
 /** The movie, and its files */
 export function movieView(
-  { request, source }: MovieRequestsDto,
-  { fulfilment, files }: MovieStatusDto,
+  { request, source, fulfilment }: MovieRequestsDto,
+  files: MediaFileDto[],
   torrents: TorrentWithItemsDto[],
 ): MediaView & { files: MediaFileDto[] } {
   return {

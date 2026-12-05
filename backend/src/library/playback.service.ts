@@ -101,9 +101,9 @@ export class PlaybackService {
   }
 
   /**
-   * The files of a title in the index, by path, as of its last scan and
-   * whether or not they are on disk now, each managed one that no request
-   * holds with when the next cleanup deletes it. Asks for a scan.
+   * The media files of a title: its files in the index, by path, as of its
+   * last scan and whether or not they are on disk now, each managed one
+   * that is not held with when the next cleanup deletes it. Asks for a scan.
    */
   async describeTitleFiles(
     mediaType: MediaType,

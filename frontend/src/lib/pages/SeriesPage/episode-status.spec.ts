@@ -30,7 +30,8 @@ const requestsOf = (
 	),
 	sources: new Map(
 		(options.sources ?? []).map((episode) => [episodeKey(1, episode), { mediaFileId: 'file' }])
-	)
+	),
+	fulfilments: new Map()
 });
 
 const toggle = (requests: SeriesRequests, episode: number) => {

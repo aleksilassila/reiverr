@@ -45,7 +45,7 @@
 	const tmdbMovie = usePageQuery(() => metadataQueries.movie(id));
 	const userData = usePageQuery(() => userDataQueries.movie(id));
 	const requests = usePageQuery(() => requestsQueries.movie(id));
-	const statusQuery = usePageQuery(() => libraryQueries.movieStatus(id));
+	const mediaFiles = usePageQuery(() => libraryQueries.movieMediaFiles(id));
 	const torrents = usePageQuery(() => downloadsQueries.movieTorrents(id));
 
 	// A failure is reported once per failure streak
@@ -119,18 +119,17 @@
 
 	const play = () => playMovie(id, background.playMedia);
 	let movie = $derived(tmdbMovie.data);
-	let status = $derived(statusQuery.data);
 	let requestStatus = $derived(
 		getMovieRequestStatus({
 			requests: requests.data,
-			status,
+			mediaFiles: mediaFiles.data,
 			torrents: torrents.data
 		})
 	);
 	let inMyList = $derived(userData.data?.inMyList ?? false);
 	let watched = $derived(userData.data?.playState?.watched ?? false);
 	$effect(() => {
-		reportStatusFailure(statusQuery.isError, statusQuery.error);
+		reportStatusFailure(requests.isError || mediaFiles.isError, requests.error ?? mediaFiles.error);
 	});
 	$effect(() => {
 		if (movie) setBackgrounds(movie);

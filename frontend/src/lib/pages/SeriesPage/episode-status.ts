@@ -1,18 +1,20 @@
 import type {
 	EpisodeRefDto,
+	MediaFileDto,
 	SeriesUserDataDto,
 	TmdbSeriesFull
 } from '$lib/apis/reiverr/reiverr.openapi';
 import { getStatusTags, type MediaStatusTags } from '$lib/components/status-tags';
 import type { TitleTorrents } from '$lib/queries/downloads.queries';
-import type { SeriesStatus } from '$lib/queries/library.queries';
 import { episodeKey, type SeriesRequests } from '$lib/queries/requests.queries';
 import { findDownload, heldFileOf, torrentItemOf } from '$lib/request-status';
 
 /** The three documents of a series the request views read, each as far as it has loaded */
 export type SeriesData = {
+	/** The requests of the user, with how each is fulfilled */
 	requests?: SeriesRequests;
-	status?: SeriesStatus;
+	/** The files of the series in the index */
+	mediaFiles?: MediaFileDto[];
 	torrents?: TitleTorrents;
 };
 
@@ -41,20 +43,19 @@ export function getEpisodeRequestStatus(
 ): EpisodeRequestStatus {
 	const key = episodeKey(season, episode);
 	const request = data.requests?.requests.get(key);
-	const fulfilment = request && data.status?.fulfilments.get(request.id);
-	const files = (data.status?.files ?? []).filter(
+	const fulfilment = request && data.requests?.fulfilments.get(request.id);
+	const files = (data.mediaFiles ?? []).filter(
 		(file) => file.season === season && file.episodes.includes(episode)
 	);
 	const own = data.requests?.sources.get(key);
 	const seasonPack = data.requests?.sources.get(episodeKey(season, 0));
 	const selected = own ?? seasonPack;
 	// A request that has its file keeps its torrent when another one is selected
-	const infoHash =
-		heldFileOf(fulfilment, data.status?.files)?.infoHash ?? selected?.release?.infoHash;
+	const infoHash = heldFileOf(fulfilment, data.mediaFiles)?.infoHash ?? selected?.release?.infoHash;
 	const torrent = infoHash ? data.torrents?.get(infoHash) : undefined;
 	const release = selected?.release?.infoHash === infoHash ? selected?.release : undefined;
 	const file = own?.mediaFileId
-		? data.status?.files.find((file) => file.id === own.mediaFileId)
+		? data.mediaFiles?.find((file) => file.id === own.mediaFileId)
 		: undefined;
 
 	// Without a request, the episode may download for someone else

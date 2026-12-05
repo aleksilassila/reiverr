@@ -3,7 +3,6 @@ import {
   Body,
   Controller,
   Delete,
-  Get,
   Param,
   ParseIntPipe,
   Put,
@@ -16,9 +15,7 @@ import { User } from '../users/user.entity.js';
 import {
   MediaRequestDto,
   MovieRequestRuleDto,
-  MovieRequestsDto,
   RequestRuleDto,
-  SeriesRequestsDto,
   SetRequestSourceDto,
   UpdateSeriesRequestsDto,
 } from './requests.dto.js';
@@ -32,6 +29,7 @@ import { RequestsService } from './requests.service.js';
 const isLimit = (value: unknown) =>
   value === null || (Number.isInteger(value) && (value as number) > 0);
 
+/** What the user of the session does to their requests, rules and sources; the reads are the status controller's */
 @ApiTags('requests')
 @Controller('me/requests')
 @UseGuards(UserAccessControl)
@@ -40,19 +38,6 @@ export class RequestsController {
     private readonly requestsService: RequestsService,
     private readonly requestSourcesService: RequestSourcesService,
   ) {}
-
-  @Get('movies/:tmdbId')
-  @ApiOkResponse({
-    type: MovieRequestsDto,
-    description:
-      'The request of the user for the movie, with the rule and the source it is fulfilled by',
-  })
-  getMovieRequests(
-    @GetAuthUser() user: User,
-    @Param('tmdbId') tmdbId: string,
-  ): Promise<MovieRequestsDto> {
-    return this.requestsService.describeMovieRequests(user.id, tmdbId);
-  }
 
   @Put('movies/:tmdbId')
   @ApiOkResponse({ type: MediaRequestDto })
@@ -146,19 +131,6 @@ export class RequestsController {
     );
 
     return { success };
-  }
-
-  @Get('series/:tmdbId')
-  @ApiOkResponse({
-    type: SeriesRequestsDto,
-    description:
-      'The requests of the user for the series, with the rule and the sources they are fulfilled by',
-  })
-  getSeriesRequests(
-    @GetAuthUser() user: User,
-    @Param('tmdbId') tmdbId: string,
-  ): Promise<SeriesRequestsDto> {
-    return this.requestsService.describeSeriesRequests(user.id, tmdbId);
   }
 
   @Put('series/:tmdbId')

@@ -29,14 +29,13 @@
 	const componentStack = useComponentStack();
 	const { background } = backgroundContext.getContext();
 	const requestsQuery = usePageQuery(() => requestsQueries.movie(tmdbId));
-	const statusQuery = usePageQuery(() => libraryQueries.movieStatus(tmdbId));
+	const mediaFiles = usePageQuery(() => libraryQueries.movieMediaFiles(tmdbId));
 	const torrents = usePageQuery(() => downloadsQueries.movieTorrents(tmdbId));
 	const releases = usePageQuery(() => indexersQueries.movieReleases(tmdbId));
-	let status = $derived(statusQuery.data);
 
 	let selection = $derived(requestsQuery.data?.source);
 	// A torrent picked for the movie replaces the file the request has
-	let heldFile = $derived(heldFileOf(status?.fulfilment, status?.files));
+	let heldFile = $derived(heldFileOf(requestsQuery.data?.fulfilment, mediaFiles.data));
 	let kept = $derived(!!heldFile && heldFile.infoHash !== selection?.release?.infoHash);
 	let keptTorrent = $derived(
 		kept && heldFile?.infoHash ? torrents.data?.get(heldFile.infoHash) : undefined
@@ -51,10 +50,10 @@
 
 	let error = $state('');
 	// The files of the movie in the library, external or imported, which the request can have instead
-	let fileList = $derived(status?.files ?? []);
+	let fileList = $derived(mediaFiles.data ?? []);
 	let releaseList = $derived(releases.data ?? []);
 	// The torrents that have the release already, which selecting downloads nothing anew from
-	let onServer = $derived(getOnServer(torrents.data, status?.files));
+	let onServer = $derived(getOnServer(torrents.data, mediaFiles.data));
 
 	let hasFiles = $derived(fileList.length > 0);
 	let selectedFile = $derived(fileList.find((file) => file.id === selection?.mediaFileId));

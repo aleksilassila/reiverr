@@ -257,7 +257,7 @@ async function createHub() {
     storage,
     events,
   );
-  const status = new StatusService(orm.em, requests, playback);
+  const status = new StatusService(orm.em, requests);
   for (const service of [scan, downloads, deletion, fulfilment]) {
     service.onModuleInit();
   }
@@ -282,11 +282,13 @@ async function createHub() {
   return {
     orm,
     request,
+    events,
     jobs,
     engine,
     runtime,
     libraryService,
     scan,
+    playback,
     requests,
     requestSources,
     downloads,
@@ -357,12 +359,14 @@ describe('FulfilmentService', () => {
   const requestMovie = (user = userId) =>
     request(() => hub.requests.createMovieRequest(user, MOVIE_ID));
   const movieRequests = (user = userId) =>
-    request(() => hub.requests.describeMovieRequests(user, MOVIE_ID));
+    request(() => hub.status.describeMovieRequests(user, MOVIE_ID));
   /** The movie as its page reads it */
   const movieStatus = async (user = userId) =>
     movieView(
       await movieRequests(user),
-      await request(() => hub.status.describeMovieStatus(user, MOVIE_ID)),
+      await request(() =>
+        hub.playback.describeTitleFiles(MediaType.Movie, MOVIE_ID),
+      ),
       await hub.downloads.describeTitleTorrents({
         mediaType: MediaType.Movie,
         tmdbId: MOVIE_ID,
@@ -412,17 +416,15 @@ describe('FulfilmentService', () => {
       ];
     });
   };
+  const seriesRequests = (user = userId) =>
+    request(() => hub.status.describeSeriesRequests(user, TMDB_ID));
+  const seriesFiles = () =>
+    request(() => hub.playback.describeTitleFiles(MediaType.Series, TMDB_ID));
   /** The episodes as the page of the series reads them */
   const seriesStatus = async (user = userId) =>
     seriesView(
-      await request(() => hub.requests.describeSeriesRequests(user, TMDB_ID)),
-      await request(() =>
-        hub.status.describeTitleStatus({
-          userId: user,
-          mediaType: MediaType.Series,
-          tmdbId: TMDB_ID,
-        }),
-      ),
+      await seriesRequests(user),
+      await seriesFiles(),
       await hub.downloads.describeTitleTorrents({
         mediaType: MediaType.Series,
         tmdbId: TMDB_ID,
@@ -469,14 +471,10 @@ describe('FulfilmentService', () => {
   });
 
   it('describes the bindings of the requests of a user and the files of the title', async () => {
-    const document = () =>
-      request(() =>
-        hub.status.describeTitleStatus({
-          userId,
-          mediaType: MediaType.Series,
-          tmdbId: TMDB_ID,
-        }),
-      );
+    const document = async () => ({
+      fulfilments: (await seriesRequests()).fulfilments,
+      files: await seriesFiles(),
+    });
     const requestIdOf = async (episode: number) =>
       (
         await orm.em
@@ -484,7 +482,7 @@ describe('FulfilmentService', () => {
           .findOne(MediaRequest, { userId, tmdbId: TMDB_ID, episode })
       ).id;
 
-    // Not active: the requests say why, the library has nothing to say
+    // Not active: the requests say why, the fulfilment has nothing to say
     await setRequested([1]);
     expect(await document()).toEqual({ fulfilments: [], files: [] });
 
@@ -519,17 +517,37 @@ describe('FulfilmentService', () => {
     expect(unrequested.files[0].cleanupAt).toEqual(expect.any(Date));
   });
 
+  it('tells the users of the requests when how they are fulfilled changes, and everyone when a file comes to be held', async () => {
+    const title = { mediaType: MediaType.Series, tmdbId: TMDB_ID };
+    const told = (user: string) => ({
+      type: 'requests',
+      userId: user,
+      data: title,
+    });
+    const emit = vi.spyOn(hub.events, 'emit');
+    for (const user of [userId, hub.otherId]) {
+      await setRequested([1], true, { user });
+      await select(0, 'pack', user);
+    }
+
+    // The reconciles bind the requests to the torrent item they share
+    emit.mockClear();
+    await settle();
+    expect(emit).toHaveBeenCalledWith(told(userId));
+    expect(emit).toHaveBeenCalledWith(told(hub.otherId));
+    expect(emit).not.toHaveBeenCalledWith({ type: 'library', data: title });
+
+    // The import gives both the file, which is in the index and held now
+    emit.mockClear();
+    hub.engine.running(PACK).download(0);
+    await settle();
+    expect(emit).toHaveBeenCalledWith(told(userId));
+    expect(emit).toHaveBeenCalledWith(told(hub.otherId));
+    expect(emit).toHaveBeenCalledWith({ type: 'library', data: title });
+  });
+
   it('says on the binding what holds a request back, and takes it back when there is room', async () => {
-    const fulfilments = async () =>
-      (
-        await request(() =>
-          hub.status.describeTitleStatus({
-            userId,
-            mediaType: MediaType.Series,
-            tmdbId: TMDB_ID,
-          }),
-        )
-      ).fulfilments;
+    const fulfilments = async () => (await seriesRequests()).fulfilments;
     const row = async () => {
       const [binding] = await orm.em.fork().find(RequestBinding, {});
 
@@ -1207,10 +1225,7 @@ describe('FulfilmentService', () => {
       status: 'failed',
       error: 'The file is not of this movie',
     });
-    expect(
-      (await request(() => hub.status.describeMovieStatus(userId, MOVIE_ID)))
-        .fulfilment,
-    ).toMatchObject({
+    expect((await movieRequests()).fulfilment).toMatchObject({
       status: 'failed',
       error: 'file-not-of-media',
       errorMessage: 'The file is not of this movie',

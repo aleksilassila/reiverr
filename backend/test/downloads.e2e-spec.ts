@@ -34,16 +34,11 @@ import {
   SeriesMetadata,
 } from '../src/metadata/metadata.entity.js';
 import mikroOrmConfig from '../src/mikro-orm.config.js';
-import {
-  MovieStatusDto,
-  SeriesStatusDto,
-} from '../src/requests/fulfilment.dto.js';
+import { MediaFileDto } from '../src/library/library.dto.js';
+import { SeriesRequestsDto } from '../src/requests/fulfilment.dto.js';
 import { RequestBinding } from '../src/requests/request-binding.entity.js';
 import { MediaRequest } from '../src/requests/request.entity.js';
-import {
-  RequestRuleDto,
-  SeriesRequestsDto,
-} from '../src/requests/requests.dto.js';
+import { RequestRuleDto } from '../src/requests/requests.dto.js';
 import { LogEntry, LogType } from '../src/server-log/log-entry.entity.js';
 import { FakeEngine, magnetFiles } from './fake-engine.js';
 import { assertInvariants } from './invariants.js';
@@ -201,8 +196,8 @@ describe('Series downloads (e2e)', () => {
       .expect(200)
       .then((res) => ({ id: res.body.user.id, token: res.body.accessToken }));
 
-  const getSeriesStatus = (user = admin): Promise<SeriesStatusDto> =>
-    api('get', `/me/requests/series/${TMDB_ID}/status`, user)
+  const getMediaFiles = (user = admin): Promise<MediaFileDto[]> =>
+    api('get', `/library/series/${TMDB_ID}/media-files`, user)
       .expect(200)
       .then((res) => res.body);
 
@@ -210,7 +205,7 @@ describe('Series downloads (e2e)', () => {
   const getStatus = async (user = admin) =>
     seriesView(
       await getRequests(user),
-      await getSeriesStatus(user),
+      await getMediaFiles(user),
       await getTorrents(user),
     );
 
@@ -1533,9 +1528,7 @@ describe('Series downloads (e2e)', () => {
 
       return movieView(
         await read(`/me/requests/movies/${MOVIE_ID}`),
-        (await read(
-          `/me/requests/movies/${MOVIE_ID}/status`,
-        )) as MovieStatusDto,
+        await read(`/library/movies/${MOVIE_ID}/media-files`),
         await read(`/downloads/movies/${MOVIE_ID}`),
       );
     };

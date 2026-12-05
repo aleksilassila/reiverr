@@ -46,12 +46,12 @@
 	const tmdbSeries = usePageQuery(() => metadataQueries.series(id));
 	const userData = usePageQuery(() => userDataQueries.series(id));
 	const requests = usePageQuery(() => requestsQueries.series(id));
-	const status = usePageQuery(() => libraryQueries.seriesStatus(id));
+	const mediaFiles = usePageQuery(() => libraryQueries.seriesMediaFiles(id));
 	const torrents = usePageQuery(() => downloadsQueries.seriesTorrents(id));
 	let series = $derived(tmdbSeries.data);
 	let episodesData = $derived(getEpisodeData(tmdbSeries.data, userData.data));
 
-	// The labels of the episodes go missing while the status cannot be loaded; said once per failure
+	// The labels of the episodes go missing while the requests or the files cannot be loaded; said once per failure
 	let statusFailed = false;
 	function reportStatusFailure(isError: boolean, error: any) {
 		if (isError && !statusFailed) {
@@ -140,12 +140,12 @@
 	}
 	let requestsData = $derived({
 		requests: requests.data,
-		status: status.data,
+		mediaFiles: mediaFiles.data,
 		torrents: torrents.data
 	});
 	let inMyList = $derived(userData.data?.inMyList ?? false);
 	$effect(() => {
-		reportStatusFailure(status.isError, status.error);
+		reportStatusFailure(requests.isError || mediaFiles.isError, requests.error ?? mediaFiles.error);
 	});
 	$effect(() => {
 		if (series) setBackgrounds(series);

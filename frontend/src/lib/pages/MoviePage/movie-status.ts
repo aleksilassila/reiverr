@@ -1,12 +1,14 @@
-import type { MovieRequestsDto, MovieStatusDto } from '$lib/apis/reiverr/reiverr.openapi';
+import type { MediaFileDto, MovieRequestsDto } from '$lib/apis/reiverr/reiverr.openapi';
 import { getStatusTags, type MediaStatusTags } from '$lib/components/status-tags';
 import type { TitleTorrents } from '$lib/queries/downloads.queries';
 import { findDownload, heldFileOf, torrentItemOf } from '$lib/request-status';
 
 /** The three documents of a movie the request views read, each as far as it has loaded */
 export type MovieData = {
+	/** The request of the user, with how it is fulfilled */
 	requests?: MovieRequestsDto;
-	status?: MovieStatusDto;
+	/** The files of the movie in the index */
+	mediaFiles?: MediaFileDto[];
 	torrents?: TitleTorrents;
 };
 
@@ -22,12 +24,12 @@ export type MovieRequestStatus = {
 
 export function getMovieRequestStatus({
 	requests,
-	status,
+	mediaFiles,
 	torrents
 }: MovieData): MovieRequestStatus {
 	const selected = requests?.source;
-	const fulfilment = status?.fulfilment;
-	const files = status?.files ?? [];
+	const fulfilment = requests?.fulfilment;
+	const files = mediaFiles ?? [];
 	// A request that has its file keeps its torrent when another one is selected
 	const infoHash = heldFileOf(fulfilment, files)?.infoHash ?? selected?.release?.infoHash;
 	const torrent = infoHash ? torrents?.get(infoHash) : undefined;

@@ -1,6 +1,7 @@
 import type {
 	EpisodeRefDto,
 	EpisodeRuleEffectDto,
+	FulfilmentStatusDto,
 	MediaRequestDto,
 	MovieRequestRuleDto,
 	RequestRuleDto,
@@ -11,14 +12,13 @@ import type {
 import { reiverrApi } from '$lib/stores/user.store';
 import { queryOptions, type QueryKey } from '@tanstack/svelte-query';
 import { catalogKeys } from './catalog.queries';
-import { libraryKeys } from './library.queries';
 import { invalidate, type MediaType } from './query-client';
 import { storageKeys } from './storage.queries';
 
 export const requestsKeys = {
 	/** Every document: what a change on the server's files invalidates */
 	all: ['requests'] as const,
-	/** The requests, the rule and the sources of the user: what their actions change */
+	/** The requests, the rule and the sources of the user, with how the requests are fulfilled: what their actions and the jobs of the server change */
 	title: (mediaType: MediaType, tmdbId: string) => [...requestsKeys.all, mediaType, tmdbId] as const
 };
 
@@ -35,6 +35,8 @@ export type SeriesRequests = {
 	ruleEffects: Map<string, EpisodeRuleEffectDto['effect']>;
 	/** The releases and files the current user selected */
 	sources: Map<string, RequestSourceDto>;
+	/** How the requests are fulfilled, by the id of the request: of those that have a file or are acted on */
+	fulfilments: Map<string, FulfilmentStatusDto>;
 };
 
 function toSeriesRequests(requests: SeriesRequestsDto): SeriesRequests {
@@ -44,19 +46,20 @@ function toSeriesRequests(requests: SeriesRequestsDto): SeriesRequests {
 		ruleEffects: new Map(
 			requests.ruleEffects.map((e) => [episodeKey(e.season, e.episode), e.effect])
 		),
-		sources: new Map(requests.sources.map((p) => [episodeKey(p.season, p.episode), p]))
+		sources: new Map(requests.sources.map((p) => [episodeKey(p.season, p.episode), p])),
+		fulfilments: new Map(requests.fulfilments.map((f) => [f.requestId, f]))
 	};
 }
 
 export const requestsQueries = {
-	/** The requests of the user for the series, with the rule and the sources they are fulfilled by */
+	/** The requests of the user for the series, with the rule and the sources they are fulfilled by, and how each is fulfilled */
 	series: (tmdbId: string) =>
 		queryOptions({
 			queryKey: requestsKeys.title('series', tmdbId),
 			queryFn: () => reiverrApi.requests.getSeriesRequests(tmdbId).then((r) => r.data),
 			select: toSeriesRequests
 		}),
-	/** The request of the user for the movie, with the rule and the source it is fulfilled by */
+	/** The request of the user for the movie, with the rule and the source it is fulfilled by, and how it is fulfilled */
 	movie: (tmdbId: string) =>
 		queryOptions({
 			queryKey: requestsKeys.title('movie', tmdbId),
@@ -65,12 +68,11 @@ export const requestsQueries = {
 };
 
 /**
- * What follows a change of the requests of a title: the requests and their status, the usage, and
- * the lists, which show whether the user requested the title
+ * What follows a change of the requests of a title: the requests with how they are fulfilled, the
+ * usage, and the lists, which show whether the user requested the title
  */
 export const requestsChangedKeys = (mediaType: MediaType, tmdbId: string): QueryKey[] => [
 	requestsKeys.title(mediaType, tmdbId),
-	libraryKeys.status(mediaType, tmdbId),
 	storageKeys.all,
 	catalogKeys.all
 ];

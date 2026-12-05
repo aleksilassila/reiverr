@@ -1311,6 +1311,35 @@ export interface MovieRequestRuleDto {
   keepWatchedHours: number | null;
 }
 
+export interface SetRequestSourceDto {
+  /** Id of a release from an indexer search */
+  releaseId?: string;
+  /** Id of a file of the episode or the movie in the library */
+  mediaFileId?: string;
+}
+
+export interface EpisodeRefDto {
+  season: number;
+  episode: number;
+}
+
+export interface UpdateSeriesRequestsDto {
+  episodes: EpisodeRefDto[];
+  /** Whether the episodes are requested */
+  requested: boolean;
+  /** Pins or unpins the requests of the episodes, the ones they had included. Left out, the requests stay as they are. Only with requested */
+  pinned?: boolean;
+}
+
+export interface RequestRuleDto {
+  /** Download ahead: how many episodes from the next episode on get a request, when they are unwatched and have a source */
+  keepNext: number | null;
+  /** How many episodes before the next episode keep their requests; the requests before them are deleted */
+  keepWatched: number | null;
+  /** For how many hours after its episode was watched a request is kept. With keepWatched, either one keeps it */
+  keepWatchedHours: number | null;
+}
+
 export interface SelectedReleaseDto {
   infoHash: string;
   title: string;
@@ -1326,26 +1355,28 @@ export interface RequestSourceDto {
   mediaFileId?: string;
 }
 
+export interface FulfilmentStatusDto {
+  requestId: string;
+  status: "pending" | "downloading" | "fulfilled" | "failed";
+  /** The file the request has, one of the media files of the title that the library serves */
+  mediaFileId?: string;
+  /** Why the request has no file */
+  error?:
+    | "import-failed"
+    | "file-not-in-library"
+    | "file-not-of-media"
+    | "over-quota"
+    | "disk-full";
+  /** The same, to show to the user */
+  errorMessage?: string;
+}
+
 export interface MovieRequestsDto {
   request?: MediaRequestDto;
   rule: MovieRequestRuleDto;
   source?: RequestSourceDto;
-}
-
-export interface SetRequestSourceDto {
-  /** Id of a release from an indexer search */
-  releaseId?: string;
-  /** Id of a file of the episode or the movie in the library */
-  mediaFileId?: string;
-}
-
-export interface RequestRuleDto {
-  /** Download ahead: how many episodes from the next episode on get a request, when they are unwatched and have a source */
-  keepNext: number | null;
-  /** How many episodes before the next episode keep their requests; the requests before them are deleted */
-  keepWatched: number | null;
-  /** For how many hours after its episode was watched a request is kept. With keepWatched, either one keeps it */
-  keepWatchedHours: number | null;
+  /** Of the request of the user, when it has a file or is acted on */
+  fulfilment?: FulfilmentStatusDto;
 }
 
 export interface EpisodeRuleEffectDto {
@@ -1372,66 +1403,8 @@ export interface SeriesRequestsDto {
   ruleEffects: EpisodeRuleEffectDto[];
   /** For seasons (episode 0) and episodes, in season and episode order */
   sources: EpisodeRequestSourceDto[];
-}
-
-export interface EpisodeRefDto {
-  season: number;
-  episode: number;
-}
-
-export interface UpdateSeriesRequestsDto {
-  episodes: EpisodeRefDto[];
-  /** Whether the episodes are requested */
-  requested: boolean;
-  /** Pins or unpins the requests of the episodes, the ones they had included. Left out, the requests stay as they are. Only with requested */
-  pinned?: boolean;
-}
-
-export interface FulfilmentStatusDto {
-  requestId: string;
-  status: "pending" | "downloading" | "fulfilled" | "failed";
-  /** The file the request has, one of the files of the title */
-  mediaFileId?: string;
-  /** Why the request has no file */
-  error?:
-    | "import-failed"
-    | "file-not-in-library"
-    | "file-not-of-media"
-    | "over-quota"
-    | "disk-full";
-  /** The same, to show to the user */
-  errorMessage?: string;
-}
-
-export interface MediaFileDto {
-  id: string;
-  fileName: string;
-  size: number;
-  /** Whether the cleanup may delete the file when no request holds it */
-  managed: boolean;
-  /** The torrent the file was imported from */
-  infoHash?: string;
-  season: number;
-  episodes: number[];
-  /**
-   * When the next cleanup deletes the file: a managed file that no request of anyone holds
-   * @format date-time
-   */
-  cleanupAt?: string;
-}
-
-export interface MovieStatusDto {
-  /** Of the request of the user, when it has a file or is acted on */
-  fulfilment?: FulfilmentStatusDto;
-  /** The files of the movie in the index, by path */
-  files: MediaFileDto[];
-}
-
-export interface SeriesStatusDto {
   /** Of the requests of the user that have a file or that are acted on */
   fulfilments: FulfilmentStatusDto[];
-  /** The files of the series in the index, by path */
-  files: MediaFileDto[];
 }
 
 export interface StorageUsageDto {
@@ -1477,6 +1450,23 @@ export interface LibraryFileDto {
   managed: boolean;
   /** The torrent the file was imported from */
   infoHash?: string;
+}
+
+export interface MediaFileDto {
+  id: string;
+  fileName: string;
+  size: number;
+  /** Whether the cleanup may delete the file when no request holds it */
+  managed: boolean;
+  /** The torrent the file was imported from */
+  infoHash?: string;
+  season: number;
+  episodes: number[];
+  /**
+   * When the next cleanup deletes the file: a managed file that no request of anyone holds
+   * @format date-time
+   */
+  cleanupAt?: string;
 }
 
 export interface LibraryEpisodeFileDto {
@@ -2387,21 +2377,6 @@ export class Api<
      * No description
      *
      * @tags requests
-     * @name GetMovieRequests
-     * @request GET:/api/me/requests/movies/{tmdbId}
-     */
-    getMovieRequests: (tmdbId: string, params: RequestParams = {}) =>
-      this.request<MovieRequestsDto, any>({
-        path: `/api/me/requests/movies/${tmdbId}`,
-        method: "GET",
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags requests
      * @name CreateMovieRequest
      * @request PUT:/api/me/requests/movies/{tmdbId}
      */
@@ -2424,6 +2399,21 @@ export class Api<
       this.request<SuccessResponseDto, any>({
         path: `/api/me/requests/movies/${tmdbId}`,
         method: "DELETE",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags requests
+     * @name GetMovieRequests
+     * @request GET:/api/me/requests/movies/{tmdbId}
+     */
+    getMovieRequests: (tmdbId: string, params: RequestParams = {}) =>
+      this.request<MovieRequestsDto, any>({
+        path: `/api/me/requests/movies/${tmdbId}`,
+        method: "GET",
         format: "json",
         ...params,
       }),
@@ -2489,21 +2479,6 @@ export class Api<
      * No description
      *
      * @tags requests
-     * @name GetSeriesRequests
-     * @request GET:/api/me/requests/series/{tmdbId}
-     */
-    getSeriesRequests: (tmdbId: string, params: RequestParams = {}) =>
-      this.request<SeriesRequestsDto, any>({
-        path: `/api/me/requests/series/${tmdbId}`,
-        method: "GET",
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags requests
      * @name SetSeriesRequests
      * @request PUT:/api/me/requests/series/{tmdbId}
      */
@@ -2517,6 +2492,21 @@ export class Api<
         method: "PUT",
         body: data,
         type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags requests
+     * @name GetSeriesRequests
+     * @request GET:/api/me/requests/series/{tmdbId}
+     */
+    getSeriesRequests: (tmdbId: string, params: RequestParams = {}) =>
+      this.request<SeriesRequestsDto, any>({
+        path: `/api/me/requests/series/${tmdbId}`,
+        method: "GET",
         format: "json",
         ...params,
       }),
@@ -2630,36 +2620,6 @@ export class Api<
      * No description
      *
      * @tags requests
-     * @name GetMovieStatus
-     * @request GET:/api/me/requests/movies/{tmdbId}/status
-     */
-    getMovieStatus: (tmdbId: string, params: RequestParams = {}) =>
-      this.request<MovieStatusDto, any>({
-        path: `/api/me/requests/movies/${tmdbId}/status`,
-        method: "GET",
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags requests
-     * @name GetSeriesStatus
-     * @request GET:/api/me/requests/series/{tmdbId}/status
-     */
-    getSeriesStatus: (tmdbId: string, params: RequestParams = {}) =>
-      this.request<SeriesStatusDto, any>({
-        path: `/api/me/requests/series/${tmdbId}/status`,
-        method: "GET",
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags requests
      * @name GetUserStorage
      * @request GET:/api/me/storage
      */
@@ -2731,12 +2691,42 @@ export class Api<
      * No description
      *
      * @tags library
+     * @name GetMovieMediaFiles
+     * @request GET:/api/library/movies/{tmdbId}/media-files
+     */
+    getMovieMediaFiles: (tmdbId: string, params: RequestParams = {}) =>
+      this.request<MediaFileDto[], any>({
+        path: `/api/library/movies/${tmdbId}/media-files`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags library
      * @name GetSeriesFiles
      * @request GET:/api/library/series/{tmdbId}
      */
     getSeriesFiles: (tmdbId: string, params: RequestParams = {}) =>
       this.request<LibraryEpisodeFileDto[], any>({
         path: `/api/library/series/${tmdbId}`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags library
+     * @name GetSeriesMediaFiles
+     * @request GET:/api/library/series/{tmdbId}/media-files
+     */
+    getSeriesMediaFiles: (tmdbId: string, params: RequestParams = {}) =>
+      this.request<MediaFileDto[], any>({
+        path: `/api/library/series/${tmdbId}/media-files`,
         method: "GET",
         format: "json",
         ...params,

@@ -52,12 +52,12 @@ export function connectEvents(session: Session | undefined) {
 	};
 	events.addEventListener('requests', (event) => {
 		const { mediaType, tmdbId } = titleOf(event);
-		queue(...requestsChangedKeys(mediaType, tmdbId));
+		// The server page counts the requests that have a file
+		queue(...requestsChangedKeys(mediaType, tmdbId), serverKeys.library());
 	});
 	events.addEventListener('library', (event) => {
 		const { mediaType, tmdbId } = titleOf(event);
 		queue(
-			libraryKeys.status(mediaType, tmdbId),
 			libraryKeys.files(mediaType, tmdbId),
 			storageKeys.all,
 			catalogKeys.all,

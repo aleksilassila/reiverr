@@ -48,15 +48,14 @@
 	const { background } = backgroundContext.getContext();
 	const tmdbMovie = usePageQuery(() => metadataQueries.movie(tmdbId));
 	const requests = usePageQuery(() => requestsQueries.movie(tmdbId));
-	const statusQuery = usePageQuery(() => libraryQueries.movieStatus(tmdbId));
+	const mediaFiles = usePageQuery(() => libraryQueries.movieMediaFiles(tmdbId));
 	const torrents = usePageQuery(() => downloadsQueries.movieTorrents(tmdbId));
 	const storage = usePageQuery(() => storageQueries.user());
 	let movie = $derived(tmdbMovie.data);
-	let status = $derived(statusQuery.data);
 	let requestStatus = $derived(
 		getMovieRequestStatus({
 			requests: requests.data,
-			status,
+			mediaFiles: mediaFiles.data,
 			torrents: torrents.data
 		})
 	);
@@ -99,7 +98,7 @@
 	/** What a new request is expected to take from its source, if it has one */
 	let sourceBytes = $derived(
 		source?.release?.size ??
-			status?.files.find((file) => file.id === source?.mediaFileId)?.size ??
+			mediaFiles.data?.find((file) => file.id === source?.mediaFileId)?.size ??
 			0
 	);
 

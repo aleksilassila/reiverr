@@ -68,8 +68,8 @@ export class EpisodeRuleEffectDto extends EpisodeRefDto {
   effect: RuleEffect;
 }
 
-/** The requests of the user for a series, with the rule and the sources they are fulfilled by */
-export class SeriesRequestsDto {
+/** What a user wants of a series: their requests, with the rule and the sources they are fulfilled by */
+export class SeriesIntentDto {
   @ApiProperty({
     type: [MediaRequestDto],
     description: 'In season and episode order',
@@ -94,8 +94,8 @@ export class SeriesRequestsDto {
   sources: EpisodeRequestSourceDto[];
 }
 
-/** The request of the user for a movie, with the rule and the source it is fulfilled by */
-export class MovieRequestsDto {
+/** What a user wants of a movie: their request, with the rule and the source it is fulfilled by */
+export class MovieIntentDto {
   @ApiProperty({ type: MediaRequestDto, required: false })
   request?: MediaRequestDto;
 

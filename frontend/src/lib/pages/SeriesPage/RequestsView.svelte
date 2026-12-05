@@ -85,11 +85,15 @@
 	const { background } = backgroundContext.getContext();
 	const tmdbSeries = usePageQuery(() => metadataQueries.series(tmdbId));
 	const requests = usePageQuery(() => requestsQueries.series(tmdbId));
-	const status = usePageQuery(() => libraryQueries.seriesStatus(tmdbId));
+	const mediaFiles = usePageQuery(() => libraryQueries.seriesMediaFiles(tmdbId));
 	const torrents = usePageQuery(() => downloadsQueries.seriesTorrents(tmdbId));
 	const storage = usePageQuery(() => storageQueries.user());
 	const userData = usePageQuery(() => userDataQueries.series(tmdbId));
-	let data = $derived({ requests: requests.data, status: status.data, torrents: torrents.data });
+	let data = $derived({
+		requests: requests.data,
+		mediaFiles: mediaFiles.data,
+		torrents: torrents.data
+	});
 	let watchedEpisodes = $derived(
 		new Set(
 			(userData.data?.playStates ?? [])
@@ -146,7 +150,7 @@
 		const own = data.requests?.sources.get(episodeKey(season, episode));
 		if (own?.release) return own.release.size;
 		if (own?.mediaFileId) {
-			return data.status?.files.find((file) => file.id === own.mediaFileId)?.size ?? 0;
+			return data.mediaFiles?.find((file) => file.id === own.mediaFileId)?.size ?? 0;
 		}
 
 		const pack = data.requests?.sources.get(episodeKey(season, 0))?.release;

@@ -1,63 +1,63 @@
 import { EntityManager } from '@mikro-orm/sqlite';
 import { Injectable } from '@nestjs/common';
-import { MediaType, Pair } from '../common/common.dto.js';
-import { PlaybackService } from '../library/playback.service.js';
+import { MediaType } from '../common/common.dto.js';
 import {
   FulfilmentStatus,
   FulfilmentStatusDto,
-  MovieStatusDto,
-  SeriesStatusDto,
+  MovieRequestsDto,
+  SeriesRequestsDto,
 } from './fulfilment.dto.js';
 import { RequestBinding } from './request-binding.entity.js';
 import { RequestsService, RequestWithSource } from './requests.service.js';
 import { isActive } from './requests.utils.js';
 
 /**
- * How the requests of a user for a title are fulfilled, by their bindings,
- * and the files of the title, which the library serves. Whether a request
- * is approved or has a source, the requests of the title say; what the
- * engine is doing, the torrents of the title. The clients combine the three,
- * and are told when a row changes.
+ * The requests of a user for a title as its page reads them: what the user
+ * wants, which the intent says, with how each request is fulfilled, by its
+ * binding. What the engine is doing, the torrents of the title say, and
+ * what is on disk, the media files of the title, which the library serves:
+ * the clients combine the three, and are told when a row changes.
  */
 @Injectable()
 export class StatusService {
   constructor(
     private readonly em: EntityManager,
     private readonly requestsService: RequestsService,
-    private readonly playbackService: PlaybackService,
   ) {}
 
-  async describeTitleStatus({
-    userId,
-    mediaType,
-    tmdbId,
-  }: Pair): Promise<SeriesStatusDto> {
-    const requests = await this.requestsService.findRequestsWithSources(
-      this.em,
-      { userId, mediaType, tmdbId },
-    );
-
-    return {
-      fulfilments: await this.describeFulfilments(requests),
-      files: await this.playbackService.describeTitleFiles(mediaType, tmdbId),
-    };
-  }
-
-  /** The status of a title with the one request a user can have for a movie */
-  async describeMovieStatus(
+  /** The document of the series page */
+  async describeSeriesRequests(
     userId: string,
     tmdbId: string,
-  ): Promise<MovieStatusDto> {
-    const {
-      fulfilments: [fulfilment],
-      files,
-    } = await this.describeTitleStatus({
+  ): Promise<SeriesRequestsDto> {
+    const intent = await this.requestsService.describeSeriesIntent(
       userId,
-      mediaType: MediaType.Movie,
       tmdbId,
-    });
+    );
+    const requests = await this.requestsService.findRequestsWithSources(
+      this.em,
+      { userId, mediaType: MediaType.Series, tmdbId },
+    );
 
-    return { fulfilment, files };
+    return { ...intent, fulfilments: await this.describeFulfilments(requests) };
+  }
+
+  /** The document of the movie page, with the one request a user can have for a movie */
+  async describeMovieRequests(
+    userId: string,
+    tmdbId: string,
+  ): Promise<MovieRequestsDto> {
+    const intent = await this.requestsService.describeMovieIntent(
+      userId,
+      tmdbId,
+    );
+    const requests = await this.requestsService.findRequestsWithSources(
+      this.em,
+      { userId, mediaType: MediaType.Movie, tmdbId },
+    );
+    const [fulfilment] = await this.describeFulfilments(requests);
+
+    return { ...intent, fulfilment };
   }
 
   /** The requests that have a binding, and the active ones without one */

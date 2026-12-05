@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { MediaFileDto } from '../library/library.dto.js';
 import { FulfilmentError } from './request-binding.entity.js';
+import { MovieIntentDto, SeriesIntentDto } from './requests.dto.js';
 
 /** How a request of the user is fulfilled */
 export enum FulfilmentStatus {
@@ -28,7 +28,8 @@ export class FulfilmentStatusDto {
 
   @ApiProperty({
     required: false,
-    description: 'The file the request has, one of the files of the title',
+    description:
+      'The file the request has, one of the media files of the title that the library serves',
   })
   mediaFileId?: string;
 
@@ -46,7 +47,11 @@ export class FulfilmentStatusDto {
   errorMessage?: string;
 }
 
-export class MovieStatusDto {
+/**
+ * The request of the user for a movie as the movie page reads it: what the
+ * user wants, and how the request is fulfilled
+ */
+export class MovieRequestsDto extends MovieIntentDto {
   @ApiProperty({
     type: FulfilmentStatusDto,
     required: false,
@@ -54,27 +59,19 @@ export class MovieStatusDto {
       'Of the request of the user, when it has a file or is acted on',
   })
   fulfilment?: FulfilmentStatusDto;
-
-  @ApiProperty({
-    type: [MediaFileDto],
-    description: 'The files of the movie in the index, by path',
-  })
-  files: MediaFileDto[];
 }
 
-export class SeriesStatusDto {
+/**
+ * The requests of the user for a series as the series page reads them: what
+ * the user wants, and how each request is fulfilled
+ */
+export class SeriesRequestsDto extends SeriesIntentDto {
   @ApiProperty({
     type: [FulfilmentStatusDto],
     description:
       'Of the requests of the user that have a file or that are acted on',
   })
   fulfilments: FulfilmentStatusDto[];
-
-  @ApiProperty({
-    type: [MediaFileDto],
-    description: 'The files of the series in the index, by path',
-  })
-  files: MediaFileDto[];
 }
 
 export class StorageUsageDto {
