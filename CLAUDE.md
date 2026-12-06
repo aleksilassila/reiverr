@@ -74,6 +74,8 @@ There is no schema synchronization: `main.ts` applies pending migrations at boot
 
 `master` is the release branch; day-to-day work and pull requests target `dev` (see README). Feature work lives on `feat/*` branches off `dev`. Conventional commit messages (`feat:`, `fix:`, `refactor:`, ...) are the convention.
 
+A pre-commit hook formats and lints the staged files (husky: `.husky/pre-commit`, installed by `npm install` through the root `prepare` script, so a checkout without it has no hook). It runs lint-staged, which takes the `lint-staged` block of the closest `package.json`: `eslint --fix` then `prettier --write` on the frontend's scripts and components, `eslint --fix` on the backend's TypeScript (its ESLint config runs Prettier as a rule), Prettier on everything else. The fixes go into the commit, unstaged changes are left as they are, and an ESLint error stops the commit; warnings do not. A commit whose only changes are undone by the formatting is refused as empty.
+
 ## Backend architecture
 
 - `main.ts` applies pending migrations and sets global prefix `/api`, CORS and a 50 MB body limit. The database is read from `./config`, relative to the working directory (`backend/`).

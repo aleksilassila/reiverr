@@ -31,10 +31,16 @@
     "clean": "npm run clean --workspaces --if-present",
     "install-all": "npm install",
     "preview": "npm run preview --workspace=frontend",
-    "generate:backend-openapi": "npm run generate:backend-openapi --workspace=frontend"
+    "generate:backend-openapi": "npm run generate:backend-openapi --workspace=frontend",
+    "prepare": "husky"
   },
   "devDependencies": {
+    "husky": "^9.1.7",
+    "lint-staged": "^16.4.0",
     "typescript": "^5.2.2"
+  },
+  "lint-staged": {
+    "*": "prettier --ignore-unknown --write"
   },
   "engines": {
     "node": ">=22.17.0",

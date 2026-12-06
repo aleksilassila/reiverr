@@ -68,6 +68,13 @@
 		"vite-plugin-singlefile": "^2.3.4",
 		"vitest": "^4.1.2"
 	},
+	"lint-staged": {
+		"*.{js,ts,svelte}": [
+			"eslint --fix --no-warn-ignored",
+			"prettier --write"
+		],
+		"*.{css,html,json,md}": "prettier --write"
+	},
 	"browserslist": {
 		"production": [
 			"supports es6-module"

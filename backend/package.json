@@ -74,5 +74,9 @@
     "tabWidth": 2,
     "semi": true,
     "singleQuote": true
+  },
+  "lint-staged": {
+    "*.ts": "eslint --fix",
+    "*.{json,cjs,md}": "prettier --write"
   }
 }

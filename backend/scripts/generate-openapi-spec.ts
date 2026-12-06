@@ -13,8 +13,7 @@ async function bootstrap() {
   // As main.ts builds it, so that the generated client has the same names
   const document = SwaggerModule.createDocument(app, config, {
     deepScanRoutes: true,
-    operationIdFactory: (controllerKey: string, methodKey: string) =>
-      methodKey,
+    operationIdFactory: (controllerKey: string, methodKey: string) => methodKey,
     autoTagControllers: false,
   });
   SwaggerModule.setup('openapi', app, document, {});
