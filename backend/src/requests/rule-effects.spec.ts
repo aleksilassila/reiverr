@@ -44,7 +44,7 @@ const effects = (
       keepWatchedHours: null,
       ...rule,
     },
-    episodes: EPISODES,
+    episodeRefs: EPISODES,
     playStates,
     sources,
     now: NOW,
@@ -132,7 +132,7 @@ describe('getRuleEffects', () => {
     const movie = (playStates: ReturnType<typeof watched>[]) =>
       getRuleEffects({
         rule: { keepNext: null, keepWatched: null, keepWatchedHours: 12 },
-        episodes: [{ season: 0, episode: 0 }],
+        episodeRefs: [{ season: 0, episode: 0 }],
         playStates,
         sources: [],
         now: NOW,

@@ -1,9 +1,9 @@
-import { EpisodeRefDto } from '../common/common.dto.js';
+import { EpisodeRefDto, toEpisodeKey } from '../common/common.dto.js';
 import { findNextEpisode } from '../user-data/next-episode.js';
 import type { PlayState } from '../user-data/play-state.entity.js';
 import type { RequestRule } from './request-rule.entity.js';
 import type { RequestSource } from './request-source.entity.js';
-import { resolvedSourceOf } from './requests.utils.js';
+import { toResolvedSource } from './requests.utils.js';
 
 const HOUR = 60 * 60 * 1000;
 
@@ -36,32 +36,36 @@ export type EpisodeRuleEffect = EpisodeRefDto & { effect: RuleEffect };
  */
 export function getRuleEffects(options: {
   rule: Pick<RequestRule, 'keepNext' | 'keepWatched' | 'keepWatchedHours'>;
-  episodes: EpisodeRefDto[];
+  episodeRefs: EpisodeRefDto[];
   playStates: Pick<PlayState, 'season' | 'episode' | 'watched' | 'watchedAt'>[];
   sources: RequestSource[];
   now: Date;
 }): EpisodeRuleEffect[] {
-  const { rule, episodes, playStates, sources, now } = options;
+  const { rule, episodeRefs, playStates, sources, now } = options;
   const { keepNext, keepWatched, keepWatchedHours } = rule;
-  const watchedAt = new Map(
-    playStates
-      .filter((state) => state.watched)
-      // Marked watched before the time was stored: watched long ago
-      .map((state) => [
-        `${state.season}/${state.episode}`,
-        state.watchedAt?.getTime() ?? 0,
-      ]),
+  const playStatesByEpisodeKey = new Map(
+    playStates.map((state) => [toEpisodeKey(state), state]),
   );
-  const watchedAtOf = ({ season, episode }: EpisodeRefDto) =>
-    watchedAt.get(`${season}/${episode}`);
+  const sourcesByEpisodeKey = new Map(
+    sources.map((source) => [toEpisodeKey(source), source]),
+  );
+  const watchedAtOf = (episodeRef: EpisodeRefDto) => {
+    const playState = playStatesByEpisodeKey.get(toEpisodeKey(episodeRef));
+    if (!playState?.watched) return undefined;
 
-  const nextEpisode = findNextEpisode(episodes, playStates);
-  const next = nextEpisode ? episodes.indexOf(nextEpisode) : episodes.length;
+    // Marked watched before the time was stored: watched long ago
+    return playState.watchedAt?.getTime() ?? 0;
+  };
+
+  const nextEpisode = findNextEpisode(episodeRefs, playStates);
+  const next = nextEpisode
+    ? episodeRefs.indexOf(nextEpisode)
+    : episodeRefs.length;
   const effects: EpisodeRuleEffect[] = [];
 
   if (keepWatched !== null || keepWatchedHours !== null) {
     const keptFrom = Math.max(0, next - (keepWatched ?? 0));
-    for (const { season, episode } of episodes.slice(0, keptFrom)) {
+    for (const { season, episode } of episodeRefs.slice(0, keptFrom)) {
       const isRecent =
         keepWatchedHours !== null &&
         now.getTime() - (watchedAtOf({ season, episode }) ?? 0) <
@@ -73,9 +77,19 @@ export function getRuleEffects(options: {
   }
 
   if (keepNext !== null) {
-    for (const { season, episode } of episodes.slice(next, next + keepNext)) {
-      const isWatched = watchedAtOf({ season, episode }) !== undefined;
-      if (!isWatched && resolvedSourceOf(sources, season, episode)) {
+    for (const { season, episode } of episodeRefs.slice(
+      next,
+      next + keepNext,
+    )) {
+      const episodeKey = toEpisodeKey({ season, episode });
+      const seasonKey = toEpisodeKey({ season, episode: 0 });
+
+      const isWatched =
+        playStatesByEpisodeKey.get(episodeKey)?.watched ?? false;
+      const source =
+        sourcesByEpisodeKey.get(episodeKey) ??
+        sourcesByEpisodeKey.get(seasonKey);
+      if (!isWatched && source && toResolvedSource(source)) {
         effects.push({ season, episode, effect: RuleEffect.Requested });
       }
     }

@@ -1,5 +1,5 @@
 import * as path from 'path';
-import type { Title } from '../common/common.dto.js';
+import { toEpisodeKey, type Title } from '../common/common.dto.js';
 import { normalizeTitle } from '../common/title.utils.js';
 import type { LibraryFolderDto } from './library.dto.js';
 import { MediaFile } from './media-file.entity.js';
@@ -293,14 +293,14 @@ export function fileEpisodes(
 export function countEpisodes(
   files: Pick<MediaFile, 'season' | 'episode' | 'lastEpisode'>[],
 ): number {
-  const episodes = new Set<string>();
+  const episodeKeys = new Set<string>();
   for (const file of files) {
     for (const episode of fileEpisodes(file)) {
-      episodes.add(`${file.season}:${episode}`);
+      episodeKeys.add(toEpisodeKey({ season: file.season, episode }));
     }
   }
 
-  return episodes.size;
+  return episodeKeys.size;
 }
 
 /** A movie, or an episode of a series: what a file is of. A movie is season and episode 0. */

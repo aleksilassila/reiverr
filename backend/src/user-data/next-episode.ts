@@ -1,4 +1,4 @@
-import { MediaType } from '../common/common.dto.js';
+import { MediaType, toEpisodeKey } from '../common/common.dto.js';
 import { TmdbMovieFull, TmdbSeriesFull } from '../metadata/tmdb/tmdb.dto.js';
 
 /** What a user would watch next of a title, with when it aired or airs (null: not yet) */
@@ -59,14 +59,12 @@ export function findNextEpisode<T extends { season: number; episode: number }>(
   episodes: T[],
   playStates: WatchedEpisode[],
 ): T | undefined {
-  const watched = new Set(
-    playStates
-      .filter((state) => state.watched)
-      .map((state) => `${state.season}/${state.episode}`),
+  const watchedEpisodeKeys = new Set(
+    playStates.filter((state) => state.watched).map(toEpisodeKey),
   );
 
   return episodes.find(
-    (episode) => !watched.has(`${episode.season}/${episode.episode}`),
+    (episode) => !watchedEpisodeKeys.has(toEpisodeKey(episode)),
   );
 }
 

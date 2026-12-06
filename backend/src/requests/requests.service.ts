@@ -8,6 +8,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import {
   EpisodeRefDto,
+  toEpisodeKey,
   MediaType,
   Pair,
   pairKey,
@@ -34,8 +35,7 @@ import {
   isActive,
   pairOf,
   ResolvedSource,
-  resolvedOf,
-  resolvedSourceOf,
+  toResolvedSource,
   writeSource,
 } from './requests.utils.js';
 import {
@@ -65,7 +65,7 @@ type RuleRow = RequestRuleDto & Pair;
 
 /** A source as the clients get it: the release as it was picked, or the id of the file */
 const toRequestSourceDto = (source: RequestSource): RequestSourceDto => {
-  const resolved = resolvedOf(source);
+  const resolved = toResolvedSource(source);
   if (!resolved) return {};
   if (resolved.kind === 'file') return { mediaFileId: resolved.mediaFileId };
 
@@ -193,10 +193,13 @@ export class RequestsService implements OnModuleInit {
       },
       { populate: ['torrentFile'] },
     );
+    const source =
+      sources.find(({ episode }) => episode === request.episode) ??
+      sources.find(({ episode }) => episode === 0);
 
     return {
       ...request,
-      source: resolvedSourceOf(sources, request.season, request.episode),
+      source: source && toResolvedSource(source),
     };
   }
 
@@ -217,10 +220,18 @@ export class RequestsService implements OnModuleInit {
     );
     const sources = await this.findSources(em, { userId, mediaType, tmdbId });
 
-    return requests.map((request) => ({
-      ...request,
-      source: resolvedSourceOf(sources, request.season, request.episode),
-    }));
+    return requests.map((request) => {
+      const source =
+        sources.find(
+          ({ season, episode }) =>
+            season === request.season && episode === request.episode,
+        ) ??
+        sources.find(
+          ({ season, episode }) => season === request.season && episode === 0,
+        );
+
+      return { ...request, source: source && toResolvedSource(source) };
+    });
   }
 
   /** The pairs of requests, each once: for telling the users of the requests that something of theirs changed */
@@ -269,23 +280,31 @@ export class RequestsService implements OnModuleInit {
       },
     );
     // Without the .torrent files, which are lazy
-    const sources = new Map<string, RequestSource[]>();
+    const sourcesByPairKey = new Map<string, RequestSource[]>();
     for (const source of await em.find(RequestSource, {})) {
       const key = pairKey(source);
-      sources.set(key, [...(sources.get(key) ?? []), source]);
+      sourcesByPairKey.set(key, [...(sourcesByPairKey.get(key) ?? []), source]);
     }
 
-    return requests.map((request) => ({
-      id: request.id,
-      active: isActive({
-        approved: request.approved,
-        source: resolvedSourceOf(
-          sources.get(pairKey(request)) ?? [],
-          request.season,
-          request.episode,
-        ),
-      }),
-    }));
+    return requests.map((request) => {
+      const sourcesOfPair = sourcesByPairKey.get(pairKey(request)) ?? [];
+      const source =
+        sourcesOfPair.find(
+          ({ season, episode }) =>
+            season === request.season && episode === request.episode,
+        ) ??
+        sourcesOfPair.find(
+          ({ season, episode }) => season === request.season && episode === 0,
+        );
+
+      return {
+        id: request.id,
+        active: isActive({
+          approved: request.approved,
+          source: source && toResolvedSource(source),
+        }),
+      };
+    });
   }
 
   /** The request of a user for a movie with the rule and the source it is fulfilled by: the document of the movie page without how the request is fulfilled, which the status adds */
@@ -505,7 +524,7 @@ export class RequestsService implements OnModuleInit {
     let skipped = 0;
     for (const file of files) {
       for (let episode = file.episode; episode <= file.lastEpisode; episode++) {
-        const key = `${file.season}/${episode}`;
+        const key = toEpisodeKey({ season: file.season, episode });
         if (fileRequests.has(key)) continue;
         if (!series || !hasEpisode(series.tmdbSeries, file.season, episode)) {
           skipped++;
@@ -620,7 +639,7 @@ export class RequestsService implements OnModuleInit {
 
     return getRuleEffects({
       rule,
-      episodes: series
+      episodeRefs: series
         ? episodesInWatchOrder(series.tmdbSeries)
         : mediaType === MediaType.Movie
           ? [{ season: 0, episode: 0 }]

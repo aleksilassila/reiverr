@@ -52,6 +52,9 @@ export class EpisodeRefDto {
   episode: number;
 }
 
+export const toEpisodeKey = ({ season, episode }: EpisodeRefDto) =>
+  `${season}/${episode}`;
+
 export class ErrorResponseDto {
   @ApiProperty()
   statusCode: number;

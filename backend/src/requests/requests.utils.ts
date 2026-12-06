@@ -31,7 +31,9 @@ export type ResolvedSource =
   | { kind: 'file'; mediaFileId: string };
 
 /** What a source row gives the requests of its target: nothing while a torrent source has no release */
-export function resolvedOf(source: RequestSource): ResolvedSource | undefined {
+export function toResolvedSource(
+  source: RequestSource,
+): ResolvedSource | undefined {
   if (source.kind === 'file') {
     return source.mediaFileId == null
       ? undefined
@@ -55,19 +57,6 @@ export function resolvedOf(source: RequestSource): ResolvedSource | undefined {
     },
     forEpisode: source.mediaType === MediaType.Movie || source.episode !== 0,
   };
-}
-
-/** The source of an episode among the sources of its title: the episode's own, else its season's (episode 0). A movie is episode 0 of season 0. */
-export function resolvedSourceOf(
-  sources: RequestSource[],
-  season: number,
-  episode: number,
-): ResolvedSource | undefined {
-  const source =
-    sources.find((s) => s.season === season && s.episode === episode) ??
-    sources.find((s) => s.season === season && s.episode === 0);
-
-  return source && resolvedOf(source);
 }
 
 /** A request is active when it is approved and has a source: what the fulfilment acts on */
