@@ -1,4 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { VerdictDto } from './quality-profile.dto.js';
+import type { ReleaseCodec } from './release-quality.utils.js';
 
 export class IndexerDto {
   @ApiProperty({ required: false, description: 'Generated when missing' })
@@ -54,4 +56,27 @@ export class ReleaseDto {
     description: 'Empty for movies and season packs',
   })
   episodes: number[];
+
+  @ApiProperty({
+    required: false,
+    description:
+      'The lines of the picture, as 1080, when the title names a resolution',
+  })
+  resolution?: number;
+
+  @ApiProperty({
+    required: false,
+    enum: ['h264', 'hevc', 'av1'],
+    description: 'The video codec, when the title names one',
+  })
+  codec?: ReleaseCodec;
+
+  @ApiProperty({ description: 'Whether the title says HDR or Dolby Vision' })
+  isHdr: boolean;
+
+  @ApiProperty({
+    type: [VerdictDto],
+    description: 'What each quality profile says of the release',
+  })
+  verdicts: VerdictDto[];
 }

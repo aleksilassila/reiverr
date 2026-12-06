@@ -1,4 +1,4 @@
-import type { IndexerDto } from '$lib/apis/reiverr/reiverr.openapi';
+import type { IndexerDto, QualityProfileDto } from '$lib/apis/reiverr/reiverr.openapi';
 import { reiverrApi } from '$lib/stores/user.store';
 import { queryOptions } from '@tanstack/svelte-query';
 import { invalidate } from './query-client';
@@ -6,6 +6,7 @@ import { invalidate } from './query-client';
 export const indexersKeys = {
 	all: ['indexers'] as const,
 	list: () => [...indexersKeys.all, 'list'] as const,
+	qualityProfiles: () => [...indexersKeys.all, 'quality-profiles'] as const,
 	seriesReleases: (tmdbId: string, season: number, episode: number | undefined) =>
 		[...indexersKeys.all, 'releases', 'series', tmdbId, season, episode ?? null] as const,
 	movieReleases: (tmdbId: string) => [...indexersKeys.all, 'releases', 'movie', tmdbId] as const
@@ -16,6 +17,12 @@ export const indexersQueries = {
 		queryOptions({
 			queryKey: indexersKeys.list(),
 			queryFn: () => reiverrApi.indexers.getIndexers().then((r) => r.data.indexers)
+		}),
+	/** The quality profiles the admins made, which every user selects among */
+	qualityProfiles: () =>
+		queryOptions({
+			queryKey: indexersKeys.qualityProfiles(),
+			queryFn: () => reiverrApi.indexers.getQualityProfiles().then((r) => r.data)
 		}),
 	/** What the indexers have for the episode, or the season packs without one; searched again on every view */
 	seriesReleases: (tmdbId: string, season: number, episode: number | undefined) =>
@@ -37,4 +44,15 @@ export const indexersQueries = {
 export async function updateIndexers(indexers: IndexerDto[]) {
 	await reiverrApi.indexers.updateIndexers({ indexers });
 	await invalidate(indexersKeys.list());
+}
+
+/** Creates the quality profile of the id, or replaces it */
+export async function saveQualityProfile(qualityProfile: QualityProfileDto) {
+	await reiverrApi.indexers.saveQualityProfile(qualityProfile.id, qualityProfile);
+	await invalidate(indexersKeys.qualityProfiles());
+}
+
+export async function deleteQualityProfile(id: string) {
+	await reiverrApi.indexers.deleteQualityProfile(id);
+	await invalidate(indexersKeys.qualityProfiles());
 }

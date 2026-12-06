@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseIntPipe,
@@ -10,8 +11,11 @@ import {
 } from '@nestjs/common';
 import { ApiOkResponse, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { AdminAccessControl, UserAccessControl } from '../auth/auth.guard.js';
+import { MediaType } from '../common/common.dto.js';
 import { IndexerSettingsDto, ReleaseDto } from './indexers.dto.js';
-import { IndexersService, Release } from './indexers.service.js';
+import { IndexersService, Release, ReleaseTarget } from './indexers.service.js';
+import { QualityProfileDto, VerdictDto } from './quality-profile.dto.js';
+import { parseReleaseQuality } from './release-quality.utils.js';
 
 @ApiTags('indexers')
 @Controller('indexers')
@@ -37,6 +41,32 @@ export class IndexersController {
     };
   }
 
+  @Get('quality-profiles')
+  @ApiOkResponse({ type: [QualityProfileDto] })
+  getQualityProfiles(): Promise<QualityProfileDto[]> {
+    return this.indexersService.getQualityProfiles();
+  }
+
+  @Put('quality-profiles/:id')
+  @UseGuards(AdminAccessControl)
+  @ApiOkResponse({
+    type: QualityProfileDto,
+    description: 'Creates the quality profile of the id, or replaces it',
+  })
+  saveQualityProfile(
+    @Param('id') id: string,
+    @Body() qualityProfile: QualityProfileDto,
+  ): Promise<QualityProfileDto> {
+    return this.indexersService.saveQualityProfile(id, qualityProfile);
+  }
+
+  @Delete('quality-profiles/:id')
+  @UseGuards(AdminAccessControl)
+  @ApiOkResponse()
+  deleteQualityProfile(@Param('id') id: string): Promise<void> {
+    return this.indexersService.deleteQualityProfile(id);
+  }
+
   @Get('search/series/:tmdbId')
   @ApiQuery({ name: 'season', type: Number })
   @ApiQuery({
@@ -57,7 +87,10 @@ export class IndexersController {
       episode,
     );
 
-    return releases.map(toReleaseDto);
+    return this.describeReleases(
+      { mediaType: MediaType.Series, tmdbId, season, episode: episode ?? 0 },
+      releases,
+    );
   }
 
   @Get('search/movies/:tmdbId')
@@ -67,11 +100,26 @@ export class IndexersController {
   ): Promise<ReleaseDto[]> {
     const releases = await this.indexersService.searchMovieReleases(tmdbId);
 
-    return releases.map(toReleaseDto);
+    return this.describeReleases(
+      { mediaType: MediaType.Movie, tmdbId, season: 0, episode: 0 },
+      releases,
+    );
+  }
+
+  /** The releases with what every quality profile says of them */
+  private async describeReleases(
+    target: ReleaseTarget,
+    releases: Release[],
+  ): Promise<ReleaseDto[]> {
+    const verdicts = await this.indexersService.judgeReleases(target, releases);
+
+    return releases.map((release) =>
+      toReleaseDto(release, verdicts.get(release.id)),
+    );
   }
 }
 
-function toReleaseDto(release: Release): ReleaseDto {
+function toReleaseDto(release: Release, verdicts: VerdictDto[]): ReleaseDto {
   return {
     id: release.id,
     title: release.title,
@@ -83,5 +131,7 @@ function toReleaseDto(release: Release): ReleaseDto {
     infoHash: release.infoHash,
     seasons: release.seasons,
     episodes: release.episodes,
+    ...parseReleaseQuality(release.title),
+    verdicts,
   };
 }

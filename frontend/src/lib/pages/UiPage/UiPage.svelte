@@ -1,5 +1,10 @@
 <script lang="ts">
 	import type { ComponentProps } from 'svelte';
+	import type {
+		MediaFileDto,
+		QualityProfileDto,
+		ReleaseDto
+	} from '$lib/apis/reiverr/reiverr.openapi';
 	import Button from '$lib/components/Button/Button.svelte';
 	import Card from '$lib/components/Card/Card.svelte';
 	import CardPlaceholder from '$lib/components/Card/CardPlaceholder.svelte';
@@ -29,6 +34,7 @@
 	import SelectButtonGroup from '$lib/components/SelectButtonGroup.svelte';
 	import SelectField from '$lib/components/SelectField.svelte';
 	import SelectItem from '$lib/components/SelectItem.svelte';
+	import SourceList from '$lib/components/SourceList.svelte';
 	import StatusTags from '$lib/components/StatusTags.svelte';
 	import StorageQuota from '$lib/components/StorageQuota.svelte';
 	import { useTabs } from '$lib/components/Tab/Tab';
@@ -239,6 +245,69 @@
 	const pinRow = (row: Row) => updateRow(row, { checked: true, pinned: !row.pinned });
 
 	let volume = $state(0.6);
+
+	const QUALITY_PROFILES: QualityProfileDto[] = [
+		{
+			id: 'hd',
+			name: 'HD 1080p',
+			resolutions: [1080, 720],
+			prefer: 'resolution',
+			codec: 'any',
+			acceptsHdr: false,
+			maxEpisodeBytes: 4 * GIGABYTE,
+			maxMovieBytes: 15 * GIGABYTE,
+			minSeeders: 5,
+			indexerIds: null,
+			rejectedWords: ['cam'],
+			waitHours: 6
+		},
+		{
+			id: 'uhd',
+			name: '4K HDR',
+			resolutions: [2160],
+			prefer: 'resolution',
+			codec: 'any',
+			acceptsHdr: true,
+			maxEpisodeBytes: 25 * GIGABYTE,
+			maxMovieBytes: null,
+			minSeeders: 5,
+			indexerIds: null,
+			rejectedWords: [],
+			waitHours: 0
+		}
+	];
+	const release = (title: string, size: number, seeders: number, selectedBy?: string) => ({
+		id: title,
+		title,
+		indexer: 'Indexer',
+		size: size * GIGABYTE,
+		seeders,
+		peers: seeders + 12,
+		infoHash: title,
+		seasons: [1],
+		episodes: [3],
+		isHdr: false,
+		verdicts: QUALITY_PROFILES.map((qualityProfile) => ({
+			qualityProfileId: qualityProfile.id,
+			accepted: qualityProfile.id === 'hd',
+			selected: qualityProfile.id === selectedBy
+		}))
+	});
+	const SOURCE_RELEASES: ReleaseDto[] = [
+		release('Some.Show.S01E03.1080p.WEB.h264-GROUP', 1.9, 410, 'hd'),
+		release('Some.Show.S01E03.720p.WEB.h264-GROUP', 0.9, 240),
+		release('Some.Show.S01E03.1080p.WEB.H265-OTHER', 0.7, 150)
+	];
+	const SOURCE_FILE: MediaFileDto = {
+		id: 'file',
+		fileName: 'Some Show - S01E03 - 0a1b2c3d.mkv',
+		size: 1.9 * GIGABYTE,
+		season: 1,
+		episodes: [3],
+		managed: true,
+		infoHash: '0a1b2c3d'
+	};
+	let sourceSelected = $state(true);
 
 	function openSelectDialog() {
 		createModal(SelectDialog, {
@@ -514,6 +583,20 @@
 				</Pill>
 			{/each}
 		</Container>
+		<div class="bg-primary-800 rounded-2xl p-8 space-y-4">
+			<p class="body">Pills, primary dark: on the panel of a dialog.</p>
+			<Container direction="horizontal" class="flex space-x-4">
+				{#each SELECT_OPTIONS as option (option.value)}
+					<Pill
+						type="primary-dark"
+						selected={pill === option.value}
+						onClickOrSelect={() => (pill = option.value)}
+					>
+						{option.label}
+					</Pill>
+				{/each}
+			</Container>
+		</div>
 	</section>
 
 	<section class="space-y-8">
@@ -824,6 +907,36 @@
 						onEnter={scroll}
 					/>
 				{/each}
+			</Container>
+			<div class="divider"></div>
+			<p class="body">
+				The source list of a season, an episode or a movie: what is selected, the quality profiles
+				with what each would select, the files on disk and the torrents.
+			</p>
+			<Container>
+				<SourceList
+					target="episode"
+					selection={sourceSelected
+						? {
+								release: {
+									infoHash: 'selected',
+									title: 'Some.Show.S01E03.2160p.WEB.H265-GROUP',
+									indexer: 'Indexer',
+									size: 6.2 * GIGABYTE
+								}
+							}
+						: undefined}
+					files={[SOURCE_FILE]}
+					releases={{ data: SOURCE_RELEASES, isPending: false, error: null }}
+					qualityProfiles={QUALITY_PROFILES}
+					onServer={new Set(['Some.Show.S01E03.720p.WEB.h264-GROUP'])}
+					onSelectRelease={(release) => {
+						createInfoNotification('Select', release.title);
+						sourceSelected = true;
+					}}
+					onSelectFile={(file) => createInfoNotification('Select', file.fileName)}
+					onClear={() => (sourceSelected = false)}
+				/>
 			</Container>
 		</div>
 	</section>

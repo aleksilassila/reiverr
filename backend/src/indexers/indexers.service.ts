@@ -1,3 +1,4 @@
+import { MediaType, Title } from '../common/common.dto.js';
 import { normalizeTitle, yearOf } from '../common/title.utils.js';
 import {
   BadGatewayException,
@@ -11,6 +12,18 @@ import { createHash, randomUUID } from 'node:crypto';
 import { MetadataService } from '../metadata/metadata.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { IndexerDto } from './indexers.dto.js';
+import {
+  QUALITY_PROFILE_RESOLUTIONS,
+  QualityProfileCodec,
+  QualityProfileDto,
+  QualityProfilePreference,
+  VerdictDto,
+} from './quality-profile.dto.js';
+import {
+  chooseRelease,
+  JudgedTarget,
+  judgeRelease,
+} from './quality-profile.utils.js';
 import { isReleaseOfMovie, parseReleaseTitle } from './release-title.utils.js';
 import {
   parseTorrentSource,
@@ -24,6 +37,7 @@ import {
 } from './torznab.utils.js';
 
 const SETTINGS_KEY = 'indexers';
+const QUALITY_PROFILES_KEY = 'quality-profiles';
 const REQUEST_TIMEOUT = 30_000;
 const RELEASE_TTL = 60 * 60 * 1000;
 const MAX_REDIRECTS = 5;
@@ -31,6 +45,8 @@ const MAX_REDIRECTS = 5;
 export interface Release extends TorznabItem {
   id: string;
   indexer: string;
+  /** The indexers of the settings that list the release */
+  indexerIds: string[];
   /** Empty for a movie */
   seasons: number[];
   /** Empty for a movie and for a season pack */
@@ -38,7 +54,17 @@ export interface Release extends TorznabItem {
 }
 
 /** An item of an indexer, as the clients refer to it */
-type FoundItem = TorznabItem & Pick<Release, 'id' | 'indexer'>;
+type FoundItem = TorznabItem & Pick<Release, 'id' | 'indexer' | 'indexerIds'>;
+
+/**
+ * What releases are searched and judged for: a season (episode 0, its
+ * season packs), an episode, or a movie (season and episode 0), keyed as
+ * the source rows of the requests are
+ */
+export interface ReleaseTarget extends Title {
+  season: number;
+  episode: number;
+}
 
 interface SeriesQuery {
   name: string;
@@ -116,6 +142,100 @@ export class IndexersService {
     }
 
     return this.settingsService.saveValue(SETTINGS_KEY, value);
+  }
+
+  getQualityProfiles(): Promise<QualityProfileDto[]> {
+    return this.settingsService.getOrCreateValue<QualityProfileDto[]>(
+      QUALITY_PROFILES_KEY,
+      [],
+    );
+  }
+
+  /** Makes the quality profile of the id what is given, or adds it */
+  async saveQualityProfile(
+    id: string,
+    qualityProfile: QualityProfileDto,
+  ): Promise<QualityProfileDto> {
+    const value = toQualityProfile(id, qualityProfile);
+    const qualityProfiles = await this.getQualityProfiles();
+    const exists = qualityProfiles.some((existing) => existing.id === id);
+
+    await this.settingsService.saveValue(
+      QUALITY_PROFILES_KEY,
+      exists
+        ? qualityProfiles.map((existing) =>
+            existing.id === id ? value : existing,
+          )
+        : [...qualityProfiles, value],
+    );
+
+    return value;
+  }
+
+  async deleteQualityProfile(id: string): Promise<void> {
+    const qualityProfiles = await this.getQualityProfiles();
+    if (!qualityProfiles.some((existing) => existing.id === id)) {
+      throw new NotFoundException('Quality profile not found');
+    }
+
+    await this.settingsService.saveValue(
+      QUALITY_PROFILES_KEY,
+      qualityProfiles.filter((existing) => existing.id !== id),
+    );
+  }
+
+  /**
+   * What every quality profile says of the releases of a search for a
+   * target, by the id of the release: its verdict, and whether the release
+   * is the one the quality profile would select of them now
+   */
+  async judgeReleases(
+    target: ReleaseTarget,
+    releases: Release[],
+  ): Promise<Map<string, VerdictDto[]>> {
+    const qualityProfiles = await this.getQualityProfiles();
+    const judgedTarget = await this.toJudgedTarget(target);
+    const now = new Date();
+    const verdicts = new Map<string, VerdictDto[]>(
+      releases.map((release) => [release.id, []]),
+    );
+
+    for (const qualityProfile of qualityProfiles) {
+      const selected = chooseRelease(
+        qualityProfile,
+        releases,
+        judgedTarget,
+        now,
+      ).release;
+      for (const release of releases) {
+        verdicts.get(release.id).push({
+          qualityProfileId: qualityProfile.id,
+          ...judgeRelease(qualityProfile, release, judgedTarget),
+          selected: release === selected,
+        });
+      }
+    }
+
+    return verdicts;
+  }
+
+  /** How the releases of a target are measured: a season pack by the episodes of its season */
+  private async toJudgedTarget(target: ReleaseTarget): Promise<JudgedTarget> {
+    const { mediaType, tmdbId, season, episode } = target;
+    if (mediaType === MediaType.Movie || episode !== 0) {
+      return { mediaType, episode };
+    }
+
+    const metadata = await this.metadataService.getSeriesByTmdbId(tmdbId);
+    if (!metadata) throw new NotFoundException('Series not found');
+
+    return {
+      mediaType,
+      episode,
+      episodesInSeason:
+        metadata.tmdbSeries.seasons?.find((s) => s.season_number === season)
+          ?.episodes?.length ?? 0,
+    };
   }
 
   /**
@@ -243,6 +363,7 @@ export class IndexersService {
             .update(`${indexer.id}:${item.guid}`)
             .digest('hex'),
           indexer: item.tracker ?? indexer.name,
+          indexerIds: [indexer.id],
         })),
       ),
     );
@@ -405,15 +526,23 @@ export class IndexersService {
   /**
    * Keeps the releases of a search for the clients to refer to by id, the
    * most seeded first and each torrent once: the same torrent can be listed
-   * by several indexers
+   * by several indexers, and is then of all of them
    */
   private remember(releases: Release[]): Release[] {
     const sorted = [...releases].sort((a, b) => b.seeders - a.seeders);
-    const unique = sorted.filter(
-      (release, i) =>
-        !release.infoHash ||
-        sorted.findIndex((r) => r.infoHash === release.infoHash) === i,
-    );
+    const unique = sorted.flatMap((release, i): Release[] => {
+      if (!release.infoHash) return [release];
+
+      const listings = sorted.filter((r) => r.infoHash === release.infoHash);
+      if (sorted.indexOf(listings[0]) !== i) return [];
+
+      return [
+        {
+          ...release,
+          indexerIds: [...new Set(listings.flatMap((r) => r.indexerIds))],
+        },
+      ];
+    });
 
     const now = Date.now();
     for (const [id, entry] of this.releases) {
@@ -425,4 +554,105 @@ export class IndexersService {
 
     return unique;
   }
+}
+
+const isOneOf = <T>(values: T[], value: unknown): value is T =>
+  values.includes(value as T);
+
+const isByteLimit = (value: unknown): value is number | null =>
+  value === null || (typeof value === 'number' && value > 0);
+
+/** The quality profile of a request body as it is stored, or a 400 that says what is wrong with it */
+function toQualityProfile(
+  id: string,
+  qualityProfile: QualityProfileDto,
+): QualityProfileDto {
+  const invalid = (message: string) => new BadRequestException(message);
+  const {
+    name,
+    resolutions,
+    prefer,
+    codec,
+    acceptsHdr,
+    maxEpisodeBytes,
+    maxMovieBytes,
+    minSeeders,
+    indexerIds,
+    rejectedWords,
+    waitHours,
+  } = qualityProfile ?? ({} as QualityProfileDto);
+
+  if (!/^[\w-]{1,64}$/.test(id)) {
+    throw invalid('The id is 1 to 64 letters, digits, dashes or underscores');
+  }
+  if (typeof name !== 'string' || !name.trim()) {
+    throw invalid('A quality profile needs a name');
+  }
+  if (
+    !Array.isArray(resolutions) ||
+    !resolutions.length ||
+    !resolutions.every((r) => isOneOf(QUALITY_PROFILE_RESOLUTIONS, r))
+  ) {
+    throw invalid(
+      `resolutions must have at least one of ${QUALITY_PROFILE_RESOLUTIONS.join(', ')}`,
+    );
+  }
+  if (!isOneOf(Object.values(QualityProfilePreference), prefer)) {
+    throw invalid('prefer must be resolution, smallest or seeders');
+  }
+  if (!isOneOf(Object.values(QualityProfileCodec), codec)) {
+    throw invalid('codec must be any or h264');
+  }
+  if (typeof acceptsHdr !== 'boolean') {
+    throw invalid('acceptsHdr must be a boolean');
+  }
+  if (!isByteLimit(maxEpisodeBytes) || !isByteLimit(maxMovieBytes)) {
+    throw invalid(
+      'maxEpisodeBytes and maxMovieBytes must be null or greater than 0',
+    );
+  }
+  if (!Number.isInteger(minSeeders) || minSeeders < 0) {
+    throw invalid('minSeeders must be a whole number, 0 or greater');
+  }
+  if (
+    indexerIds !== null &&
+    !(
+      Array.isArray(indexerIds) &&
+      indexerIds.length &&
+      indexerIds.every((indexerId) => typeof indexerId === 'string')
+    )
+  ) {
+    throw invalid('indexerIds must be null or the ids of indexers');
+  }
+  if (
+    !Array.isArray(rejectedWords) ||
+    !rejectedWords.every(
+      (word) =>
+        typeof word === 'string' && /^[\p{L}\p{N}]+$/u.test(word.trim()),
+    )
+  ) {
+    throw invalid('rejectedWords must be words of letters and digits');
+  }
+  if (typeof waitHours !== 'number' || !(waitHours >= 0)) {
+    throw invalid('waitHours must be a number, 0 or greater');
+  }
+
+  return {
+    id,
+    name: name.trim(),
+    resolutions: QUALITY_PROFILE_RESOLUTIONS.filter((r) =>
+      resolutions.includes(r),
+    ),
+    prefer,
+    codec,
+    acceptsHdr,
+    maxEpisodeBytes,
+    maxMovieBytes,
+    minSeeders,
+    indexerIds: indexerIds && [...new Set(indexerIds)],
+    rejectedWords: [
+      ...new Set(rejectedWords.map((word) => word.trim().toLowerCase())),
+    ],
+    waitHours,
+  };
 }

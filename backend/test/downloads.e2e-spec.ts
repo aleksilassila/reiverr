@@ -448,6 +448,119 @@ describe('Series downloads (e2e)', () => {
     ]);
   });
 
+  it('keeps quality profiles for admins, and serves what each says of the releases of a search', async () => {
+    const qualityProfile = {
+      name: ' HD ',
+      resolutions: [720, 1080],
+      prefer: 'resolution',
+      codec: 'any',
+      acceptsHdr: false,
+      maxEpisodeBytes: null,
+      maxMovieBytes: null,
+      minSeeders: 5,
+      indexerIds: null,
+      rejectedWords: [' CAM ', 'cam'],
+      waitHours: 6,
+    };
+    const hd = { ...qualityProfile, id: 'hd', name: 'HD' };
+    const saved = {
+      ...hd,
+      resolutions: [1080, 720],
+      rejectedWords: ['cam'],
+    };
+
+    await api('put', '/indexers/quality-profiles/hd', viewer)
+      .send(qualityProfile)
+      .expect(403);
+    await api('put', '/indexers/quality-profiles/hd')
+      .send({ ...qualityProfile, resolutions: [1080, 360] })
+      .expect(400);
+    await api('put', '/indexers/quality-profiles/hd')
+      .send({ ...qualityProfile, rejectedWords: ['web-dl'] })
+      .expect(400);
+    await api('put', '/indexers/quality-profiles/hd')
+      .send(qualityProfile)
+      .expect(200)
+      .expect((res) => expect(res.body).toEqual(saved));
+    await api('put', '/indexers/quality-profiles/seeded')
+      .send({ ...qualityProfile, resolutions: [1080], minSeeders: 10 })
+      .expect(200);
+    await api('put', '/indexers/quality-profiles/hd')
+      .send({ ...hd, name: 'HD 1080p' })
+      .expect(200);
+
+    // Every user selects among them
+    const qualityProfiles = await api(
+      'get',
+      '/indexers/quality-profiles',
+      viewer,
+    ).expect(200);
+    expect(qualityProfiles.body).toMatchObject([
+      { ...saved, name: 'HD 1080p' },
+      { id: 'seeded', resolutions: [1080], minSeeders: 10 },
+    ]);
+
+    const releases = await search('season=1&episode=2');
+    expect(
+      releases.map(({ title, resolution, isHdr, verdicts }) => ({
+        title,
+        resolution,
+        isHdr,
+        verdicts,
+      })),
+    ).toEqual([
+      {
+        title: 'Test.Show.S01E02.720p.WEB-GRP',
+        resolution: 720,
+        isHdr: false,
+        verdicts: [
+          { qualityProfileId: 'hd', accepted: true, selected: false },
+          {
+            qualityProfileId: 'seeded',
+            accepted: false,
+            reason: '720p is not accepted',
+            selected: false,
+          },
+        ],
+      },
+      {
+        title: 'Test.Show.S01E02.1080p.WEB-GRP',
+        resolution: 1080,
+        isHdr: false,
+        verdicts: [
+          { qualityProfileId: 'hd', accepted: true, selected: true },
+          {
+            qualityProfileId: 'seeded',
+            accepted: false,
+            reason: '9 seeders, fewer than 10',
+            selected: false,
+          },
+        ],
+      },
+    ]);
+
+    // A season pack is measured by its size divided by the episodes of its season
+    await api('put', '/indexers/quality-profiles/hd')
+      .send({ ...hd, maxEpisodeBytes: 300 })
+      .expect(200);
+    const [seasonPack] = await search('season=1');
+    expect(seasonPack.verdicts[0]).toEqual({
+      qualityProfileId: 'hd',
+      accepted: false,
+      reason: '333.3 B an episode, over 300 B',
+      selected: false,
+    });
+
+    await api('delete', '/indexers/quality-profiles/hd', viewer).expect(403);
+    await api('delete', '/indexers/quality-profiles/hd').expect(200);
+    await api('delete', '/indexers/quality-profiles/hd').expect(404);
+    await api('delete', '/indexers/quality-profiles/seeded').expect(200);
+    expect(
+      (await api('get', '/indexers/quality-profiles').expect(200)).body,
+    ).toEqual([]);
+    expect((await search('season=1'))[0].verdicts).toEqual([]);
+  });
+
   it('does not download when a torrent is selected but nothing is requested', async () => {
     await select('Test.Show.S01.1080p.WEB-GRP');
     await settle();

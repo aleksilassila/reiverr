@@ -41,6 +41,7 @@ describe('RequestsService', () => {
     id,
     guid: id,
     indexer: 'test',
+    indexerIds: ['test'],
     title: id,
     size: 1,
     seeders: 1,

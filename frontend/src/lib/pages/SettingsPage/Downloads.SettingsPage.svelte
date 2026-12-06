@@ -1,9 +1,10 @@
 <script lang="ts">
 	import Container from '$components/Container.svelte';
-	import type { IndexerDto } from '$lib/apis/reiverr/reiverr.openapi';
+	import type { IndexerDto, QualityProfileDto } from '$lib/apis/reiverr/reiverr.openapi';
 	import { downloadsQueries, updateDownloadSettings } from '$lib/queries/downloads.queries';
 	import { indexersQueries } from '$lib/queries/indexers.queries';
 	import { usePageQuery } from '$lib/queries/page-query';
+	import { describeQualityProfile } from '$lib/quality-profile';
 	import { scrollIntoView } from '$lib/selectable';
 	import classNames from 'classnames';
 	import { Pencil2, Plus } from 'radix-icons-svelte';
@@ -13,8 +14,10 @@
 	import TextField from '../../components/TextField.svelte';
 	import Toggle from '../../components/Toggle.svelte';
 	import EditIndexerDialog from './EditIndexerDialog.SettingsPage.svelte';
+	import EditQualityProfileDialog from './EditQualityProfileDialog.SettingsPage.svelte';
 
 	const indexersQuery = usePageQuery(() => indexersQueries.list());
+	const qualityProfilesQuery = usePageQuery(() => indexersQueries.qualityProfiles());
 	const settingsQuery = usePageQuery(() => downloadsQueries.settings());
 
 	/** What is typed into the seed ratio field, until it is saved */
@@ -51,6 +54,9 @@
 			indexers: current,
 			indexer
 		});
+
+	const editQualityProfile = (indexers: IndexerDto[], qualityProfile?: QualityProfileDto) =>
+		createModal(EditQualityProfileDialog, { indexers, qualityProfile });
 </script>
 
 <Container>
@@ -86,6 +92,39 @@
 		</Button>
 	{:else if indexersQuery.error}
 		<p class="error">{errorMessage(indexersQuery.error)}</p>
+	{/if}
+
+	<div class="mt-8 mb-4">
+		<h2 class="h4 mb-1">Quality profiles</h2>
+		<p class="body">
+			A quality profile selects the torrent of a request. Users select one in place of a torrent.
+		</p>
+	</div>
+	{#if qualityProfilesQuery.data && indexersQuery.data}
+		{@const indexers = indexersQuery.data}
+		<Container class="flex flex-col space-y-4 mb-4 max-w-lg">
+			{#each qualityProfilesQuery.data as qualityProfile (qualityProfile.id)}
+				<SelectField
+					value={qualityProfile.name}
+					onEnter={scrollIntoView({ vertical: 128 })}
+					onClickOrSelect={() => editQualityProfile(indexers, qualityProfile)}
+				>
+					{describeQualityProfile(qualityProfile)}
+					{#snippet icon({ size, iconClass })}
+						<Pencil2 {size} class={classNames(iconClass)} />
+					{/snippet}
+				</SelectField>
+			{/each}
+		</Container>
+		<Button
+			icon={Plus}
+			onEnter={scrollIntoView({ vertical: 128 })}
+			onClickOrSelect={() => editQualityProfile(indexers)}
+		>
+			Add Quality Profile
+		</Button>
+	{:else if qualityProfilesQuery.error}
+		<p class="error">{errorMessage(qualityProfilesQuery.error)}</p>
 	{/if}
 
 	{#if settings}

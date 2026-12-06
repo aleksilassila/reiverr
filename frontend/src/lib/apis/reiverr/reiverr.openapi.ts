@@ -1515,6 +1515,39 @@ export interface IndexerSettingsDto {
   indexers: IndexerDto[];
 }
 
+export interface QualityProfileDto {
+  id: string;
+  name: string;
+  /** The accepted resolutions, of 2160, 1080, 720 and 480, the highest first. The first resolution is the one a release is waited for */
+  resolutions: number[];
+  /** Which of the accepted releases is selected: the highest resolution and then the most seeders, the smallest, or the most seeders */
+  prefer: "resolution" | "smallest" | "seeders";
+  codec: "any" | "h264";
+  /** Whether HDR and Dolby Vision are accepted */
+  acceptsHdr: boolean;
+  /** The largest episode, in bytes. A season pack is measured by its size divided by the episodes of its season. Null for no limit */
+  maxEpisodeBytes: number | null;
+  /** The largest movie, in bytes. Null for no limit */
+  maxMovieBytes: number | null;
+  /** The fewest seeders of an accepted release */
+  minSeeders: number;
+  /** The indexers whose releases are accepted, by their ids. Null for every indexer */
+  indexerIds: string[] | null;
+  /** A release with one of these words in its name is rejected, whatever the case */
+  rejectedWords: string[];
+  /** With the resolution preferred: for how many hours after the earliest accepted release came out a release below the first resolution is not selected. 0 for no wait */
+  waitHours: number;
+}
+
+export interface VerdictDto {
+  qualityProfileId: string;
+  accepted: boolean;
+  /** Why the release is rejected, for the user to read */
+  reason?: string;
+  /** Whether this is the release the quality profile would select now, of the releases of the search */
+  selected: boolean;
+}
+
 export interface ReleaseDto {
   id: string;
   title: string;
@@ -1530,6 +1563,14 @@ export interface ReleaseDto {
   seasons: number[];
   /** Empty for movies and season packs */
   episodes: number[];
+  /** The lines of the picture, as 1080, when the title names a resolution */
+  resolution?: number;
+  /** The video codec, when the title names one */
+  codec?: "h264" | "hevc" | "av1";
+  /** Whether the title says HDR or Dolby Vision */
+  isHdr: boolean;
+  /** What each quality profile says of the release */
+  verdicts: VerdictDto[];
 }
 
 export interface DownloadSettingsDto {
@@ -3052,6 +3093,56 @@ export class Api<
         body: data,
         type: ContentType.Json,
         format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags indexers
+     * @name GetQualityProfiles
+     * @request GET:/api/indexers/quality-profiles
+     */
+    getQualityProfiles: (params: RequestParams = {}) =>
+      this.request<QualityProfileDto[], any>({
+        path: `/api/indexers/quality-profiles`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags indexers
+     * @name SaveQualityProfile
+     * @request PUT:/api/indexers/quality-profiles/{id}
+     */
+    saveQualityProfile: (
+      id: string,
+      data: QualityProfileDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<QualityProfileDto, any>({
+        path: `/api/indexers/quality-profiles/${id}`,
+        method: "PUT",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags indexers
+     * @name DeleteQualityProfile
+     * @request DELETE:/api/indexers/quality-profiles/{id}
+     */
+    deleteQualityProfile: (id: string, params: RequestParams = {}) =>
+      this.request<void, any>({
+        path: `/api/indexers/quality-profiles/${id}`,
+        method: "DELETE",
         ...params,
       }),
 
