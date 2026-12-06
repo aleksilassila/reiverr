@@ -3,7 +3,7 @@ import { findNextEpisode } from '../user-data/next-episode.js';
 import type { PlayState } from '../user-data/play-state.entity.js';
 import type { RequestRule } from './request-rule.entity.js';
 import type { RequestSource } from './request-source.entity.js';
-import { toResolvedSource } from './requests.utils.js';
+import { hasSource } from './requests.utils.js';
 
 const HOUR = 60 * 60 * 1000;
 
@@ -25,8 +25,9 @@ export type EpisodeRuleEffect = EpisodeRefDto & { effect: RuleEffect };
  *
  * Download ahead requests the next episode and the ones after it, `keepNext`
  * episodes in all, of which the unwatched ones with a source get a request:
- * a source is how the user says what to get as they go. Nothing ahead of
- * them is deleted.
+ * a source is how the user says what to get as they go, and a quality
+ * profile is one before it has selected a release, so that the request is
+ * there to wait for it. Nothing ahead of them is deleted.
  *
  * The keep settings delete the requests before the `keepWatched` episodes
  * that precede the next one, so of watched episodes only, and leave the ones
@@ -89,7 +90,7 @@ export function getRuleEffects(options: {
       const source =
         sourcesByEpisodeKey.get(episodeKey) ??
         sourcesByEpisodeKey.get(seasonKey);
-      if (!isWatched && source && toResolvedSource(source)) {
+      if (!isWatched && source && hasSource(source)) {
         effects.push({ season, episode, effect: RuleEffect.Requested });
       }
     }

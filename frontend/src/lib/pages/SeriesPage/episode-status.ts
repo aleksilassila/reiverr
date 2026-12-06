@@ -1,21 +1,26 @@
 import type {
 	EpisodeRefDto,
 	MediaFileDto,
+	QualityProfileDto,
 	SeriesUserDataDto,
 	TmdbSeriesFull
 } from '$lib/apis/reiverr/reiverr.openapi';
 import { getStatusTags, type MediaStatusTags } from '$lib/components/status-tags';
 import type { TitleTorrents } from '$lib/queries/downloads.queries';
 import { episodeKey, type SeriesRequests } from '$lib/queries/requests.queries';
-import { findDownload, heldFileOf, torrentItemOf } from '$lib/request-status';
+import { findDownload, hasSource, heldFileOf, releaseOf, torrentItemOf } from '$lib/request-status';
 
-/** The three documents of a series the request views read, each as far as it has loaded */
+/** The documents of a series the request views read, each as far as it has loaded */
 export type SeriesData = {
 	/** The requests of the user, with how each is fulfilled */
 	requests?: SeriesRequests;
 	/** The files of the series in the index */
 	mediaFiles?: MediaFileDto[];
 	torrents?: TitleTorrents;
+	/** For the name of the quality profile of a source, and what a request under it waits for */
+	qualityProfiles?: QualityProfileDto[];
+	/** For the air dates, which word the tag of a request that waits for a release */
+	tmdbSeries?: TmdbSeriesFull;
 };
 
 export type EpisodeRequestStatus = {
@@ -27,12 +32,31 @@ export type EpisodeRequestStatus = {
 	onDisk: boolean;
 	/** The torrent of the request, or else the selected one: the episode's own, or the season pack */
 	infoHash?: string;
-	/** The name of that torrent, or of the file selected for the episode */
+	/** The name of that torrent, or of the file selected for the episode, else of the quality profile that is to select a release */
 	sourceName?: string;
-	/** The torrent is the season pack, which was not selected for this episode */
-	isSeasonPack: boolean;
+	/** The name is of the season pack, which was not selected for this episode, or of a quality profile that has selected nothing yet */
+	sourceDimmed: boolean;
 	tags: MediaStatusTags;
 };
+
+/**
+ * When what the source of an episode gets a release of comes out, by TMDB's dates: the episode,
+ * or for the source of its season the last episode of the season, as a season pack follows it.
+ * Nothing when a date is missing
+ */
+function getAirDate(
+	tmdbSeries: TmdbSeriesFull | undefined,
+	season: number,
+	episode: number,
+	isSeasonSource: boolean
+): string | undefined {
+	const episodes = tmdbSeries?.seasons?.find((s) => s.season_number === season)?.episodes ?? [];
+	if (!isSeasonSource) return episodes.find((e) => e.episode_number === episode)?.air_date;
+
+	const airDates = episodes.map((e) => e.air_date ?? '');
+
+	return airDates.length && airDates.every(Boolean) ? airDates.sort().pop() : undefined;
+}
 
 /** @param watched whether the user has watched the episode, which download ahead goes by */
 export function getEpisodeRequestStatus(
@@ -51,9 +75,11 @@ export function getEpisodeRequestStatus(
 	const seasonPack = data.requests?.sources.get(episodeKey(season, 0));
 	const selected = own ?? seasonPack;
 	// A request that has its file keeps its torrent when another one is selected
-	const infoHash = heldFileOf(fulfilment, data.mediaFiles)?.infoHash ?? selected?.release?.infoHash;
+	const infoHash =
+		heldFileOf(fulfilment, data.mediaFiles)?.infoHash ?? releaseOf(selected)?.infoHash;
 	const torrent = infoHash ? data.torrents?.get(infoHash) : undefined;
-	const release = selected?.release?.infoHash === infoHash ? selected?.release : undefined;
+	const release = releaseOf(selected)?.infoHash === infoHash ? releaseOf(selected) : undefined;
+	const qualityProfile = data.qualityProfiles?.find(({ id }) => id === selected?.qualityProfileId);
 	const file = own?.mediaFileId
 		? data.mediaFiles?.find((file) => file.id === own.mediaFileId)
 		: undefined;
@@ -64,10 +90,9 @@ export function getEpisodeRequestStatus(
 		: findDownload(data.torrents, season, episode);
 	// Download ahead requests the unwatched episodes that have a source as the user gets to them
 	const automatic =
-		!request &&
-		!watched &&
-		data.requests?.rule.keepNext != null &&
-		(!!selected?.release || !!selected?.mediaFileId);
+		!request && !watched && data.requests?.rule.keepNext != null && hasSource(selected);
+	const sourceName = torrent?.title ?? release?.title ?? file?.fileName;
+	const isSeasonPack = !own && !!infoHash && infoHash === releaseOf(seasonPack)?.infoHash;
 
 	return {
 		requested: !!request,
@@ -75,9 +100,19 @@ export function getEpisodeRequestStatus(
 		pinnedWhenRequested: !request && data.requests?.ruleEffects.get(key) === 'deleted',
 		onDisk: files.length > 0,
 		infoHash,
-		sourceName: torrent?.title ?? release?.title ?? file?.fileName,
-		isSeasonPack: !own && !!infoHash && infoHash === seasonPack?.release?.infoHash,
-		tags: getStatusTags({ request, source: selected, fulfilment, files, ...download, automatic })
+		sourceName: sourceName ?? qualityProfile?.name,
+		sourceDimmed: isSeasonPack || !sourceName,
+		tags: getStatusTags({
+			request,
+			source: selected,
+			qualityProfile,
+			isSeasonSource: !own,
+			airDate: getAirDate(data.tmdbSeries, season, episode, !own),
+			fulfilment,
+			files,
+			...download,
+			automatic
+		})
 	};
 }
 

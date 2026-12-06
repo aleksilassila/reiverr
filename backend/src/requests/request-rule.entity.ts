@@ -62,4 +62,18 @@ export class RequestRule {
   })
   @Property({ type: 'integer', nullable: true })
   keepWatchedHours: number | null = null;
+
+  /**
+   * The upcoming quality profile of a series: the source that every
+   * episode TMDB adds after the marker gets. Null is off
+   */
+  @Property({ type: 'string', nullable: true })
+  upcomingQualityProfileId: string | null = null;
+
+  /** The marker: the last episode in watch order the upcoming quality profile has looked at, 0 and 0 before the first. Set with the quality profile */
+  @Property({ type: 'integer', nullable: true })
+  upcomingAfterSeason: number | null = null;
+
+  @Property({ type: 'integer', nullable: true })
+  upcomingAfterEpisode: number | null = null;
 }

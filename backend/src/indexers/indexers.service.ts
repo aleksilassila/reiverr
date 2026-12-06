@@ -1,5 +1,8 @@
+import { EntityManager } from '@mikro-orm/sqlite';
 import { MediaType, Title } from '../common/common.dto.js';
 import { normalizeTitle, yearOf } from '../common/title.utils.js';
+import { transactional } from '../common/transaction.utils.js';
+import { JobsService } from '../jobs/jobs.service.js';
 import {
   BadGatewayException,
   BadRequestException,
@@ -99,8 +102,10 @@ export class IndexersService {
   >();
 
   constructor(
+    private readonly em: EntityManager,
     private readonly settingsService: SettingsService,
     private readonly metadataService: MetadataService,
+    private readonly jobs: JobsService,
   ) {}
 
   getIndexers(): Promise<IndexerDto[]> {
@@ -151,7 +156,11 @@ export class IndexersService {
     );
   }
 
-  /** Makes the quality profile of the id what is given, or adds it */
+  /**
+   * Makes the quality profile of the id what is given, or adds it. What it
+   * selected stays as it is; what still waits for it to select a release is
+   * looked at again, which requests is told by a job.
+   */
   async saveQualityProfile(
     id: string,
     qualityProfile: QualityProfileDto,
@@ -160,28 +169,107 @@ export class IndexersService {
     const qualityProfiles = await this.getQualityProfiles();
     const exists = qualityProfiles.some((existing) => existing.id === id);
 
-    await this.settingsService.saveValue(
-      QUALITY_PROFILES_KEY,
-      exists
-        ? qualityProfiles.map((existing) =>
-            existing.id === id ? value : existing,
-          )
-        : [...qualityProfiles, value],
-    );
+    await transactional(this.em, async (tx) => {
+      await this.settingsService.saveValueIn(
+        tx,
+        QUALITY_PROFILES_KEY,
+        exists
+          ? qualityProfiles.map((existing) =>
+              existing.id === id ? value : existing,
+            )
+          : [...qualityProfiles, value],
+      );
+      await this.jobs.enqueue(tx, 'requests.selectWaitingReleases', {
+        qualityProfileId: id,
+      });
+    });
 
     return value;
   }
 
+  /**
+   * Deletes a quality profile. What refers to it goes with it, which
+   * requests is told by a job.
+   */
   async deleteQualityProfile(id: string): Promise<void> {
     const qualityProfiles = await this.getQualityProfiles();
     if (!qualityProfiles.some((existing) => existing.id === id)) {
       throw new NotFoundException('Quality profile not found');
     }
 
-    await this.settingsService.saveValue(
-      QUALITY_PROFILES_KEY,
-      qualityProfiles.filter((existing) => existing.id !== id),
+    await transactional(this.em, async (tx) => {
+      await this.settingsService.saveValueIn(
+        tx,
+        QUALITY_PROFILES_KEY,
+        qualityProfiles.filter((existing) => existing.id !== id),
+      );
+      await this.jobs.enqueue(tx, 'requests.forgetQualityProfile', {
+        qualityProfileId: id,
+      });
+    });
+  }
+
+  /**
+   * Searches the indexers for the releases of a target and gives the one
+   * the quality profile selects of them now, resolved, or until when it
+   * waits for a better one, with how many releases were found and how many
+   * of those it accepts. The rejected releases are left out, also one whose
+   * info hash is only known once it is resolved. Fails when the quality
+   * profile is gone, when the search fails, or when the link of the release
+   * it selects does not lead to a torrent.
+   */
+  async findRelease(
+    qualityProfileId: string,
+    target: ReleaseTarget,
+    rejectedInfoHashes: string[],
+  ): Promise<{
+    release?: Release;
+    /** With a release: what it is downloaded from */
+    torrent?: TorrentSource;
+    waitUntil?: Date;
+    found: number;
+    accepted: number;
+  }> {
+    const qualityProfile = (await this.getQualityProfiles()).find(
+      ({ id }) => id === qualityProfileId,
     );
+    if (!qualityProfile) {
+      throw new NotFoundException('Quality profile not found');
+    }
+
+    const { mediaType, tmdbId, season, episode } = target;
+    const releases =
+      mediaType === MediaType.Movie
+        ? await this.searchMovieReleases(tmdbId)
+        : await this.searchSeriesReleases(tmdbId, season, episode || undefined);
+    const judgedTarget = await this.toJudgedTarget(target);
+    const now = new Date();
+    let candidates = releases.filter(
+      (release) => !rejectedInfoHashes.includes(release.infoHash),
+    );
+
+    for (;;) {
+      const counts = {
+        found: releases.length,
+        accepted: candidates.filter(
+          (release) =>
+            judgeRelease(qualityProfile, release, judgedTarget).accepted,
+        ).length,
+      };
+      const choice = chooseRelease(
+        qualityProfile,
+        candidates,
+        judgedTarget,
+        now,
+      );
+      if (!choice.release) return { ...choice, ...counts };
+
+      const torrent = await this.resolveTorrent(choice.release);
+      if (!rejectedInfoHashes.includes(torrent.infoHash)) {
+        return { release: choice.release, torrent, ...counts };
+      }
+      candidates = candidates.filter((release) => release !== choice.release);
+    }
   }
 
   /**

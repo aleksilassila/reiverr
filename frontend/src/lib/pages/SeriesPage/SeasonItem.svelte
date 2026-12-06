@@ -4,6 +4,7 @@
 	import type { TmdbSeason } from '$lib/apis/tmdb/tmdb-api';
 	import RequestRow from '$lib/components/RequestRow.svelte';
 	import { episodeKey } from '$lib/queries/requests.queries';
+	import { releaseOf } from '$lib/request-status';
 	import { scrollElementIntoView } from '$lib/scroll-into-view';
 	import { scrollIntoView, type Selectable } from '$lib/selectable';
 	import { formatSize } from '$lib/utils';
@@ -60,7 +61,16 @@
 	);
 	let allRequested = $derived(episodes.length > 0 && requestedCount === episodes.length);
 
-	let seasonPack = $derived(data.requests?.sources.get(episodeKey(seasonNumber, 0))?.release);
+	let seasonSource = $derived(data.requests?.sources.get(episodeKey(seasonNumber, 0)));
+	let seasonPack = $derived(releaseOf(seasonSource));
+	// The quality profile of the season, which selects its season pack
+	let qualityProfile = $derived(
+		data.qualityProfiles?.find(({ id }) => id === seasonSource?.qualityProfileId)
+	);
+	let subtitle = $derived(
+		[qualityProfile?.name, seasonPack?.title].filter(Boolean).join(' · ') ||
+			'No season pack selected'
+	);
 	// The season pack as the engine has it, once something was wanted of it
 	let seasonPackTorrent = $derived(seasonPack && data.torrents?.get(seasonPack.infoHash));
 	let seasonPackStatus = $derived(
@@ -84,7 +94,8 @@
 			const element = e.getHtmlElement();
 			if (openAtHeading && element) scrollElementIntoView(element, { top: 96, instant: true });
 		}}
-		subtitle={seasonPack ? seasonPack.title : 'No season pack selected'}
+		{subtitle}
+		subtitleDimmed={!seasonSource}
 		status={seasonPackStatus}
 		isError={seasonPackTorrent?.status === 'failed'}
 		checked={allRequested}

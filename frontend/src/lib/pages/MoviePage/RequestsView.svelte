@@ -11,6 +11,7 @@
 	import { useComponentStack } from '$lib/components/StackRouter/stack-router.store';
 	import { PLATFORM_TV, TMDB_BACKDROP_SMALLEST } from '$lib/constants';
 	import { downloadsQueries } from '$lib/queries/downloads.queries';
+	import { indexersQueries } from '$lib/queries/indexers.queries';
 	import { libraryQueries } from '$lib/queries/library.queries';
 	import { metadataQueries } from '$lib/queries/metadata.queries';
 	import { usePageQuery } from '$lib/queries/page-query';
@@ -21,6 +22,7 @@
 	} from '$lib/queries/requests.queries';
 	import { storageQueries } from '$lib/queries/storage.queries';
 	import { confirmQuota } from '$lib/quota';
+	import { releaseOf } from '$lib/request-status';
 	import classNames from 'classnames';
 	import { ChevronDown, Cross1 } from 'radix-icons-svelte';
 	import { getMovieRequestStatus } from './movie-status';
@@ -51,12 +53,15 @@
 	const mediaFiles = usePageQuery(() => libraryQueries.movieMediaFiles(tmdbId));
 	const torrents = usePageQuery(() => downloadsQueries.movieTorrents(tmdbId));
 	const storage = usePageQuery(() => storageQueries.user());
+	const qualityProfiles = usePageQuery(() => indexersQueries.qualityProfiles());
 	let movie = $derived(tmdbMovie.data);
 	let requestStatus = $derived(
 		getMovieRequestStatus({
 			requests: requests.data,
 			mediaFiles: mediaFiles.data,
-			torrents: torrents.data
+			torrents: torrents.data,
+			qualityProfiles: qualityProfiles.data,
+			tmdbMovie: tmdbMovie.data
 		})
 	);
 	let ruleData = $derived(requests.data?.rule);
@@ -97,7 +102,7 @@
 
 	/** What a new request is expected to take from its source, if it has one */
 	let sourceBytes = $derived(
-		source?.release?.size ??
+		releaseOf(source)?.size ??
 			mediaFiles.data?.find((file) => file.id === source?.mediaFileId)?.size ??
 			0
 	);
@@ -139,7 +144,7 @@
 				<div class="min-w-0">
 					<HeroTitleInfo
 						overview=""
-						properties={[{ label: 'Select to request' }, { label: 'Right to choose a torrent' }]}
+						properties={[{ label: 'Select to request' }, { label: 'Right to choose a source' }]}
 					>
 						{#snippet title()}
 							<span class="block truncate leading-tight">{movie?.title ?? ''}</span>
@@ -176,7 +181,7 @@
 		<Container focusOnMount class="pb-16 mx-32 mt-8">
 			{#if movie}
 				<RequestRow
-					subtitle={requestStatus.sourceName ?? 'No torrent selected'}
+					subtitle={requestStatus.sourceName ?? 'No source selected'}
 					statusTags={requestStatus.tags}
 					checked={requestStatus.requested}
 					onToggle={() =>

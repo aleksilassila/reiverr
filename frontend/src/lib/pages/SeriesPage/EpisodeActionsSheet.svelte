@@ -9,6 +9,7 @@
 	import { useComponentStack } from '$lib/components/StackRouter/stack-router.store';
 	import { playEpisode } from '$lib/play-media';
 	import { downloadsQueries } from '$lib/queries/downloads.queries';
+	import { indexersQueries } from '$lib/queries/indexers.queries';
 	import { libraryQueries } from '$lib/queries/library.queries';
 	import { metadataQueries } from '$lib/queries/metadata.queries';
 	import { usePageQuery } from '$lib/queries/page-query';
@@ -37,6 +38,7 @@
 	const requests = usePageQuery(() => requestsQueries.series(tmdbId));
 	const mediaFiles = usePageQuery(() => libraryQueries.seriesMediaFiles(tmdbId));
 	const torrents = usePageQuery(() => downloadsQueries.seriesTorrents(tmdbId));
+	const qualityProfiles = usePageQuery(() => indexersQueries.qualityProfiles());
 
 	let episodesData = $derived(getEpisodeData(tmdbSeries.data, seriesUserData.data));
 	let userData = $derived(episodesData.find((e) => e.season === season && e.episode === episode));
@@ -44,7 +46,13 @@
 	let seasonWatched = $derived(seasonEpisodes.length > 0 && seasonEpisodes.every((e) => e.watched));
 	let requestStatus = $derived(
 		getEpisodeRequestStatus(
-			{ requests: requests.data, mediaFiles: mediaFiles.data, torrents: torrents.data },
+			{
+				requests: requests.data,
+				mediaFiles: mediaFiles.data,
+				torrents: torrents.data,
+				qualityProfiles: qualityProfiles.data,
+				tmdbSeries: tmdbSeries.data
+			},
 			season,
 			episode,
 			userData?.watched ?? false

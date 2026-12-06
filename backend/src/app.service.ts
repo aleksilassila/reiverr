@@ -7,6 +7,7 @@ import { EventsService } from './events/events.service.js';
 import { JobsService } from './jobs/jobs.service.js';
 import { DeletionService } from './library/deletion.service.js';
 import { ScanService } from './library/scan.service.js';
+import { ReleaseSelectionService } from './requests/release-selection.service.js';
 import { RequestsService } from './requests/requests.service.js';
 import { ServerLogService } from './server-log/server-log.service.js';
 import { TitleStateService } from './user-data/title-state.service.js';
@@ -27,6 +28,7 @@ export class AppService implements OnApplicationBootstrap {
     private readonly jobs: JobsService,
     private readonly titleStates: TitleStateService,
     private readonly requests: RequestsService,
+    private readonly releaseSelection: ReleaseSelectionService,
     private readonly deletion: DeletionService,
     private readonly scan: ScanService,
     private readonly serverLog: ServerLogService,
@@ -39,6 +41,8 @@ export class AppService implements OnApplicationBootstrap {
     await this.unit(() => this.requests.reconcileAllRequests());
     // A change that was made while the server was down has no job
     await this.unit(() => this.enqueueRequestsSweep());
+    // What waits for a quality profile to select a release is searched for again
+    await this.unit(() => this.releaseSelection.selectWaitingReleases());
     // Engine handles live in memory, so every torrent decides again
     await this.unit(() => this.downloads.enqueueEveryTorrent());
     // Not awaited: the documents are refreshed on the way, which takes a while
@@ -64,6 +68,9 @@ export class AppService implements OnApplicationBootstrap {
       'purge jobs': () => this.jobs.purge(),
       'purge server log': () => this.serverLog.purge(),
       'purge torrents': () => this.downloads.purgeTorrents(),
+      // The nightly search for what the quality profiles have not selected yet
+      'select waiting releases': () =>
+        this.releaseSelection.selectWaitingReleases(),
       // Last: the documents are refreshed on the way, which takes a while
       'stamp next episodes': () => this.titleStates.stampAll(),
     });

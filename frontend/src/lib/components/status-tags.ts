@@ -2,10 +2,12 @@ import type {
 	FulfilmentStatusDto,
 	MediaFileDto,
 	MediaRequestDto,
+	QualityProfileDto,
 	RequestSourceDto,
 	TorrentItemDto
 } from '$lib/apis/reiverr/reiverr.openapi';
 import { progressOf, type TorrentDto } from '$lib/queries/downloads.queries';
+import { hasSource, releaseOf } from '$lib/request-status';
 import {
 	Check,
 	Clock,
@@ -13,6 +15,7 @@ import {
 	Enter,
 	ExclamationTriangle,
 	File,
+	MagnifyingGlass,
 	Pause,
 	QuestionMarkCircled,
 	Trash,
@@ -23,8 +26,18 @@ import type { IconComponent } from '$lib/components/icon.type';
 /** What the tags of an episode or a movie are made from */
 type StatusTagsInput = {
 	request?: MediaRequestDto;
-	/** The source of the request: the release or the file the user picked for it */
+	/** The source of the request: the release, the quality profile or the file the user picked for it */
 	source?: RequestSourceDto;
+	/** The quality profile of the source, when it is one and known: its first resolution words the wait */
+	qualityProfile?: QualityProfileDto;
+	/** The source is the season's, where a quality profile selects a season pack */
+	isSeasonSource?: boolean;
+	/**
+	 * When what a quality profile source selects a release of comes out, by TMDB: the episode or the
+	 * movie, or the last episode of the season for a season pack. Only words the tag of a request
+	 * that waits
+	 */
+	airDate?: string;
 	fulfilment?: FulfilmentStatusDto;
 	/** The files of the episode or the movie */
 	files: MediaFileDto[];
@@ -109,15 +122,58 @@ function getDownloadTag(torrent?: TorrentDto, torrentItem?: TorrentItemDto): Sta
 	}
 }
 
-/** The download, then what failed, then how the request stands */
-function getPrimaryTag({
+const WEEK = 7 * 24 * 3_600_000;
+
+/**
+ * How a request stands whose quality profile has selected no release: the search is yet to run,
+ * a better release is waited for, or nothing is accepted, which the air date puts into words
+ */
+function getWaitingTag({
 	request,
 	source,
-	fulfilment,
-	torrent,
-	torrentItem,
-	automatic
-}: StatusTagsInput): StatusTag | undefined {
+	qualityProfile,
+	isSeasonSource,
+	airDate
+}: StatusTagsInput): StatusTag {
+	const selection = source?.qualityProfileRelease;
+	if (!selection?.searchedAt)
+		return { label: 'Searching', icon: MagnifyingGlass, type: 'progress' };
+
+	if (selection.waitUntil && new Date(selection.waitUntil).getTime() > Date.now()) {
+		const until = formatTimeUntil(selection.waitUntil);
+
+		return {
+			label: qualityProfile
+				? `Waiting for ${qualityProfile.resolutions[0]}p · ${until}`
+				: `Waiting · ${until}`,
+			shortLabel: until,
+			icon: Clock,
+			type: 'default'
+		};
+	}
+
+	const sinceAired = airDate ? Date.now() - new Date(airDate).getTime() : undefined;
+	if (airDate && sinceAired !== undefined && sinceAired < 0 && !isSeasonSource) {
+		const until = formatTimeUntil(airDate);
+		const verb = request?.mediaType === 'movie' ? 'Out' : 'Airs';
+
+		return { label: `${verb} in ${until}`, shortLabel: until, icon: Clock, type: 'secondary' };
+	}
+	if (sinceAired !== undefined && sinceAired > WEEK) {
+		return { label: 'No match', icon: ExclamationTriangle, type: 'error' };
+	}
+
+	return {
+		label: isSeasonSource ? 'Waiting for a season pack' : 'Waiting for release',
+		icon: Clock,
+		type: 'default'
+	};
+}
+
+/** The download, then what failed, then how the request stands */
+function getPrimaryTag(input: StatusTagsInput): StatusTag | undefined {
+	const { request, source, fulfilment, torrent, torrentItem, automatic } = input;
+
 	if (!request) {
 		// What downloads for someone else ends up on disk for everyone
 		if (torrentItem) return getDownloadTag(torrent, torrentItem);
@@ -142,9 +198,10 @@ function getPrimaryTag({
 	}
 
 	if (!request.approved) return { label: 'Waiting for approval', icon: Clock, type: 'default' };
-	if (!source?.release && !source?.mediaFileId) {
+	if (!hasSource(source)) {
 		return { label: 'No source', icon: QuestionMarkCircled, type: 'default' };
 	}
+	if (source?.qualityProfileId && !releaseOf(source)) return getWaitingTag(input);
 
 	return undefined;
 }

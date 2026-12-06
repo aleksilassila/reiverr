@@ -37,6 +37,8 @@ import mikroOrmConfig from '../src/mikro-orm.config.js';
 import { MediaFileDto } from '../src/library/library.dto.js';
 import { SeriesRequestsDto } from '../src/requests/fulfilment.dto.js';
 import { RequestBinding } from '../src/requests/request-binding.entity.js';
+import { QualityProfileRelease } from '../src/requests/quality-profile-release.entity.js';
+import { ReleaseSelectionService } from '../src/requests/release-selection.service.js';
 import { MediaRequest } from '../src/requests/request.entity.js';
 import { RequestRuleDto } from '../src/requests/requests.dto.js';
 import { LogEntry, LogType } from '../src/server-log/log-entry.entity.js';
@@ -64,6 +66,8 @@ const dirs = await vi.hoisted(async () => {
 
 const TMDB_ID = '100';
 const MOVIE_ID = '200';
+/** The series the quality profiles select releases for, which has a fifth season only */
+const QUALITY_ID = '300';
 
 const PACK_MAGNET =
   'magnet:?xt=urn:btih:1111111111111111111111111111111111111111';
@@ -85,6 +89,20 @@ const MOVIE_TORRENT = createTorrent('Test.Movie.2021.1080p.WEB-GRP', [
 const infoHash = (source: string | Buffer): string =>
   parseTorrent(source).infoHash;
 
+// The releases of the fifth season, which no other series has
+const QUALITY_RELEASES = {
+  episode720: 'Quality.Show.S05E01.720p.WEB-GRP',
+  episode1080: 'Quality.Show.S05E01.1080p.WEB-GRP',
+  episode2: 'Quality.Show.S05E02.1080p.WEB-GRP',
+  pack: 'Quality.Show.S05.1080p.WEB-GRP',
+};
+const qualityMagnet = (digit: number) =>
+  `magnet:?xt=urn:btih:${String(digit).repeat(40)}`;
+const QUALITY_720 = String(5).repeat(40);
+const QUALITY_1080 = String(6).repeat(40);
+const QUALITY_EPISODE_2 = String(7).repeat(40);
+const QUALITY_PACK = String(8).repeat(40);
+
 const PACK = infoHash(PACK_MAGNET);
 const REDIRECT = infoHash(REDIRECT_MAGNET);
 const EPISODE = infoHash(EPISODE_TORRENT);
@@ -103,6 +121,19 @@ magnetFiles[PACK] = [
   { path: 'Test.Show.S01/info.nfo', length: 1 },
 ];
 magnetFiles[REDIRECT] = [{ path: 'Other.Show.S09E09.mkv', length: 50 }];
+magnetFiles[QUALITY_720] = [
+  { path: 'Quality.Show.S05E01.720p.mkv', length: 50 },
+];
+magnetFiles[QUALITY_1080] = [
+  { path: 'Quality.Show.S05E01.1080p.mkv', length: 100 },
+];
+magnetFiles[QUALITY_EPISODE_2] = [
+  { path: 'Quality.Show.S05E02.1080p.mkv', length: 100 },
+];
+magnetFiles[QUALITY_PACK] = [1, 2, 3].map((episode) => ({
+  path: `Quality.Show.S05/Quality.Show.S05E0${episode}.1080p.mkv`,
+  length: 100,
+}));
 
 const item = (title: string, link: string, seeders: number) => `<item>
   <title>${title}</title>
@@ -117,8 +148,11 @@ function startIndexer(): Promise<{
   server: Server;
   url: string;
   requests: URL[];
+  /** Releases that appear after the indexer was started, as their items */
+  added: string[];
 }> {
   const requests: URL[] = [];
+  const added: string[] = [];
 
   const server = createServer((req, res) => {
     const url = new URL(req.url, 'http://localhost');
@@ -152,6 +186,9 @@ function startIndexer(): Promise<{
       ${item('Test.Show.S01E03.1080p.WEB-GRP', `${origin}/dl/broken`, 20)}
       ${item('Test.Movie.2021.1080p.WEB-GRP', `${origin}/dl/movie`, 15)}
       ${item('Test.Movie.2.2024.1080p.WEB-GRP', `${origin}/dl/broken`, 15)}
+      ${item(QUALITY_RELEASES.episode720, qualityMagnet(5), 30)}
+      ${item(QUALITY_RELEASES.episode1080, qualityMagnet(6), 20)}
+      ${added.join('')}
     </channel></rss>`);
   });
 
@@ -161,6 +198,7 @@ function startIndexer(): Promise<{
         server,
         url: `http://localhost:${(server.address() as AddressInfo).port}/torznab/`,
         requests,
+        added,
       }),
     ),
   );
@@ -360,6 +398,20 @@ describe('Series downloads (e2e)', () => {
           season_number,
           episodes: [1, 2, 3].map((episode_number) => ({ episode_number })),
         })),
+      } as any),
+    );
+    await em().insert(
+      SeriesMetadata,
+      SeriesMetadata.from({
+        id: Number(QUALITY_ID),
+        name: 'Quality Show',
+        first_air_date: '2021-01-01',
+        seasons: [
+          {
+            season_number: 5,
+            episodes: [1, 2, 3].map((episode_number) => ({ episode_number })),
+          },
+        ],
       } as any),
     );
     await em().insert(
@@ -1767,6 +1819,252 @@ describe('Series downloads (e2e)', () => {
     expect(await getMovieStatus()).toMatchObject({
       requested: false,
       onDisk: false,
+    });
+  });
+
+  describe('with a quality profile as the source', () => {
+    const qualityUrl = `/me/requests/series/${QUALITY_ID}`;
+    const HD = {
+      id: 'hd',
+      name: 'HD',
+      resolutions: [1080, 720],
+      prefer: 'resolution',
+      codec: 'any',
+      acceptsHdr: false,
+      maxEpisodeBytes: null,
+      maxMovieBytes: null,
+      minSeeders: 5,
+      indexerIds: null,
+      rejectedWords: [],
+      waitHours: 0,
+    };
+
+    const saveQualityProfile = (qualityProfile: Record<string, unknown>) =>
+      api('put', `/indexers/quality-profiles/${qualityProfile.id}`)
+        .send(qualityProfile)
+        .expect(200);
+    const selectQualityProfile = (
+      target: string,
+      { user = admin, qualityProfileId = 'hd', status = 200 } = {},
+    ) =>
+      api('put', `${qualityUrl}/sources/${target}`, user)
+        .send({ qualityProfileId })
+        .expect(status);
+    const requestEpisodes = (episodes: number[], user = admin) =>
+      api('put', qualityUrl, user)
+        .send({
+          episodes: episodes.map((episode) => ({ season: 5, episode })),
+          requested: true,
+        })
+        .expect(200);
+    const getDocument = (user = admin): Promise<SeriesRequestsDto> =>
+      api('get', qualityUrl, user)
+        .expect(200)
+        .then((res) => res.body);
+    /** The source of a season (episode 0) or an episode of the fifth season, as the document has it */
+    const sourceOf = async (episode: number, user = admin) =>
+      (await getDocument(user)).sources.find((s) => s.episode === episode);
+    /** How the request of an episode is fulfilled, when its fulfilment says anything of it */
+    const fulfilmentOf = async (episode: number, user = admin) => {
+      const { requests, fulfilments } = await getDocument(user);
+      const request = requests.find((r) => r.episode === episode);
+
+      return fulfilments.find((f) => f.requestId === request.id)?.status;
+    };
+    const qualityFile = (episode: number, hash: string) =>
+      `Quality Show (2021) [tmdbid-${QUALITY_ID}]/Season 5/Quality Show - S05E0${episode} - ${version(hash)}.mkv`;
+    const qualityFiles = () =>
+      libraryFiles().filter((file) => file.startsWith('Quality Show'));
+
+    it('downloads what the quality profile selects for an episode, once for the users who share it', async () => {
+      await saveQualityProfile(HD);
+      await selectQualityProfile('seasons/5/episodes/1', {
+        qualityProfileId: 'gone',
+        status: 404,
+      });
+      await api('put', `${qualityUrl}/sources/seasons/5/episodes/1`)
+        .send({ qualityProfileId: 'hd', releaseId: 'release' })
+        .expect(400);
+      await api('put', `${qualityUrl}/sources/seasons/5`)
+        .send({ mediaFileId: 'file' })
+        .expect(400);
+
+      // Selected, and not searched for until a request wants it
+      await selectQualityProfile('seasons/5/episodes/1');
+      await settle();
+      expect((await getDocument()).sources).toEqual([
+        { season: 5, episode: 1, qualityProfileId: 'hd' },
+      ]);
+      expect(await em().count(QualityProfileRelease, {})).toBe(0);
+
+      await selectQualityProfile('seasons/5/episodes/1', { user: viewer });
+      await requestEpisodes([1]);
+      await requestEpisodes([1], viewer);
+      await settle();
+
+      // The higher resolution, with fewer seeders
+      const selected = {
+        infoHash: QUALITY_1080,
+        title: QUALITY_RELEASES.episode1080,
+        indexer: 'Fake',
+        size: 1000,
+      };
+      for (const user of [admin, viewer]) {
+        expect(await sourceOf(1, user)).toEqual({
+          season: 5,
+          episode: 1,
+          qualityProfileId: 'hd',
+          qualityProfileRelease: {
+            release: selected,
+            searchedAt: expect.any(String),
+            rejectedInfoHashes: [],
+          },
+        });
+        expect(await fulfilmentOf(1, user)).toBe('downloading');
+      }
+      expect(await em().count(QualityProfileRelease, {})).toBe(1);
+      expect(engine.running(QUALITY_720)).toBeUndefined();
+      expect(engine.running(QUALITY_1080).wanted).toEqual([0]);
+      expect(
+        await em().find(TorrentItem, { torrentHash: QUALITY_1080 }),
+      ).toHaveLength(1);
+      expect(
+        await em().find(LogEntry, { type: LogType.ReleaseSelected }),
+      ).toMatchObject([
+        {
+          message: `"${QUALITY_RELEASES.episode1080}" was selected for S5E1 of series ${QUALITY_ID}, of 2 releases, 2 of them accepted`,
+          data: { qualityProfileId: 'hd', infoHash: QUALITY_1080 },
+        },
+      ]);
+
+      engine.running(QUALITY_1080).download(0);
+      await settle();
+      expect(qualityFiles()).toEqual([qualityFile(1, QUALITY_1080)]);
+      expect(await fulfilmentOf(1)).toBe('fulfilled');
+      expect(await fulfilmentOf(1, viewer)).toBe('fulfilled');
+    });
+
+    it('has a request wait while the quality profile accepts nothing, and looks again when the quality profile is edited and every night', async () => {
+      await selectQualityProfile('seasons/5/episodes/2');
+      await requestEpisodes([2]);
+      await settle();
+
+      // Searched, and nothing found
+      expect(await sourceOf(2)).toEqual({
+        season: 5,
+        episode: 2,
+        qualityProfileId: 'hd',
+        qualityProfileRelease: {
+          searchedAt: expect.any(String),
+          rejectedInfoHashes: [],
+        },
+      });
+      expect(await fulfilmentOf(2)).toBeUndefined();
+
+      // A release the quality profile rejects changes nothing
+      indexer.added.push(item(QUALITY_RELEASES.episode2, qualityMagnet(7), 3));
+      await app.get(ReleaseSelectionService).selectWaitingReleases();
+      await settle();
+      expect((await sourceOf(2)).qualityProfileRelease.release).toBeUndefined();
+      expect(engine.running(QUALITY_EPISODE_2)).toBeUndefined();
+
+      // Edited to accept it: what waits is looked at again, what was selected stays
+      await saveQualityProfile({ ...HD, minSeeders: 1, resolutions: [1080] });
+      await settle();
+      expect((await sourceOf(2)).qualityProfileRelease.release).toMatchObject({
+        infoHash: QUALITY_EPISODE_2,
+      });
+      expect((await sourceOf(1)).qualityProfileRelease.release).toMatchObject({
+        infoHash: QUALITY_1080,
+      });
+      expect(await fulfilmentOf(2)).toBe('downloading');
+      expect(engine.running(QUALITY_EPISODE_2).wanted).toEqual([0]);
+      await saveQualityProfile(HD);
+    });
+
+    it('rejects the release a quality profile selected and downloads the next, for everyone', async () => {
+      const reject = (target: string, user = admin) =>
+        api('post', `${qualityUrl}/sources/${target}/reject-release`, user);
+
+      // Nothing is selected for the season, which has no source
+      await reject('seasons/5').expect(400);
+      await reject('seasons/5/episodes/1', viewer).expect(200);
+      // The requests keep the files they have until the next release is selected
+      expect(await fulfilmentOf(1)).toBe('fulfilled');
+      await settle();
+
+      for (const user of [admin, viewer]) {
+        expect((await sourceOf(1, user)).qualityProfileRelease).toMatchObject({
+          release: {
+            infoHash: QUALITY_720,
+            title: QUALITY_RELEASES.episode720,
+          },
+          rejectedInfoHashes: [QUALITY_1080],
+        });
+        // The release of an episode replaces the file the request has
+        expect(await fulfilmentOf(1, user)).toBe('downloading');
+      }
+      expect(engine.running(QUALITY_720).wanted).toEqual([0]);
+      expect(
+        await em().find(LogEntry, { type: LogType.ReleaseRejected }),
+      ).toMatchObject([
+        {
+          message: `"${QUALITY_RELEASES.episode1080}" was skipped for S5E1 of series ${QUALITY_ID}`,
+          data: { infoHash: QUALITY_1080, userId: viewer.id },
+        },
+      ]);
+
+      engine.running(QUALITY_720).download(0);
+      await settle();
+      expect(await fulfilmentOf(1)).toBe('fulfilled');
+      expect(qualityFiles()).toContain(qualityFile(1, QUALITY_720));
+
+      // Nothing else is accepted: the requests wait, with the files they have
+      await reject('seasons/5/episodes/1').expect(200);
+      await settle();
+      expect((await sourceOf(1)).qualityProfileRelease).toMatchObject({
+        rejectedInfoHashes: [QUALITY_1080, QUALITY_720],
+      });
+      expect((await sourceOf(1)).qualityProfileRelease.release).toBeUndefined();
+      expect(await fulfilmentOf(1)).toBe('fulfilled');
+    });
+
+    it('selects a season pack for the quality profile of a season, and nothing else', async () => {
+      await selectQualityProfile('seasons/5');
+      await requestEpisodes([3]);
+      await settle();
+
+      // No season pack is out: the release of an episode is not selected for the season
+      expect(await sourceOf(0)).toMatchObject({
+        qualityProfileId: 'hd',
+        qualityProfileRelease: { rejectedInfoHashes: [] },
+      });
+      expect((await sourceOf(0)).qualityProfileRelease.release).toBeUndefined();
+      expect(await fulfilmentOf(3)).toBeUndefined();
+
+      indexer.added.push(item(QUALITY_RELEASES.pack, qualityMagnet(8), 50));
+      await app.get(ReleaseSelectionService).selectWaitingReleases();
+      await settle();
+      expect((await sourceOf(0)).qualityProfileRelease.release).toMatchObject({
+        infoHash: QUALITY_PACK,
+      });
+      // Only the episode that goes by the season: the others have their own sources
+      expect(engine.running(QUALITY_PACK).wanted).toEqual([2]);
+      expect(await fulfilmentOf(3)).toBe('downloading');
+    });
+
+    it('deletes the sources of a quality profile with it', async () => {
+      await api('delete', '/indexers/quality-profiles/hd').expect(200);
+      await settle();
+
+      for (const user of [admin, viewer]) {
+        expect((await getDocument(user)).sources).toEqual([]);
+      }
+      expect(await em().count(QualityProfileRelease, {})).toBe(0);
+      // A request keeps the file it has, and lets go of what it waited for
+      expect(await fulfilmentOf(1)).toBe('fulfilled');
+      expect(await fulfilmentOf(3)).toBeUndefined();
+      expect(engine.running(QUALITY_PACK)).toBeUndefined();
     });
   });
 });

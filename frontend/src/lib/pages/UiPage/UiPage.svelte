@@ -59,6 +59,7 @@
 		ExclamationTriangle,
 		File,
 		Heart,
+		MagnifyingGlass,
 		Plus,
 		Trash,
 		Video
@@ -168,6 +169,36 @@
 		type: 'error'
 	};
 	const ON_DISK: StatusTag = { label: 'On disk', icon: File, type: 'secondary' };
+	// A request whose quality profile has selected no release yet
+	const SEARCHING: StatusTag = { label: 'Searching', icon: MagnifyingGlass, type: 'progress' };
+	const WAITING_FOR_BETTER: StatusTag = {
+		label: 'Waiting for 1080p · 4h',
+		shortLabel: '4h',
+		icon: Clock,
+		type: 'default'
+	};
+	const AIRS: StatusTag = { label: 'Airs in 2d', shortLabel: '2d', icon: Clock, type: 'secondary' };
+	const WAITING: StatusTag = { label: 'Waiting for release', icon: Clock, type: 'default' };
+	const WAITING_FOR_PACK: StatusTag = {
+		label: 'Waiting for a season pack',
+		icon: Clock,
+		type: 'default'
+	};
+	const NO_MATCH: StatusTag = { label: 'No match', icon: ExclamationTriangle, type: 'error' };
+	const WAITING_ROWS: { title: string; statusTags: MediaStatusTags }[] = [
+		{ title: 'S2E1 - The indexers are yet to be searched', statusTags: { primary: SEARCHING } },
+		{
+			title: 'S2E2 - A lesser release is out, a better one is waited for',
+			statusTags: { primary: WAITING_FOR_BETTER, secondary: ON_DISK }
+		},
+		{ title: 'S2E3 - Nothing is accepted yet', statusTags: { primary: WAITING } },
+		{ title: 'S2E4 - Not aired', statusTags: { primary: AIRS } },
+		{
+			title: 'S2E5 - From the quality profile of the season',
+			statusTags: { primary: WAITING_FOR_PACK }
+		},
+		{ title: 'S2E6 - Aired over a week ago, nothing accepted', statusTags: { primary: NO_MATCH } }
+	];
 	const CLEANUP: StatusTag = {
 		label: 'Deleted in 6h',
 		shortLabel: '6h',
@@ -307,7 +338,8 @@
 		managed: true,
 		infoHash: '0a1b2c3d'
 	};
-	let sourceSelected = $state(true);
+	/** What is selected in the source list: a torrent, the first quality profile with what it selected, or nothing */
+	let sourceSelection: 'torrent' | 'quality-profile' | undefined = $state('quality-profile');
 
 	function openSelectDialog() {
 		createModal(SelectDialog, {
@@ -658,6 +690,16 @@
 					onEnter={scroll}
 				/>
 			{/each}
+			{#each WAITING_ROWS as row (row.title)}
+				<RequestRow
+					{...row}
+					subtitle="HD 1080p"
+					subtitleDimmed
+					checked
+					onOpen={() => createInfoNotification('Open', row.title)}
+					onEnter={scroll}
+				/>
+			{/each}
 			<ListRow
 				onSelect={() => (smallChecked = !smallChecked)}
 				onclick={() => (smallChecked = !smallChecked)}
@@ -910,13 +952,14 @@
 			</Container>
 			<div class="divider"></div>
 			<p class="body">
-				The source list of a season, an episode or a movie: what is selected, the quality profiles
-				with what each would select, the files on disk and the torrents.
+				The source list of a season, an episode or a movie: what is selected, what the selected
+				quality profile selected, the other quality profiles with what each would select, the files
+				on disk, and the torrents with what the quality profile in effect says of each.
 			</p>
 			<Container>
 				<SourceList
 					target="episode"
-					selection={sourceSelected
+					selection={sourceSelection === 'torrent'
 						? {
 								release: {
 									infoHash: 'selected',
@@ -925,17 +968,35 @@
 									size: 6.2 * GIGABYTE
 								}
 							}
-						: undefined}
+						: sourceSelection === 'quality-profile'
+							? {
+									qualityProfileId: 'hd',
+									qualityProfileRelease: {
+										release: {
+											infoHash: 'Some.Show.S01E03.1080p.WEB.h264-GROUP',
+											title: 'Some.Show.S01E03.1080p.WEB.h264-GROUP',
+											indexer: 'Indexer',
+											size: 1.9 * GIGABYTE
+										},
+										rejectedInfoHashes: ['Some.Show.S01E03.1080p.WEB.H265-OTHER']
+									}
+								}
+							: undefined}
 					files={[SOURCE_FILE]}
 					releases={{ data: SOURCE_RELEASES, isPending: false, error: null }}
 					qualityProfiles={QUALITY_PROFILES}
 					onServer={new Set(['Some.Show.S01E03.720p.WEB.h264-GROUP'])}
 					onSelectRelease={(release) => {
 						createInfoNotification('Select', release.title);
-						sourceSelected = true;
+						sourceSelection = 'torrent';
 					}}
 					onSelectFile={(file) => createInfoNotification('Select', file.fileName)}
-					onClear={() => (sourceSelected = false)}
+					onSelectQualityProfile={(qualityProfile) => {
+						createInfoNotification('Select', qualityProfile.name);
+						sourceSelection = 'quality-profile';
+					}}
+					onRejectRelease={() => createInfoNotification('Try another release')}
+					onClear={() => (sourceSelection = undefined)}
 				/>
 			</Container>
 		</div>

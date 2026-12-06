@@ -3,7 +3,8 @@
 		MediaFileDto,
 		QualityProfileDto,
 		ReleaseDto,
-		RequestSourceDto
+		RequestSourceDto,
+		SelectedReleaseDto
 	} from '$lib/apis/reiverr/reiverr.openapi';
 	import ListRow from '$lib/components/ListRow.svelte';
 	import { describeQualityProfile, describeSelection } from '$lib/quality-profile';
@@ -17,6 +18,8 @@
 		target: 'season' | 'episode' | 'movie';
 		/** The source that is selected for the target itself */
 		selection: RequestSourceDto | undefined;
+		/** For an episode without a source of its own: the source of its season, which its requests go by */
+		seasonSource?: RequestSourceDto | undefined;
 		/** The files of the episode or the movie in the library, which a request can have in place of a torrent */
 		files: MediaFileDto[];
 		/** The search of the indexers for the target */
@@ -26,16 +29,20 @@
 		onServer: Set<string>;
 		/** TMDB's dates say the episode, or the season as a whole, has not aired. Only words the texts */
 		notAired?: boolean;
-		/** The list takes the focus as it mounts and as its rows arrive: at the selected source, else at the first file, else at the first torrent */
+		/** The list takes the focus as it mounts and as its rows arrive: at the selected source, else at the first quality profile, else at the first file, else at the first torrent */
 		focusOnMount?: boolean;
 		onSelectRelease: (release: ReleaseDto) => void;
 		onSelectFile: (file: MediaFileDto) => void;
+		onSelectQualityProfile: (qualityProfile: QualityProfileDto) => void;
+		/** Rejects the release the selected quality profile selected, which has it select another */
+		onRejectRelease: () => void;
 		onClear: () => void;
 	}
 
 	let {
 		target,
 		selection,
+		seasonSource = undefined,
 		files,
 		releases,
 		qualityProfiles,
@@ -44,6 +51,8 @@
 		focusOnMount = false,
 		onSelectRelease,
 		onSelectFile,
+		onSelectQualityProfile,
+		onRejectRelease,
 		onClear
 	}: Props = $props();
 
@@ -57,23 +66,58 @@
 	let otherFiles = $derived(files.filter((file) => file !== selectedFile));
 	let otherReleases = $derived(releaseList.filter((release) => release !== selectedRelease));
 
+	const qualityProfileOf = (source: RequestSourceDto | undefined) =>
+		qualityProfiles.find(({ id }) => id === source?.qualityProfileId);
+	let selectedQualityProfile = $derived(qualityProfileOf(selection));
+	let otherQualityProfiles = $derived(
+		qualityProfiles.filter((qualityProfile) => qualityProfile !== selectedQualityProfile)
+	);
+	// What the selected quality profile selected for the target, which every user of it there shares
+	let qualityProfileRelease = $derived(selection?.qualityProfileRelease?.release);
+	// The quality profile the requests go by, whose verdicts the torrents show
+	let qualityProfileInEffect = $derived(qualityProfileOf(selection ?? seasonSource));
+	let rejectedInfoHashes = $derived(selection?.qualityProfileRelease?.rejectedInfoHashes ?? []);
+
 	const releaseDetails = (release: ReleaseDto) =>
 		`${release.seeders} seeders · ${release.peers} peers · ${formatSize(release.size)} · ${release.indexer}`;
 	const fileDetails = (file: MediaFileDto) =>
 		`${formatSize(file.size)} · ${file.infoHash ? 'On disk' : 'External'}`;
-	// The selected release as it was picked, until the list that has it loads; a selected file that is gone says so
+	/** A release as it was selected, until the search that has it loads */
+	const selectedReleaseDetails = (selected: SelectedReleaseDto) => {
+		const release = releaseList.find((release) => release.infoHash === selected.infoHash);
+
+		return release ? releaseDetails(release) : `${formatSize(selected.size)} · ${selected.indexer}`;
+	};
+	// A selected file that is gone says so, and so does a quality profile that was deleted a moment ago
 	let selectedTitle = $derived(
-		selection?.release?.title ?? selectedFile?.fileName ?? 'File not in the library'
+		selection?.qualityProfileId
+			? (selectedQualityProfile?.name ?? 'Quality profile that was deleted')
+			: (selection?.release?.title ?? selectedFile?.fileName ?? 'File not in the library')
 	);
 	let selectedDetails = $derived(
-		selectedRelease
-			? releaseDetails(selectedRelease)
-			: selectedFile
-				? fileDetails(selectedFile)
-				: selection?.release
-					? `${formatSize(selection.release.size)} · ${selection.release.indexer}`
+		selectedQualityProfile
+			? describeQualityProfile(selectedQualityProfile)
+			: selection?.release
+				? selectedReleaseDetails(selection.release)
+				: selectedFile
+					? fileDetails(selectedFile)
 					: ''
 	);
+
+	/** What the quality profile the requests go by says of a release, when it has something to say */
+	function verdictNote(release: ReleaseDto): { note?: string; noteDimmed?: boolean } {
+		if (!!release.infoHash && rejectedInfoHashes.includes(release.infoHash)) {
+			return { note: 'Skipped by a user', noteDimmed: true };
+		}
+
+		const verdict = release.verdicts.find(
+			(verdict) => verdict.qualityProfileId === qualityProfileInEffect?.id
+		);
+		if (verdict && !verdict.accepted) return { note: verdict.reason, noteDimmed: true };
+		if (!!release.infoHash && onServer.has(release.infoHash)) return { note: 'On server' };
+
+		return verdict ? { note: `Accepted by ${qualityProfileInEffect?.name}` } : {};
+	}
 
 	const errorMessage = (e: any): string => e?.response?.data?.message ?? e?.message ?? String(e);
 </script>
@@ -85,6 +129,8 @@
 	extra?: string;
 	/** Shown at the edge until the row is focused or hovered */
 	note?: string;
+	/** The note says why the row is not what the quality profile would select */
+	noteDimmed?: boolean;
 	/** Marks the row as the selected one, in place of a note */
 	selected?: boolean;
 	/** What selecting the row does, shown when it is focused or hovered */
@@ -113,7 +159,8 @@
 							flex: !hasFocus || !row.action,
 							hidden: hasFocus && row.action,
 							'text-primary-500': row.selected,
-							'text-secondary-300': !row.selected
+							'text-secondary-300': !row.selected && !row.noteDimmed,
+							'text-secondary-500': !row.selected && row.noteDimmed
 						})}
 					>
 						{#if row.selected}
@@ -154,16 +201,32 @@
 		})}
 	</div>
 {/if}
-{#if qualityProfiles.length}
+{#if qualityProfileRelease}
+	<div class="text-lg font-semibold text-secondary-400 mb-4">
+		Selected by {selectedQualityProfile?.name ?? 'the quality profile'}
+	</div>
+	<div class="mb-8">
+		{@render sourceRow({
+			title: qualityProfileRelease.title,
+			details: selectedReleaseDetails(qualityProfileRelease),
+			action: 'Try another release',
+			onSelect: onRejectRelease
+		})}
+	</div>
+{/if}
+{#if otherQualityProfiles.length}
 	<div class="text-lg font-semibold text-secondary-400 mb-4">Quality profiles</div>
 	<div class="space-y-4 mb-8">
-		{#each qualityProfiles as qualityProfile (qualityProfile.id)}
+		{#each otherQualityProfiles as qualityProfile, index (qualityProfile.id)}
 			{@render sourceRow({
 				title: qualityProfile.name,
 				details: describeQualityProfile(qualityProfile),
 				extra: releases.data
 					? describeSelection(qualityProfile, releases.data, target, notAired)
-					: undefined
+					: undefined,
+				action: 'Select',
+				focusOnMount: focusOnMount && index === 0 && !selection,
+				onSelect: () => onSelectQualityProfile(qualityProfile)
 			})}
 		{/each}
 	</div>
@@ -176,13 +239,13 @@
 				title: file.fileName,
 				details: fileDetails(file),
 				action: 'Select',
-				focusOnMount: focusOnMount && index === 0 && !selection,
+				focusOnMount: focusOnMount && index === 0 && !selection && !otherQualityProfiles.length,
 				onSelect: () => onSelectFile(file)
 			})}
 		{/each}
 	</div>
 {/if}
-{#if selection || qualityProfiles.length || otherFiles.length}
+{#if selection || otherQualityProfiles.length || otherFiles.length}
 	<div class="text-lg font-semibold text-secondary-400 mb-4">
 		{target === 'season' ? 'Season packs' : 'Torrents'}
 	</div>
@@ -197,9 +260,14 @@
 			{@render sourceRow({
 				title: release.title,
 				details: releaseDetails(release),
-				note: !!release.infoHash && onServer.has(release.infoHash) ? 'On server' : undefined,
+				...verdictNote(release),
 				action: 'Select',
-				focusOnMount: focusOnMount && index === 0 && !files.length && !selection,
+				focusOnMount:
+					focusOnMount &&
+					index === 0 &&
+					!files.length &&
+					!selection &&
+					!otherQualityProfiles.length,
 				onSelect: () => onSelectRelease(release)
 			})}
 		{/each}

@@ -14,6 +14,7 @@
 	import { PLATFORM_WEB } from '$lib/constants';
 	import { playMovie } from '$lib/play-media';
 	import { downloadsQueries } from '$lib/queries/downloads.queries';
+	import { indexersQueries } from '$lib/queries/indexers.queries';
 	import { libraryQueries } from '$lib/queries/library.queries';
 	import { metadataQueries } from '$lib/queries/metadata.queries';
 	import { usePageQuery } from '$lib/queries/page-query';
@@ -47,6 +48,7 @@
 	const requests = usePageQuery(() => requestsQueries.movie(id));
 	const mediaFiles = usePageQuery(() => libraryQueries.movieMediaFiles(id));
 	const torrents = usePageQuery(() => downloadsQueries.movieTorrents(id));
+	const qualityProfiles = usePageQuery(() => indexersQueries.qualityProfiles());
 
 	// A failure is reported once per failure streak
 	let statusFailed = false;
@@ -123,7 +125,9 @@
 		getMovieRequestStatus({
 			requests: requests.data,
 			mediaFiles: mediaFiles.data,
-			torrents: torrents.data
+			torrents: torrents.data,
+			qualityProfiles: qualityProfiles.data,
+			tmdbMovie: tmdbMovie.data
 		})
 	);
 	let inMyList = $derived(userData.data?.inMyList ?? false);

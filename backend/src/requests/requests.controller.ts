@@ -91,27 +91,14 @@ export class RequestsController {
   @ApiOkResponse({
     type: SuccessResponseDto,
     description:
-      'Makes a release the torrent the request of the user for the movie downloads from, or a file in the library what it has',
+      'Makes a release the torrent the request of the user for the movie downloads from, a quality profile what selects that release, or a file in the library what the request has',
   })
   async setMovieSource(
     @GetAuthUser() user: User,
     @Param('tmdbId') tmdbId: string,
     @Body() body: SetRequestSourceDto,
   ): Promise<SuccessResponseDto> {
-    const target = movieTarget(user.id, tmdbId);
-    const hasRelease = typeof body?.releaseId === 'string';
-    const hasFile = typeof body?.mediaFileId === 'string';
-    if (hasRelease === hasFile) {
-      throw new BadRequestException(
-        'Expected { releaseId } or { mediaFileId }',
-      );
-    }
-
-    if (hasRelease) {
-      await this.requestSourcesService.selectRelease(target, body.releaseId);
-    } else {
-      await this.requestSourcesService.selectFile(target, body.mediaFileId);
-    }
+    await this.selectSource(movieTarget(user.id, tmdbId), body);
 
     return { success: true };
   }
@@ -120,7 +107,7 @@ export class RequestsController {
   @ApiOkResponse({
     type: SuccessResponseDto,
     description:
-      'Forgets the torrent or the file the user selected for the movie',
+      'Forgets the torrent, the quality profile or the file the user selected for the movie',
   })
   async clearMovieSource(
     @GetAuthUser() user: User,
@@ -190,7 +177,7 @@ export class RequestsController {
   @ApiOkResponse({
     type: SuccessResponseDto,
     description:
-      'Makes a release the torrent the requests of the user for the season download from',
+      'Makes a release the torrent the requests of the user for the season download from, or a quality profile what selects a season pack for them',
   })
   async setSeasonSource(
     @GetAuthUser() user: User,
@@ -198,14 +185,12 @@ export class RequestsController {
     @Param('season', ParseIntPipe) season: number,
     @Body() body: SetRequestSourceDto,
   ): Promise<SuccessResponseDto> {
-    if (typeof body?.releaseId !== 'string' || body.mediaFileId !== undefined) {
-      throw new BadRequestException('Expected { releaseId }');
+    if (body?.mediaFileId !== undefined) {
+      throw new BadRequestException(
+        'Expected { releaseId } or { qualityProfileId }',
+      );
     }
-
-    await this.requestSourcesService.selectRelease(
-      seriesTarget(user.id, tmdbId, season, 0),
-      body.releaseId,
-    );
+    await this.selectSource(seriesTarget(user.id, tmdbId, season, 0), body);
 
     return { success: true };
   }
@@ -213,7 +198,8 @@ export class RequestsController {
   @Delete('series/:tmdbId/sources/seasons/:season')
   @ApiOkResponse({
     type: SuccessResponseDto,
-    description: 'Forgets the torrent the user selected for the season',
+    description:
+      'Forgets the torrent or the quality profile the user selected for the season',
   })
   async clearSeasonSource(
     @GetAuthUser() user: User,
@@ -231,7 +217,7 @@ export class RequestsController {
   @ApiOkResponse({
     type: SuccessResponseDto,
     description:
-      'Makes a release the torrent the requests of the user for the episode download from, or a file in the library what they have',
+      'Makes a release the torrent the requests of the user for the episode download from, a quality profile what selects that release, or a file in the library what the requests have',
   })
   async setEpisodeSource(
     @GetAuthUser() user: User,
@@ -241,20 +227,10 @@ export class RequestsController {
     @Body() body: SetRequestSourceDto,
   ): Promise<SuccessResponseDto> {
     if (episode < 1) throw new BadRequestException('Invalid episode');
-    const target = seriesTarget(user.id, tmdbId, season, episode);
-    const hasRelease = typeof body?.releaseId === 'string';
-    const hasFile = typeof body?.mediaFileId === 'string';
-    if (hasRelease === hasFile) {
-      throw new BadRequestException(
-        'Expected { releaseId } or { mediaFileId }',
-      );
-    }
-
-    if (hasRelease) {
-      await this.requestSourcesService.selectRelease(target, body.releaseId);
-    } else {
-      await this.requestSourcesService.selectFile(target, body.mediaFileId);
-    }
+    await this.selectSource(
+      seriesTarget(user.id, tmdbId, season, episode),
+      body,
+    );
 
     return { success: true };
   }
@@ -263,7 +239,7 @@ export class RequestsController {
   @ApiOkResponse({
     type: SuccessResponseDto,
     description:
-      'Forgets the torrent or the file the user selected for the episode',
+      'Forgets the torrent, the quality profile or the file the user selected for the episode',
   })
   async clearEpisodeSource(
     @GetAuthUser() user: User,
@@ -277,6 +253,34 @@ export class RequestsController {
     );
 
     return { success };
+  }
+
+  /** Selects the one source the body names for the target */
+  private selectSource(
+    target: SelectionTarget,
+    body: SetRequestSourceDto,
+  ): Promise<void> {
+    const { releaseId, mediaFileId, qualityProfileId } = body ?? {};
+    const given = [releaseId, mediaFileId, qualityProfileId].filter(
+      (id) => id !== undefined,
+    );
+    if (given.length !== 1 || typeof given[0] !== 'string') {
+      throw new BadRequestException(
+        'Expected one of { releaseId }, { mediaFileId } and { qualityProfileId }',
+      );
+    }
+
+    if (releaseId !== undefined) {
+      return this.requestSourcesService.selectRelease(target, releaseId);
+    }
+    if (mediaFileId !== undefined) {
+      return this.requestSourcesService.selectFile(target, mediaFileId);
+    }
+
+    return this.requestSourcesService.selectQualityProfile(
+      target,
+      qualityProfileId,
+    );
   }
 }
 

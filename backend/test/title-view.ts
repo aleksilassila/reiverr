@@ -28,7 +28,7 @@ export interface MediaView {
 }
 
 const hasSource = (source: RequestSourceDto | undefined) =>
-  !!source?.release || !!source?.mediaFileId;
+  !!source?.release || !!source?.mediaFileId || !!source?.qualityProfileId;
 
 function statusOf(
   request: MediaRequestDto | undefined,

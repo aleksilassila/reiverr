@@ -17,7 +17,7 @@ export class MovieRequestRuleDto extends PickType(RequestRule, [
   'keepWatchedHours',
 ]) {}
 
-/** A release as a user picked it, which downloads gets when a request needs it */
+/** A release as a user picked it or a quality profile selected it, which downloads gets when a request needs it */
 export class SelectedReleaseDto {
   @ApiProperty()
   infoHash: string;
@@ -32,9 +32,45 @@ export class SelectedReleaseDto {
   size: number;
 }
 
+/** What a quality profile selected for a season, an episode or a movie so far: the row of the server, shared by the users of the quality profile */
+export class QualityProfileReleaseDto {
+  @ApiProperty({
+    type: SelectedReleaseDto,
+    required: false,
+    description:
+      'The release the quality profile selected. Without it, the requests wait for one',
+  })
+  release?: SelectedReleaseDto;
+
+  @ApiProperty({
+    type: 'string',
+    format: 'date-time',
+    required: false,
+    description: 'The last search of the indexers for a release',
+  })
+  searchedAt?: Date;
+
+  @ApiProperty({
+    type: 'string',
+    format: 'date-time',
+    required: false,
+    description:
+      'Without a release: an accepted release is out, and one of the first resolution of the quality profile is waited for until then',
+  })
+  waitUntil?: Date;
+
+  @ApiProperty({
+    type: [String],
+    description:
+      'The info hashes of the releases that users skipped, which the quality profile does not select again',
+  })
+  rejectedInfoHashes: string[];
+}
+
 /**
- * What a user selected for a movie, a season or an episode: a release, or
- * for a movie or an episode a file in the library
+ * What a user selected for a movie, a season or an episode: a release, a
+ * quality profile that selects the release, or for a movie or an episode a
+ * file in the library
  */
 export class RequestSourceDto {
   @ApiProperty({
@@ -50,6 +86,20 @@ export class RequestSourceDto {
       'The id of the file in the library the user picked. The status of the request tells whether it is still there',
   })
   mediaFileId?: string;
+
+  @ApiProperty({
+    required: false,
+    description: 'The quality profile the user selected',
+  })
+  qualityProfileId?: string;
+
+  @ApiProperty({
+    type: QualityProfileReleaseDto,
+    required: false,
+    description:
+      'With a quality profile: what it selected for the season, the episode or the movie, once the indexers were searched for it',
+  })
+  qualityProfileRelease?: QualityProfileReleaseDto;
 }
 
 /** A source of a series: for a season (episode 0) or an episode */
@@ -121,7 +171,7 @@ export class UpdateSeriesRequestsDto {
   pinned?: boolean;
 }
 
-/** A release from an indexer search, or for an episode or a movie a file of it in the library */
+/** Exactly one of: a release from an indexer search, a quality profile, or for an episode or a movie a file of it in the library */
 export class SetRequestSourceDto {
   @ApiProperty({
     required: false,
@@ -134,4 +184,11 @@ export class SetRequestSourceDto {
     description: 'Id of a file of the episode or the movie in the library',
   })
   mediaFileId?: string;
+
+  @ApiProperty({
+    required: false,
+    description:
+      'Id of a quality profile, which selects a season pack for a season and the release of the episode or the movie for its own',
+  })
+  qualityProfileId?: string;
 }

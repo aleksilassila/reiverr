@@ -15,6 +15,7 @@
 	import { PLATFORM_WEB, TMDB_BACKDROP_SMALLEST } from '$lib/constants';
 	import { playEpisode } from '$lib/play-media';
 	import { downloadsQueries } from '$lib/queries/downloads.queries';
+	import { indexersQueries } from '$lib/queries/indexers.queries';
 	import { libraryQueries } from '$lib/queries/library.queries';
 	import { metadataQueries } from '$lib/queries/metadata.queries';
 	import { usePageQuery } from '$lib/queries/page-query';
@@ -48,6 +49,7 @@
 	const requests = usePageQuery(() => requestsQueries.series(id));
 	const mediaFiles = usePageQuery(() => libraryQueries.seriesMediaFiles(id));
 	const torrents = usePageQuery(() => downloadsQueries.seriesTorrents(id));
+	const qualityProfiles = usePageQuery(() => indexersQueries.qualityProfiles());
 	let series = $derived(tmdbSeries.data);
 	let episodesData = $derived(getEpisodeData(tmdbSeries.data, userData.data));
 
@@ -141,7 +143,9 @@
 	let requestsData = $derived({
 		requests: requests.data,
 		mediaFiles: mediaFiles.data,
-		torrents: torrents.data
+		torrents: torrents.data,
+		qualityProfiles: qualityProfiles.data,
+		tmdbSeries: series
 	});
 	let inMyList = $derived(userData.data?.inMyList ?? false);
 	$effect(() => {

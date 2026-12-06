@@ -16,11 +16,13 @@ import {
 } from '../common/common.dto.js';
 import { Transaction, transactional } from '../common/transaction.utils.js';
 import { EventsService } from '../events/events.service.js';
+import { QualityProfileTarget } from '../jobs/job-types.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { MetadataService } from '../metadata/metadata.service.js';
 import { hasEpisode } from '../metadata/metadata.utils.js';
 import { episodesInWatchOrder } from '../user-data/next-episode.js';
 import { PlayState } from '../user-data/play-state.entity.js';
+import { QualityProfileRelease } from './quality-profile-release.entity.js';
 import { RequestSource } from './request-source.entity.js';
 import { RequestRule } from './request-rule.entity.js';
 import { MediaRequest } from './request.entity.js';
@@ -32,9 +34,13 @@ import {
   SeriesIntentDto,
 } from './requests.dto.js';
 import {
+  findQualityProfileReleases,
+  findSourceInEffect,
   isActive,
   pairOf,
+  qualityProfileTargetOf,
   ResolvedSource,
+  toQualityProfileReleaseLookup,
   toResolvedSource,
   writeSource,
 } from './requests.utils.js';
@@ -63,15 +69,34 @@ type FileRequest = EpisodeRefDto & { file: FileToRequest };
 /** The rule of a user for a title, with nothing set when there is no row */
 type RuleRow = RequestRuleDto & Pair;
 
-/** A source as the clients get it: the release as it was picked, or the id of the file */
-const toRequestSourceDto = (source: RequestSource): RequestSourceDto => {
-  const resolved = toResolvedSource(source);
-  if (!resolved) return {};
-  if (resolved.kind === 'file') return { mediaFileId: resolved.mediaFileId };
+/**
+ * A source as the clients get it: the release as it was picked, the id of
+ * the file, or the quality profile with what it selected so far
+ */
+const toRequestSourceDto = (
+  source: RequestSource,
+  qualityProfileRelease?: QualityProfileRelease,
+): RequestSourceDto => {
+  const resolved = toResolvedSource(source, qualityProfileRelease);
+  if (resolved?.kind === 'file') return { mediaFileId: resolved.mediaFileId };
 
-  const { infoHash, title, indexer, size } = resolved.release;
+  const release = resolved && {
+    infoHash: resolved.release.infoHash,
+    title: resolved.release.title,
+    indexer: resolved.release.indexer,
+    size: resolved.release.size,
+  };
+  if (source.kind !== 'quality-profile') return release ? { release } : {};
 
-  return { release: { infoHash, title, indexer, size } };
+  return {
+    qualityProfileId: source.qualityProfileId,
+    qualityProfileRelease: qualityProfileRelease && {
+      release,
+      searchedAt: qualityProfileRelease.searchedAt ?? undefined,
+      waitUntil: qualityProfileRelease.waitUntil ?? undefined,
+      rejectedInfoHashes: qualityProfileRelease.rejectedInfoHashes,
+    },
+  };
 };
 
 /**
@@ -80,10 +105,13 @@ const toRequestSourceDto = (source: RequestSource): RequestSourceDto => {
  * as the user watches and whose keep settings delete the requests of the
  * episodes they have watched. Every change of a request, or of what its
  * source is, has the fulfilment look at the request again, through the job
- * `requests.reconcileBinding`, and tells the clients of the user that their
- * requests of the title changed. This is the intent: it knows nothing of
- * how a request is fulfilled, and imports nothing of the fulfilment, which
- * serves the documents of the title pages on top of it (`StatusService`).
+ * `requests.reconcileBinding`, has the release selection select a release
+ * for it when its source is a quality profile that has selected none,
+ * through the job `requests.selectRelease`, and tells the clients of the
+ * user that their requests of the title changed. This is the intent: it
+ * knows nothing of how a release is selected or a request fulfilled, and
+ * imports nothing of the two, which read it; the fulfilment serves the
+ * documents of the title pages on top of it (`StatusService`).
  *
  * The writers of this module apply the rule in their transaction. The
  * play states are written by user-data, which knows nothing of requests
@@ -169,14 +197,56 @@ export class RequestsService implements OnModuleInit {
     }
   }
 
-  /** Tells the fulfilment that requests changed, in the caller's transaction */
+  /**
+   * Tells the fulfilment that requests changed, in the caller's
+   * transaction, and the release selection of the ones that wait for their
+   * quality profile to select a release
+   */
   async reconcileBindingsLater(tx: Transaction, ids: string[]): Promise<void> {
     for (const requestId of new Set(ids)) {
       await this.jobs.enqueue(tx, 'requests.reconcileBinding', { requestId });
     }
+    await this.selectReleasesLater(tx, ids);
   }
 
-  /** A request with the source its user selected for it, for the fulfilment */
+  /**
+   * Has a release selected for the requests, of the ones given that exist,
+   * whose source is a quality profile source that is not resolved: for the
+   * target of the source, once however many requests resolve through it
+   */
+  private async selectReleasesLater(
+    tx: Transaction,
+    ids: string[],
+  ): Promise<void> {
+    if (!ids.length) return;
+
+    const requests = await tx.find(MediaRequest, { id: { $in: ids } });
+    for (const pair of uniquePairs(requests.map(pairOf))) {
+      const sources = await this.findSources(tx, pair);
+      const releaseOf = await findQualityProfileReleases(tx, pair, sources);
+
+      for (const request of requests) {
+        if (pairKey(request) !== pairKey(pair)) continue;
+
+        const source = findSourceInEffect(sources, request);
+        const isWaiting =
+          source?.kind === 'quality-profile' &&
+          !toResolvedSource(source, releaseOf(source));
+        if (isWaiting) {
+          await this.jobs.enqueue(
+            tx,
+            'requests.selectRelease',
+            qualityProfileTargetOf(source),
+          );
+        }
+      }
+    }
+  }
+
+  /**
+   * A request with the source its user selected for it, resolved, with the
+   * .torrent file of its release: for the fulfilment
+   */
   async readRequestWithSource(
     em: EntityManager,
     id: string,
@@ -193,14 +263,70 @@ export class RequestsService implements OnModuleInit {
       },
       { populate: ['torrentFile'] },
     );
-    const source =
-      sources.find(({ episode }) => episode === request.episode) ??
-      sources.find(({ episode }) => episode === 0);
+    const source = findSourceInEffect(sources, request);
+    const qualityProfileRelease =
+      source?.kind === 'quality-profile'
+        ? await em.findOne(
+            QualityProfileRelease,
+            qualityProfileTargetOf(source),
+            { populate: ['torrentFile'] },
+          )
+        : null;
 
     return {
       ...request,
-      source: source && toResolvedSource(source),
+      source:
+        source && toResolvedSource(source, qualityProfileRelease ?? undefined),
     };
+  }
+
+  /**
+   * The requests that resolve through the quality profile release of a
+   * target, of every user: those whose source in effect is a source of the
+   * quality profile for exactly the target. For a season these are the
+   * requests of the season whose episode has no source of its own.
+   */
+  async findRequestsResolvingThrough(
+    em: EntityManager,
+    target: QualityProfileTarget,
+  ): Promise<MediaRequest[]> {
+    const { qualityProfileId, mediaType, tmdbId, season, episode } = target;
+    const sources = await em.find(
+      RequestSource,
+      {
+        kind: 'quality-profile',
+        qualityProfileId,
+        mediaType,
+        tmdbId,
+        season,
+        episode,
+      },
+      { fields: ['userId'] },
+    );
+    if (!sources.length) return [];
+
+    const ofUsers = {
+      userId: { $in: sources.map((source) => source.userId) },
+      mediaType,
+      tmdbId,
+      season,
+    };
+    const isSeason = mediaType === MediaType.Series && episode === 0;
+    if (!isSeason) return em.find(MediaRequest, { ...ofUsers, episode });
+
+    const requests = await em.find(MediaRequest, ofUsers);
+    const ownSources = await em.find(
+      RequestSource,
+      { ...ofUsers, episode: { $ne: 0 } },
+      { fields: ['userId', 'episode'] },
+    );
+    const hasOwnSource = new Set(
+      ownSources.map((source) => `${source.userId}:${source.episode}`),
+    );
+
+    return requests.filter(
+      (request) => !hasOwnSource.has(`${request.userId}:${request.episode}`),
+    );
   }
 
   /**
@@ -218,19 +344,17 @@ export class RequestsService implements OnModuleInit {
       { userId, mediaType, tmdbId },
       { orderBy: { season: 'asc', episode: 'asc' } },
     );
-    const sources = await this.findSources(em, { userId, mediaType, tmdbId });
+    const pair = { userId, mediaType, tmdbId };
+    const sources = await this.findSources(em, pair);
+    const releaseOf = await findQualityProfileReleases(em, pair, sources);
 
     return requests.map((request) => {
-      const source =
-        sources.find(
-          ({ season, episode }) =>
-            season === request.season && episode === request.episode,
-        ) ??
-        sources.find(
-          ({ season, episode }) => season === request.season && episode === 0,
-        );
+      const source = findSourceInEffect(sources, request);
 
-      return { ...request, source: source && toResolvedSource(source) };
+      return {
+        ...request,
+        source: source && toResolvedSource(source, releaseOf(source)),
+      };
     });
   }
 
@@ -285,23 +409,21 @@ export class RequestsService implements OnModuleInit {
       const key = pairKey(source);
       sourcesByPairKey.set(key, [...(sourcesByPairKey.get(key) ?? []), source]);
     }
+    const releaseOf = toQualityProfileReleaseLookup(
+      await em.find(QualityProfileRelease, {}),
+    );
 
     return requests.map((request) => {
-      const sourcesOfPair = sourcesByPairKey.get(pairKey(request)) ?? [];
-      const source =
-        sourcesOfPair.find(
-          ({ season, episode }) =>
-            season === request.season && episode === request.episode,
-        ) ??
-        sourcesOfPair.find(
-          ({ season, episode }) => season === request.season && episode === 0,
-        );
+      const source = findSourceInEffect(
+        sourcesByPairKey.get(pairKey(request)) ?? [],
+        request,
+      );
 
       return {
         id: request.id,
         active: isActive({
           approved: request.approved,
-          source: source && toResolvedSource(source),
+          source: source && toResolvedSource(source, releaseOf(source)),
         }),
       };
     });
@@ -318,11 +440,16 @@ export class RequestsService implements OnModuleInit {
       sources: [source],
     } = await this.readRequestDtos(pair);
     const rule = await this.findRule(pair);
+    const releaseOf = await findQualityProfileReleases(
+      this.em,
+      pair,
+      source ? [source] : [],
+    );
 
     return {
       request,
       rule: { keepWatchedHours: rule?.keepWatchedHours ?? null },
-      source: source && toRequestSourceDto(source),
+      source: source && toRequestSourceDto(source, releaseOf(source)),
     };
   }
 
@@ -334,6 +461,7 @@ export class RequestsService implements OnModuleInit {
     const pair = { userId, mediaType: MediaType.Series, tmdbId };
     const { requests, sources } = await this.readRequestDtos(pair);
     const rule = await this.findRule(pair);
+    const releaseOf = await findQualityProfileReleases(this.em, pair, sources);
 
     return {
       requests,
@@ -346,7 +474,7 @@ export class RequestsService implements OnModuleInit {
       sources: sources.map((source) => ({
         season: source.season,
         episode: source.episode,
-        ...toRequestSourceDto(source),
+        ...toRequestSourceDto(source, releaseOf(source)),
       })),
     };
   }
@@ -489,6 +617,35 @@ export class RequestsService implements OnModuleInit {
   /** Deletes requests by id in the caller's transaction, as deleteWhere does */
   deleteRequests(tx: Transaction, ids: string[]): Promise<number> {
     return this.deleteWhere(tx, { id: { $in: ids } });
+  }
+
+  /**
+   * Deletes the sources of every user that are a quality profile, which is
+   * gone, in the caller's transaction. An episode falls back to the source
+   * of its season: the rule of every pair that had one is applied, and the
+   * fulfilment looks at the requests of the pair.
+   */
+  async forgetQualityProfile(
+    tx: Transaction,
+    qualityProfileId: string,
+  ): Promise<void> {
+    const ofQualityProfile = {
+      kind: 'quality-profile' as const,
+      qualityProfileId,
+    };
+    const sources = await tx.find(RequestSource, ofQualityProfile, {
+      fields: ['userId', 'mediaType', 'tmdbId'],
+    });
+    await tx.nativeDelete(RequestSource, ofQualityProfile);
+
+    for (const pair of uniquePairs(sources.map(pairOf))) {
+      await this.reconcileRequests(tx, pair);
+      const requests = await tx.find(MediaRequest, pair, { fields: ['id'] });
+      await this.reconcileBindingsLater(
+        tx,
+        requests.map((request) => request.id),
+      );
+    }
   }
 
   private async assertMovieExists(tmdbId: string): Promise<void> {

@@ -5,6 +5,7 @@ import { EventsService } from './events/events.service.js';
 import { JobsService } from './jobs/jobs.service.js';
 import { DeletionService } from './library/deletion.service.js';
 import { ScanService } from './library/scan.service.js';
+import { ReleaseSelectionService } from './requests/release-selection.service.js';
 import { RequestsService } from './requests/requests.service.js';
 import { ServerLogService } from './server-log/server-log.service.js';
 import { TitleStateService } from './user-data/title-state.service.js';
@@ -33,6 +34,9 @@ describe('AppService', () => {
       {
         reconcileAllRequests: step('requests'),
       } as unknown as RequestsService,
+      {
+        selectWaitingReleases: step('waiting releases'),
+      } as unknown as ReleaseSelectionService,
       { onCleanupHour: step('cleanup') } as unknown as DeletionService,
       { scanNightly: step('scans') } as unknown as ScanService,
       { purge: step('purge server log') } as unknown as ServerLogService,
@@ -49,7 +53,13 @@ describe('AppService', () => {
 
     await service(calls).onApplicationBootstrap();
 
-    expect(calls).toEqual(['requests', 'sweep', 'torrents', 'stamps']);
+    expect(calls).toEqual([
+      'requests',
+      'sweep',
+      'waiting releases',
+      'torrents',
+      'stamps',
+    ]);
   });
 
   it('boots without waiting for the stamps, and when they fail', async () => {
@@ -79,6 +89,7 @@ describe('AppService', () => {
       'purge jobs',
       'purge server log',
       'purge torrents',
+      'waiting releases',
       'stamps',
     ]);
   });
@@ -95,6 +106,6 @@ describe('AppService', () => {
     await expect(
       service(calls, { fails: ['cleanup', 'purge jobs'] }).nightly(),
     ).resolves.toBeUndefined();
-    expect(calls).toHaveLength(6);
+    expect(calls).toHaveLength(7);
   });
 });

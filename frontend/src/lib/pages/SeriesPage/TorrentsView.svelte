@@ -1,5 +1,9 @@
 <script lang="ts">
-	import type { MediaFileDto, ReleaseDto } from '$lib/apis/reiverr/reiverr.openapi';
+	import type {
+		MediaFileDto,
+		QualityProfileDto,
+		ReleaseDto
+	} from '$lib/apis/reiverr/reiverr.openapi';
 	import Container from '$lib/components/Container.svelte';
 	import FloatingIconButton from '$lib/components/FloatingIconButton.svelte';
 	import HeroTitleInfo from '$lib/components/HeroShowcase/HeroTitleInfo.svelte';
@@ -15,11 +19,12 @@
 	import {
 		clearSeriesSource,
 		episodeKey,
+		rejectSeriesRelease,
 		requestsQueries,
 		setSeriesSource
 	} from '$lib/queries/requests.queries';
 	import { confirmQuota, expectedBytes } from '$lib/quota';
-	import { getOnServer, heldFileOf } from '$lib/request-status';
+	import { getOnServer, heldFileOf, releaseOf } from '$lib/request-status';
 	import classNames from 'classnames';
 	import { Cross1 } from 'radix-icons-svelte';
 
@@ -50,9 +55,15 @@
 	);
 
 	let selection = $derived(requests?.sources.get(episodeKey(season, episode ?? 0)));
-	// An episode without a torrent of its own downloads from the season pack
-	let seasonPack = $derived(
-		episode === undefined ? undefined : requests?.sources.get(episodeKey(season, 0))
+	// An episode without a source of its own goes by the source of its season
+	let seasonSource = $derived(
+		episode === undefined || selection ? undefined : requests?.sources.get(episodeKey(season, 0))
+	);
+	let seasonQualityProfile = $derived(
+		qualityProfiles.data?.find(({ id }) => id === seasonSource?.qualityProfileId)
+	);
+	let seasonSourceName = $derived(
+		[seasonQualityProfile?.name, releaseOf(seasonSource)?.title].filter(Boolean).join(' · ')
 	);
 	// A request that has its file keeps it when another torrent is selected for the season
 	let kept = $derived(
@@ -62,7 +73,7 @@
 				requests?.sources.get(episodeKey(r.season, r.episode)) ??
 				requests?.sources.get(episodeKey(r.season, 0));
 
-			return file && file.infoHash !== selected?.release?.infoHash ? [file] : [];
+			return file && file.infoHash !== releaseOf(selected)?.infoHash ? [file] : [];
 		})
 	);
 	let keptTorrent = $derived(kept[0]?.infoHash ? torrents.data?.get(kept[0].infoHash) : undefined);
@@ -139,6 +150,23 @@
 		}
 	}
 
+	/** Nothing is asked of the quota: what the quality profile selects is known when it has */
+	async function selectQualityProfile(qualityProfile: QualityProfileDto) {
+		error = '';
+
+		await setSeriesSource(tmdbId, season, episode, { qualityProfileId: qualityProfile.id })
+			.then(() => componentStack.close())
+			.catch((e) => (error = errorMessage(e)));
+	}
+
+	async function rejectRelease() {
+		error = '';
+
+		await rejectSeriesRelease(tmdbId, season, episode)
+			.then(() => componentStack.close())
+			.catch((e) => (error = errorMessage(e)));
+	}
+
 	async function clear() {
 		error = '';
 
@@ -175,11 +203,14 @@
 		<HeroTitleInfo
 			title={name}
 			overview=""
-			properties={[{ label: episode === undefined ? 'Season packs' : 'Files and torrents' }]}
+			properties={[
+				...(qualityProfiles.data?.length ? [{ label: 'Quality profiles' }] : []),
+				{ label: episode === undefined ? 'Season packs' : 'Files and torrents' }
+			]}
 		/>
-		{#if seasonPack && !selection}
+		{#if seasonSource}
 			<div class="text-lg font-medium text-secondary-500 mt-4 line-clamp-1">
-				From the season pack: {seasonPack.release?.title}
+				{seasonSource.qualityProfileId ? 'From the season' : 'From the season pack'}: {seasonSourceName}
 			</div>
 		{/if}
 		{#if keptHint}
@@ -199,6 +230,7 @@
 		<SourceList
 			target={episode === undefined ? 'season' : 'episode'}
 			{selection}
+			{seasonSource}
 			files={fileList}
 			{releases}
 			qualityProfiles={qualityProfiles.data ?? []}
@@ -207,6 +239,8 @@
 			{notAired}
 			onSelectRelease={select}
 			onSelectFile={selectFile}
+			onSelectQualityProfile={selectQualityProfile}
+			onRejectRelease={rejectRelease}
 			onClear={clear}
 		/>
 	</div>

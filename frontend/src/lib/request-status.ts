@@ -1,6 +1,8 @@
 import type {
 	FulfilmentStatusDto,
 	MediaFileDto,
+	RequestSourceDto,
+	SelectedReleaseDto,
 	TorrentItemDto,
 	TorrentWithItemsDto
 } from '$lib/apis/reiverr/reiverr.openapi';
@@ -55,6 +57,17 @@ export function findDownload(
 		})
 		.sort((a, b) => progressOf(b.torrentItem) - progressOf(a.torrentItem))[0];
 }
+
+/** The release a source gives its requests: the one the user picked, or the one its quality profile selected, once it has */
+export const releaseOf = (source: RequestSourceDto | undefined): SelectedReleaseDto | undefined =>
+	source?.release ?? source?.qualityProfileRelease?.release;
+
+/**
+ * Whether a source is one for the requests of its target, as the server's download ahead goes
+ * by: a release, a file, and a quality profile also before it has selected a release
+ */
+export const hasSource = (source: RequestSourceDto | undefined): boolean =>
+	!!source?.release || !!source?.mediaFileId || !!source?.qualityProfileId;
 
 /** The file a request has */
 export function heldFileOf(

@@ -12,6 +12,7 @@
 	import { useComponentStack } from '$lib/components/StackRouter/stack-router.store';
 	import { PLATFORM_TV, TMDB_BACKDROP_SMALLEST } from '$lib/constants';
 	import { downloadsQueries } from '$lib/queries/downloads.queries';
+	import { indexersQueries } from '$lib/queries/indexers.queries';
 	import { libraryQueries } from '$lib/queries/library.queries';
 	import { metadataQueries } from '$lib/queries/metadata.queries';
 	import { usePageQuery } from '$lib/queries/page-query';
@@ -24,6 +25,7 @@
 	import { storageQueries } from '$lib/queries/storage.queries';
 	import { userDataQueries } from '$lib/queries/user-data.queries';
 	import { confirmQuota, expectedBytes } from '$lib/quota';
+	import { releaseOf } from '$lib/request-status';
 	import classNames from 'classnames';
 	import { ChevronDown, Cross1 } from 'radix-icons-svelte';
 	import SeasonItem from './SeasonItem.svelte';
@@ -49,7 +51,7 @@
 			key: 'keepNext',
 			name: 'Download ahead',
 			description:
-				'Choose how many episodes from the next unwatched one are requested as you watch. Only episodes with a selected torrent or file are requested.',
+				'Choose how many episodes from the next unwatched one are requested as you watch. Only episodes with a source are requested: a quality profile, a torrent or a file.',
 			options: [
 				{ label: 'Off', value: null },
 				{ label: 'Next episode', value: 1 },
@@ -89,10 +91,13 @@
 	const torrents = usePageQuery(() => downloadsQueries.seriesTorrents(tmdbId));
 	const storage = usePageQuery(() => storageQueries.user());
 	const userData = usePageQuery(() => userDataQueries.series(tmdbId));
+	const qualityProfiles = usePageQuery(() => indexersQueries.qualityProfiles());
 	let data = $derived({
 		requests: requests.data,
 		mediaFiles: mediaFiles.data,
-		torrents: torrents.data
+		torrents: torrents.data,
+		qualityProfiles: qualityProfiles.data,
+		tmdbSeries: tmdbSeries.data
 	});
 	let watchedEpisodes = $derived(
 		new Set(
@@ -148,12 +153,15 @@
 	/** What a new request of the episode is expected to take from its source, if it has one */
 	function sourceBytes({ season, episode }: EpisodeRefDto): number {
 		const own = data.requests?.sources.get(episodeKey(season, episode));
-		if (own?.release) return own.release.size;
+		const release = releaseOf(own);
+		if (release) return release.size;
 		if (own?.mediaFileId) {
 			return data.mediaFiles?.find((file) => file.id === own.mediaFileId)?.size ?? 0;
 		}
+		// A quality profile that has selected nothing yet: what it selects is not known
+		if (own) return 0;
 
-		const pack = data.requests?.sources.get(episodeKey(season, 0))?.release;
+		const pack = releaseOf(data.requests?.sources.get(episodeKey(season, 0)));
 		const episodesInSeason = seasons.find((s) => s.season_number === season)?.episodes?.length;
 		return pack ? expectedBytes(pack.size, false, episodesInSeason) : 0;
 	}
@@ -209,7 +217,7 @@
 						properties={[
 							{ label: 'Select to request' },
 							{ label: 'Hold to pin' },
-							{ label: 'Right to choose a torrent' }
+							{ label: 'Right to choose a source' }
 						]}
 					>
 						{#snippet title()}

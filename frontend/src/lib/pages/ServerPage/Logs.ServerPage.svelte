@@ -8,7 +8,13 @@
 	import { scrollIntoView } from '$lib/selectable';
 	import classNames from 'classnames';
 
-	const TYPES: LogEntryDto['type'][] = ['file.deleted', 'download.deleted', 'scan.failed'];
+	const TYPES: LogEntryDto['type'][] = [
+		'file.deleted',
+		'download.deleted',
+		'scan.failed',
+		'release.selected',
+		'release.rejected'
+	];
 
 	let type: LogEntryDto['type'] | undefined = $state(undefined);
 	const entries = usePageInfiniteQuery(() => serverLogQueries.entries(type));

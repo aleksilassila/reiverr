@@ -1,5 +1,9 @@
 <script lang="ts">
-	import type { MediaFileDto, ReleaseDto } from '$lib/apis/reiverr/reiverr.openapi';
+	import type {
+		MediaFileDto,
+		QualityProfileDto,
+		ReleaseDto
+	} from '$lib/apis/reiverr/reiverr.openapi';
 	import Container from '$lib/components/Container.svelte';
 	import FloatingIconButton from '$lib/components/FloatingIconButton.svelte';
 	import HeroTitleInfo from '$lib/components/HeroShowcase/HeroTitleInfo.svelte';
@@ -11,9 +15,14 @@
 	import { indexersQueries } from '$lib/queries/indexers.queries';
 	import { libraryQueries } from '$lib/queries/library.queries';
 	import { usePageQuery } from '$lib/queries/page-query';
-	import { clearMovieSource, requestsQueries, setMovieSource } from '$lib/queries/requests.queries';
+	import {
+		clearMovieSource,
+		rejectMovieRelease,
+		requestsQueries,
+		setMovieSource
+	} from '$lib/queries/requests.queries';
 	import { confirmQuota } from '$lib/quota';
-	import { getOnServer, heldFileOf } from '$lib/request-status';
+	import { getOnServer, heldFileOf, releaseOf } from '$lib/request-status';
 	import classNames from 'classnames';
 	import { Cross1 } from 'radix-icons-svelte';
 
@@ -35,7 +44,7 @@
 	let selection = $derived(requestsQuery.data?.source);
 	// A torrent picked for the movie replaces the file the request has
 	let heldFile = $derived(heldFileOf(requestsQuery.data?.fulfilment, mediaFiles.data));
-	let kept = $derived(!!heldFile && heldFile.infoHash !== selection?.release?.infoHash);
+	let kept = $derived(!!heldFile && heldFile.infoHash !== releaseOf(selection)?.infoHash);
 	let keptTorrent = $derived(
 		kept && heldFile?.infoHash ? torrents.data?.get(heldFile.infoHash) : undefined
 	);
@@ -84,6 +93,23 @@
 		}
 	}
 
+	/** Nothing is asked of the quota: what the quality profile selects is known when it has */
+	async function selectQualityProfile(qualityProfile: QualityProfileDto) {
+		error = '';
+
+		await setMovieSource(tmdbId, { qualityProfileId: qualityProfile.id })
+			.then(() => componentStack.close())
+			.catch((e) => (error = errorMessage(e)));
+	}
+
+	async function rejectRelease() {
+		error = '';
+
+		await rejectMovieRelease(tmdbId)
+			.then(() => componentStack.close())
+			.catch((e) => (error = errorMessage(e)));
+	}
+
 	async function clear() {
 		error = '';
 
@@ -117,7 +143,14 @@
 		</div>
 	{/if}
 	<Container class="mx-32 mt-16">
-		<HeroTitleInfo title={name} overview="" properties={[{ label: 'Files and torrents' }]} />
+		<HeroTitleInfo
+			title={name}
+			overview=""
+			properties={[
+				...(qualityProfiles.data?.length ? [{ label: 'Quality profiles' }] : []),
+				{ label: 'Files and torrents' }
+			]}
+		/>
 		{#if keptHint}
 			<div class="text-lg font-medium text-secondary-500 mt-1 line-clamp-1">{keptHint}</div>
 		{/if}
@@ -142,6 +175,8 @@
 			focusOnMount
 			onSelectRelease={select}
 			onSelectFile={selectFile}
+			onSelectQualityProfile={selectQualityProfile}
+			onRejectRelease={rejectRelease}
 			onClear={clear}
 		/>
 	</div>

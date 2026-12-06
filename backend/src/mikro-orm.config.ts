@@ -7,6 +7,7 @@ import { Torrent } from './downloads/torrent.entity.js';
 import { Job } from './jobs/job.entity.js';
 import { MediaFile } from './library/media-file.entity.js';
 import { LogEntry } from './server-log/log-entry.entity.js';
+import { QualityProfileRelease } from './requests/quality-profile-release.entity.js';
 import { RequestBinding } from './requests/request-binding.entity.js';
 import { RequestSource } from './requests/request-source.entity.js';
 import { RequestRule } from './requests/request-rule.entity.js';
@@ -29,6 +30,7 @@ export default defineConfig({
     MediaRequest,
     MovieMetadata,
     PlayState,
+    QualityProfileRelease,
     RequestBinding,
     RequestRule,
     RequestSource,

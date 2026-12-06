@@ -1,4 +1,9 @@
-import type { MediaRequestDto } from '$lib/apis/reiverr/reiverr.openapi';
+import type {
+	MediaRequestDto,
+	QualityProfileDto,
+	RequestSourceDto,
+	TmdbSeriesFull
+} from '$lib/apis/reiverr/reiverr.openapi';
 import { episodeKey, type SeriesRequests } from '$lib/queries/requests.queries';
 import { describe, expect, it } from 'vitest';
 import { getEpisodeRequestStatus, getEpisodeToggle } from './episode-status';
@@ -96,5 +101,115 @@ describe('getEpisodeRequestStatus', () => {
 			pinned: true,
 			pinnedWhenRequested: false
 		});
+	});
+});
+
+describe('the tag of a request whose quality profile has selected no release', () => {
+	const HOUR = 3_600_000;
+	const fromNow = (hours: number) => new Date(Date.now() + hours * HOUR).toISOString();
+	const HD = { id: 'hd', name: 'HD 1080p', resolutions: [1080, 720] } as QualityProfileDto;
+	/** Season 1 with its two episodes airing at the given hours from now */
+	const seriesAiring = (...hours: (number | undefined)[]) =>
+		({
+			seasons: [
+				{
+					season_number: 1,
+					episodes: hours.map((hour, index) => ({
+						episode_number: index + 1,
+						air_date: hour === undefined ? undefined : fromNow(hour)
+					}))
+				}
+			]
+		}) as TmdbSeriesFull;
+	/** The status of the first episode, requested, with the source for it (episode 1) or for its season (0) */
+	const statusOf = (
+		source: RequestSourceDto,
+		{ sourceEpisode = 1, tmdbSeries = seriesAiring(-48, -24) } = {}
+	) => {
+		const requests = requestsOf([1]);
+		requests.sources.set(episodeKey(1, sourceEpisode), source);
+
+		return getEpisodeRequestStatus({ requests, qualityProfiles: [HD], tmdbSeries }, 1, 1, false);
+	};
+	const tagOf = (...args: Parameters<typeof statusOf>) => statusOf(...args).tags.primary;
+	const searched = { searchedAt: fromNow(-1), rejectedInfoHashes: [] };
+
+	it('names the quality profile until it has selected a release, dimmed', () => {
+		expect(statusOf({ qualityProfileId: 'hd' })).toMatchObject({
+			sourceName: 'HD 1080p',
+			sourceDimmed: true
+		});
+		const release = { infoHash: 'hash', title: 'Show.S01E01.1080p', indexer: 'i', size: 1 };
+		expect(
+			statusOf({ qualityProfileId: 'hd', qualityProfileRelease: { ...searched, release } })
+		).toMatchObject({ sourceName: 'Show.S01E01.1080p', sourceDimmed: false, infoHash: 'hash' });
+		// Of the season pack the quality profile of the season selected, as of one picked by hand
+		expect(
+			statusOf(
+				{ qualityProfileId: 'hd', qualityProfileRelease: { ...searched, release } },
+				{ sourceEpisode: 0 }
+			)
+		).toMatchObject({ sourceName: 'Show.S01E01.1080p', sourceDimmed: true });
+	});
+
+	it('says that the indexers are yet to be searched', () => {
+		expect(tagOf({ qualityProfileId: 'hd' })).toMatchObject({
+			label: 'Searching',
+			type: 'progress'
+		});
+	});
+
+	it('says for how long a better release is waited for', () => {
+		expect(
+			tagOf({
+				qualityProfileId: 'hd',
+				qualityProfileRelease: { ...searched, waitUntil: fromNow(3.5) }
+			})
+		).toMatchObject({ label: 'Waiting for 1080p · 4h', type: 'default' });
+		// A wait that is over is waited for no more
+		expect(
+			tagOf({
+				qualityProfileId: 'hd',
+				qualityProfileRelease: { ...searched, waitUntil: fromNow(-1) }
+			})
+		).toMatchObject({ label: 'Waiting for release' });
+	});
+
+	it('words the wait for a release by the air date, which changes nothing else', () => {
+		const waiting = { qualityProfileId: 'hd', qualityProfileRelease: searched };
+
+		expect(tagOf(waiting)).toMatchObject({ label: 'Waiting for release', type: 'default' });
+		expect(tagOf(waiting, { tmdbSeries: seriesAiring(47, 200) })).toMatchObject({
+			label: 'Airs in 47h',
+			type: 'secondary'
+		});
+		expect(tagOf(waiting, { tmdbSeries: seriesAiring(-8 * 24, 0) })).toMatchObject({
+			label: 'No match',
+			type: 'error'
+		});
+		// Without a date it waits
+		expect(tagOf(waiting, { tmdbSeries: seriesAiring(undefined, undefined) })).toMatchObject({
+			label: 'Waiting for release'
+		});
+	});
+
+	it('waits for a season pack under the quality profile of the season, until a week after the season has aired', () => {
+		const waiting = { qualityProfileId: 'hd', qualityProfileRelease: searched };
+		const season = (...hours: (number | undefined)[]) =>
+			tagOf(waiting, { sourceEpisode: 0, tmdbSeries: seriesAiring(...hours) })?.label;
+
+		expect(season(-400, 48)).toBe('Waiting for a season pack');
+		expect(season(-400, -48)).toBe('Waiting for a season pack');
+		expect(season(-400, -8 * 24)).toBe('No match');
+		expect(season(-400, undefined)).toBe('Waiting for a season pack');
+	});
+
+	it('requests an episode with a quality profile later, as one with any other source', () => {
+		const requests = requestsOf([], { keepNext: 1 });
+		requests.sources.set(episodeKey(1, 2), { qualityProfileId: 'hd' });
+
+		expect(getEpisodeRequestStatus({ requests }, 1, 2, false).tags.primary?.label).toBe(
+			'Automatic'
+		);
 	});
 });

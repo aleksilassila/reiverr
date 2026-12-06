@@ -79,6 +79,33 @@ describe('getRuleEffects', () => {
     expect(effects({ keepNext: 2 }, [], [source(2)])).toEqual([]);
   });
 
+  it('requests an episode whose source is a quality profile that has selected no release yet', () => {
+    const qualityProfileSource = (season: number, episode = 0) =>
+      ({
+        mediaType: MediaType.Series,
+        season,
+        episode,
+        kind: 'quality-profile',
+        qualityProfileId: 'hd',
+      }) as RequestSource;
+
+    expect(effects({ keepNext: 2 }, [], [qualityProfileSource(1, 2)])).toEqual([
+      'S1E2 requested',
+    ]);
+    expect(effects({ keepNext: 2 }, [], [qualityProfileSource(1)])).toEqual([
+      'S1E1 requested',
+      'S1E2 requested',
+    ]);
+    // A torrent source without its release is no source yet
+    expect(
+      effects(
+        { keepNext: 2 },
+        [],
+        [{ ...source(1), infoHash: undefined } as RequestSource],
+      ),
+    ).toEqual([]);
+  });
+
   it('goes by the first unwatched episode, whatever is watched after it', () => {
     // The second episode was skipped: it stays the next one, and the watched
     // ones after it take their place without a request

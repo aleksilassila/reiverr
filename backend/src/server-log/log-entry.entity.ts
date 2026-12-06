@@ -14,6 +14,10 @@ export enum LogType {
   DownloadDeleted = 'download.deleted',
   /** The nightly scan could not scan a library folder */
   ScanFailed = 'scan.failed',
+  /** A quality profile selected a release for a season, an episode or a movie */
+  ReleaseSelected = 'release.selected',
+  /** A user skipped the release a quality profile selected, which then selects another */
+  ReleaseRejected = 'release.rejected',
 }
 
 /** Something the server did on its own, kept so that it can be looked up later */

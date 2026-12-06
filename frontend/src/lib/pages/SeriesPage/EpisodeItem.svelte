@@ -30,10 +30,10 @@
 	let status = $derived(getEpisodeRequestStatus(data, seasonNumber, episodeNumber, watched));
 </script>
 
-<!-- The season pack is dimmed: it was not selected for this episode -->
+<!-- The season pack is dimmed: it was not selected for this episode. So is a quality profile that has selected nothing yet -->
 <RequestRow
 	subtitle={status.sourceName}
-	subtitleDimmed={status.isSeasonPack}
+	subtitleDimmed={status.sourceDimmed}
 	statusTags={status.tags}
 	{watched}
 	checked={status.requested}

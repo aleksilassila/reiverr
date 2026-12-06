@@ -110,7 +110,7 @@ export async function updateMovieRequestRule(tmdbId: string, rule: MovieRequestR
 	await invalidate(...requestsChangedKeys('movie', tmdbId));
 }
 
-/** Selects a release or a file for the episode, or a season pack without an episode */
+/** Selects a release, a quality profile or a file for the episode, or for the season without an episode */
 export async function setSeriesSource(
 	tmdbId: string,
 	season: number,
@@ -135,7 +135,22 @@ export async function clearSeriesSource(
 	await invalidate(...requestsChangedKeys('series', tmdbId));
 }
 
-/** Selects a release or a file for the movie */
+/**
+ * Rejects the release that the quality profile of the user selected for the episode, or for the
+ * season without an episode, for everyone: the quality profile selects another
+ */
+export async function rejectSeriesRelease(
+	tmdbId: string,
+	season: number,
+	episode: number | undefined
+) {
+	await (episode === undefined
+		? reiverrApi.requests.rejectSeasonRelease(tmdbId, season)
+		: reiverrApi.requests.rejectEpisodeRelease(tmdbId, season, episode));
+	await invalidate(...requestsChangedKeys('series', tmdbId));
+}
+
+/** Selects a release, a quality profile or a file for the movie */
 export async function setMovieSource(tmdbId: string, source: SetRequestSourceDto) {
 	await reiverrApi.requests.setMovieSource(tmdbId, source);
 	// What the request has and downloads, and so what it takes, follows the source
@@ -144,5 +159,11 @@ export async function setMovieSource(tmdbId: string, source: SetRequestSourceDto
 
 export async function clearMovieSource(tmdbId: string) {
 	await reiverrApi.requests.clearMovieSource(tmdbId);
+	await invalidate(...requestsChangedKeys('movie', tmdbId));
+}
+
+/** Rejects the release that the quality profile of the user selected for the movie, for everyone */
+export async function rejectMovieRelease(tmdbId: string) {
+	await reiverrApi.requests.rejectMovieRelease(tmdbId);
 	await invalidate(...requestsChangedKeys('movie', tmdbId));
 }

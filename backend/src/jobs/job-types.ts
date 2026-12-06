@@ -1,4 +1,17 @@
-import { Pair, Title } from '../common/common.dto.js';
+import { MediaType, Pair, Title } from '../common/common.dto.js';
+
+/**
+ * A quality profile with the season (episode 0), the episode or the movie
+ * (season and episode 0) it selects a release for: the key of a quality
+ * profile release
+ */
+export interface QualityProfileTarget {
+  qualityProfileId: string;
+  mediaType: MediaType;
+  tmdbId: string;
+  season: number;
+  episode: number;
+}
 
 /**
  * Every job type with its payload. A type names the module that runs it and
@@ -12,8 +25,12 @@ import { Pair, Title } from '../common/common.dto.js';
  * complete, downloads, the library and users enqueue
  * `requests.sweepRequests` when room may have been made or files are
  * forgotten, and user-data enqueues `requests.reconcileRequests` when a
- * watched flag changed. Inside requests, a change of a request or of its
- * source enqueues `requests.reconcileBinding`.
+ * watched flag changed, and indexers enqueues
+ * `requests.selectWaitingReleases` when a quality profile is saved and
+ * `requests.forgetQualityProfile` when one is deleted. Inside requests, a
+ * change of a request or of its source enqueues `requests.reconcileBinding`,
+ * and `requests.selectRelease` when the source is a quality profile that
+ * has selected nothing yet.
  */
 export interface JobPayloads {
   'downloads.reconcileTorrent': { infoHash: string };
@@ -21,6 +38,9 @@ export interface JobPayloads {
   'requests.reconcileBinding': { requestId: string };
   'requests.importTorrentItem': { infoHash: string; torrentItemId: string };
   'requests.sweepRequests': Record<string, never>;
+  'requests.selectRelease': QualityProfileTarget;
+  'requests.selectWaitingReleases': { qualityProfileId: string };
+  'requests.forgetQualityProfile': { qualityProfileId: string };
   'library.scanTitle': Title;
   'library.scanFolder': { folder: string };
   'library.cleanUpTitle': Title;
@@ -64,6 +84,25 @@ export const JOB_KEYS: {
   'requests.sweepRequests': () => ({
     dedupe: 'requests.sweepRequests',
     lock: 'requests',
+  }),
+  // One search at a time for what a quality profile selects for a target
+  'requests.selectRelease': ({
+    qualityProfileId,
+    mediaType,
+    tmdbId,
+    season,
+    episode,
+  }) => ({
+    dedupe: `requests.selectRelease:${qualityProfileId}:${mediaType}:${tmdbId}:${season}:${episode}`,
+    lock: `release:${qualityProfileId}:${mediaType}:${tmdbId}:${season}:${episode}`,
+  }),
+  'requests.selectWaitingReleases': ({ qualityProfileId }) => ({
+    dedupe: `requests.selectWaitingReleases:${qualityProfileId}`,
+    lock: `quality-profile:${qualityProfileId}`,
+  }),
+  'requests.forgetQualityProfile': ({ qualityProfileId }) => ({
+    dedupe: `requests.forgetQualityProfile:${qualityProfileId}`,
+    lock: `quality-profile:${qualityProfileId}`,
   }),
   'library.scanTitle': ({ mediaType, tmdbId }) => ({
     dedupe: `library.scanTitle:${mediaType}:${tmdbId}`,

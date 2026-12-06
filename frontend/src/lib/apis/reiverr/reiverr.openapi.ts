@@ -1316,6 +1316,8 @@ export interface SetRequestSourceDto {
   releaseId?: string;
   /** Id of a file of the episode or the movie in the library */
   mediaFileId?: string;
+  /** Id of a quality profile, which selects a season pack for a season and the release of the episode or the movie for its own */
+  qualityProfileId?: string;
 }
 
 export interface EpisodeRefDto {
@@ -1348,11 +1350,32 @@ export interface SelectedReleaseDto {
   size: number;
 }
 
+export interface QualityProfileReleaseDto {
+  /** The release the quality profile selected. Without it, the requests wait for one */
+  release?: SelectedReleaseDto;
+  /**
+   * The last search of the indexers for a release
+   * @format date-time
+   */
+  searchedAt?: string;
+  /**
+   * Without a release: an accepted release is out, and one of the first resolution of the quality profile is waited for until then
+   * @format date-time
+   */
+  waitUntil?: string;
+  /** The info hashes of the releases that users skipped, which the quality profile does not select again */
+  rejectedInfoHashes: string[];
+}
+
 export interface RequestSourceDto {
   /** The release the user picked, as it was picked */
   release?: SelectedReleaseDto;
   /** The id of the file in the library the user picked. The status of the request tells whether it is still there */
   mediaFileId?: string;
+  /** The quality profile the user selected */
+  qualityProfileId?: string;
+  /** With a quality profile: what it selected for the season, the episode or the movie, once the indexers were searched for it */
+  qualityProfileRelease?: QualityProfileReleaseDto;
 }
 
 export interface FulfilmentStatusDto {
@@ -1393,6 +1416,10 @@ export interface EpisodeRequestSourceDto {
   release?: SelectedReleaseDto;
   /** The id of the file in the library the user picked. The status of the request tells whether it is still there */
   mediaFileId?: string;
+  /** The quality profile the user selected */
+  qualityProfileId?: string;
+  /** With a quality profile: what it selected for the season, the episode or the movie, once the indexers were searched for it */
+  qualityProfileRelease?: QualityProfileReleaseDto;
 }
 
 export interface SeriesRequestsDto {
@@ -1646,7 +1673,12 @@ export interface PaginatedResponseDto {
 
 export interface LogEntryDto {
   id: string;
-  type: "file.deleted" | "download.deleted" | "scan.failed";
+  type:
+    | "file.deleted"
+    | "download.deleted"
+    | "scan.failed"
+    | "release.selected"
+    | "release.rejected";
   message: string;
   data?: object;
   /** @format date-time */
@@ -2661,6 +2693,60 @@ export class Api<
      * No description
      *
      * @tags requests
+     * @name RejectMovieRelease
+     * @request POST:/api/me/requests/movies/{tmdbId}/source/reject-release
+     */
+    rejectMovieRelease: (tmdbId: string, params: RequestParams = {}) =>
+      this.request<SuccessResponseDto, any>({
+        path: `/api/me/requests/movies/${tmdbId}/source/reject-release`,
+        method: "POST",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags requests
+     * @name RejectSeasonRelease
+     * @request POST:/api/me/requests/series/{tmdbId}/sources/seasons/{season}/reject-release
+     */
+    rejectSeasonRelease: (
+      tmdbId: string,
+      season: number,
+      params: RequestParams = {},
+    ) =>
+      this.request<SuccessResponseDto, any>({
+        path: `/api/me/requests/series/${tmdbId}/sources/seasons/${season}/reject-release`,
+        method: "POST",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags requests
+     * @name RejectEpisodeRelease
+     * @request POST:/api/me/requests/series/{tmdbId}/sources/seasons/{season}/episodes/{episode}/reject-release
+     */
+    rejectEpisodeRelease: (
+      tmdbId: string,
+      season: number,
+      episode: number,
+      params: RequestParams = {},
+    ) =>
+      this.request<SuccessResponseDto, any>({
+        path: `/api/me/requests/series/${tmdbId}/sources/seasons/${season}/episodes/${episode}/reject-release`,
+        method: "POST",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags requests
      * @name GetUserStorage
      * @request GET:/api/me/storage
      */
@@ -3276,7 +3362,12 @@ export class Api<
      */
     getServerLogEntries: (
       query?: {
-        type?: "file.deleted" | "download.deleted" | "scan.failed";
+        type?:
+          | "file.deleted"
+          | "download.deleted"
+          | "scan.failed"
+          | "release.selected"
+          | "release.rejected";
         page?: number;
         itemsPerPage?: number;
       },

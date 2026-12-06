@@ -9,15 +9,17 @@ import { randomUUID } from 'node:crypto';
 import { MediaType } from '../common/common.dto.js';
 import { User } from '../users/user.entity.js';
 
-export type RequestSourceKind = 'torrent' | 'file';
+export type RequestSourceKind = 'torrent' | 'file' | 'quality-profile';
 
 /**
  * Where the requests of a user for a season (episode 0), an episode or a
  * movie (season and episode 0) get their files: the release the user
  * picked, kept with its magnet link or the fetched .torrent file so that
- * it can be downloaded long after the search result has expired, or a
- * file in the library. An episode's own source wins over its season's. A
- * torrent source gives its requests a source once it has its release.
+ * it can be downloaded long after the search result has expired, a file in
+ * the library, or a quality profile, which has the server select the
+ * release (`QualityProfileRelease`): a season pack for a season, the
+ * release of the episode or the movie for its own. An episode's own source
+ * wins over its season's.
  */
 @Entity({ tableName: 'request_source' })
 @Unique({ properties: ['userId', 'mediaType', 'tmdbId', 'season', 'episode'] })
@@ -46,6 +48,10 @@ export class RequestSource {
 
   @Property({ type: 'string' })
   kind: RequestSourceKind;
+
+  /** A quality profile source: the quality profile, a setting of indexers that nothing here cascades from */
+  @Property({ nullable: true })
+  qualityProfileId?: string;
 
   /** A file source: the file in the library */
   @Property({ nullable: true })

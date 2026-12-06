@@ -1,6 +1,7 @@
 /**
- * What holds between the rows of requests, the library and downloads once
- * the jobs have run. Nothing in the database enforces it: the modules
+ * What holds between the rows of requests, the library and downloads, and
+ * within the rows of the sources and of what the quality profiles selected,
+ * once the jobs have run. Nothing in the database enforces it: the modules
  * refer to each other's rows by id, without foreign keys, and the library
  * keeps the rows in line. Each query selects the rows that break its rule.
  */
@@ -42,6 +43,23 @@ const INVARIANTS: Record<string, string> = {
     where f.unheld_since is null
       and not exists (
         select 1 from request_binding b where b.media_file_id = f.id)`,
+  'a quality profile source has its quality profile, and no release or file of its own': `
+    select id from request_source
+    where kind = 'quality-profile'
+      and (quality_profile_id is null or media_file_id is not null
+        or info_hash is not null or title is not null or indexer is not null
+        or size is not null or magnet_url is not null or torrent_file is not null)`,
+  'only a quality profile source has a quality profile': `
+    select id from request_source
+    where kind <> 'quality-profile' and quality_profile_id is not null`,
+  'a quality profile release has all of its release columns or none': `
+    select id from quality_profile_release
+    where (info_hash is null or title is null or indexer is null or size is null)
+      and (info_hash is not null or title is not null or indexer is not null
+        or size is not null or magnet_url is not null or torrent_file is not null)`,
+  'a quality profile release with a release waits for none': `
+    select id from quality_profile_release
+    where info_hash is not null and wait_until is not null`,
 };
 
 /**
