@@ -1340,6 +1340,8 @@ export interface RequestRuleDto {
   keepWatched: number | null;
   /** For how many hours after its episode was watched a request is kept. With keepWatched, either one keeps it */
   keepWatchedHours: number | null;
+  /** The upcoming quality profile of a series: every episode TMDB adds after it was selected gets it as its source, unless the episode has one. The episodes listed when it is selected are left as they are */
+  upcomingQualityProfileId: string | null;
 }
 
 export interface SelectedReleaseDto {
@@ -1426,6 +1428,8 @@ export interface SeriesRequestsDto {
   /** In season and episode order */
   requests: MediaRequestDto[];
   rule: RequestRuleDto;
+  /** With an upcoming quality profile: the last episode it has looked at. The episodes TMDB adds after it get the quality profile as their source. Season and episode 0 when the series had no episodes */
+  upcomingAfter?: EpisodeRefDto;
   /** The episodes the rule does something with: what it does with a request of the episode that is not pinned */
   ruleEffects: EpisodeRuleEffectDto[];
   /** For seasons (episode 0) and episodes, in season and episode order */
@@ -1878,6 +1882,15 @@ export interface CatalogDownloadDto {
   requested: boolean;
 }
 
+export interface RequestRuleLimitsDto {
+  /** Download ahead: how many episodes from the next episode on get a request, when they are unwatched and have a source */
+  keepNext: number | null;
+  /** How many episodes before the next episode keep their requests; the requests before them are deleted */
+  keepWatched: number | null;
+  /** For how many hours after its episode was watched a request is kept. With keepWatched, either one keeps it */
+  keepWatchedHours: number | null;
+}
+
 export interface CatalogTitleOnDiskDto {
   mediaType: "movie" | "series";
   tmdbId: string;
@@ -1895,7 +1908,7 @@ export interface CatalogTitleOnDiskDto {
   /** Bytes of the files that the requests of the user hold, each file once */
   heldBytes: number;
   /** The limits of the rule of the title; absent without a rule. A movie has keepWatchedHours only */
-  rule?: RequestRuleDto;
+  rule?: RequestRuleLimitsDto;
 }
 
 import type {

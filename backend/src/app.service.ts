@@ -55,7 +55,9 @@ export class AppService implements OnApplicationBootstrap {
   @Cron('50 3 * * *')
   preNightly(): Promise<void> {
     return this.runSteps({
-      'reconcile requests': () => this.requests.reconcileAllRequests(),
+      // With the documents refreshed first: an episode TMDB added is stamped and requested tonight
+      'reconcile requests': () =>
+        this.requests.reconcileAllRequests({ refresh: true }),
       'requests sweep': () => this.enqueueRequestsSweep(),
     });
   }

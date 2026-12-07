@@ -29,7 +29,12 @@ const requestsOf = (
 			} as MediaRequestDto
 		])
 	),
-	rule: { keepNext: options.keepNext ?? null, keepWatched: null, keepWatchedHours: null },
+	rule: {
+		keepNext: options.keepNext ?? null,
+		keepWatched: null,
+		keepWatchedHours: null,
+		upcomingQualityProfileId: null
+	},
 	ruleEffects: new Map(
 		(options.ruleEffects ?? []).map(([episode, effect]) => [episodeKey(1, episode), effect])
 	),

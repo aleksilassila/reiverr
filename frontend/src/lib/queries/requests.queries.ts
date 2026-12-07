@@ -29,6 +29,11 @@ export type SeriesRequests = {
 	requests: Map<string, MediaRequestDto>;
 	rule: RequestRuleDto;
 	/**
+	 * With an upcoming quality profile: the last episode the server has looked at, after which the
+	 * episodes TMDB adds get the quality profile as their source; 0/0 when the series had no episodes
+	 */
+	upcomingAfter?: EpisodeRefDto;
+	/**
 	 * What the rule does with a request of an episode that is not pinned, for the episodes it does
 	 * something with: download ahead makes it (`requested`), or the keep settings delete it (`deleted`)
 	 */
@@ -43,6 +48,7 @@ function toSeriesRequests(requests: SeriesRequestsDto): SeriesRequests {
 	return {
 		requests: new Map(requests.requests.map((r) => [episodeKey(r.season, r.episode), r])),
 		rule: requests.rule,
+		upcomingAfter: requests.upcomingAfter,
 		ruleEffects: new Map(
 			requests.ruleEffects.map((e) => [episodeKey(e.season, e.episode), e.effect])
 		),

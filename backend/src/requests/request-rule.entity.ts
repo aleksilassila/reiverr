@@ -15,7 +15,9 @@ import { User } from '../users/user.entity.js';
  * which are made for them and which are deleted, counted in episodes from
  * the next episode (`getRuleEffects`). A limit that is null does not apply.
  * The rule of a movie has only keepWatchedHours. Where the requests get
- * their files is their sources (`RequestSource`).
+ * their files is their sources (`RequestSource`), and the rule of a series
+ * can give the episodes that TMDB adds later a source as they appear: its
+ * upcoming quality profile, with the marker of how far it has looked.
  */
 @Entity()
 @Unique({ properties: ['userId', 'mediaType', 'tmdbId'] })
@@ -67,6 +69,12 @@ export class RequestRule {
    * The upcoming quality profile of a series: the source that every
    * episode TMDB adds after the marker gets. Null is off
    */
+  @ApiProperty({
+    type: 'string',
+    nullable: true,
+    description:
+      'The upcoming quality profile of a series: every episode TMDB adds after it was selected gets it as its source, unless the episode has one. The episodes listed when it is selected are left as they are',
+  })
   @Property({ type: 'string', nullable: true })
   upcomingQualityProfileId: string | null = null;
 

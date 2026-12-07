@@ -198,6 +198,7 @@ async function createHub() {
     findByExternalId: async () => undefined,
   };
   const indexers = {
+    getQualityProfiles: async () => [],
     getRelease: (id: string) => releases[id],
     resolveTorrent: async (release: Release) =>
       parseTorrentSource(release.magnetUrl ?? torrentFiles[release.id] ?? ''),
@@ -206,6 +207,7 @@ async function createHub() {
   const requests = new RequestsService(
     orm.em,
     metadata as unknown as MetadataService,
+    indexers as unknown as IndexersService,
     jobs,
     events,
   );

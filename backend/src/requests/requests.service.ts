@@ -2,6 +2,7 @@ import { EntityManager } from '@mikro-orm/sqlite';
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
   OnModuleInit,
 } from '@nestjs/common';
@@ -16,6 +17,7 @@ import {
 } from '../common/common.dto.js';
 import { Transaction, transactional } from '../common/transaction.utils.js';
 import { EventsService } from '../events/events.service.js';
+import { IndexersService } from '../indexers/indexers.service.js';
 import { QualityProfileTarget } from '../jobs/job-types.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { MetadataService } from '../metadata/metadata.service.js';
@@ -37,6 +39,7 @@ import {
   findQualityProfileReleases,
   findSourceInEffect,
   isActive,
+  isAfter,
   pairOf,
   qualityProfileTargetOf,
   ResolvedSource,
@@ -66,8 +69,17 @@ export interface FileToRequest {
 /** An episode or a movie to request, with the file it is to have */
 type FileRequest = EpisodeRefDto & { file: FileToRequest };
 
-/** The rule of a user for a title, with nothing set when there is no row */
-type RuleRow = RequestRuleDto & Pair;
+/** The rule of a user for a title as it is written, with nothing set when there is to be no row */
+type RuleRow = Pair &
+  Pick<
+    RequestRule,
+    | 'keepNext'
+    | 'keepWatched'
+    | 'keepWatchedHours'
+    | 'upcomingQualityProfileId'
+    | 'upcomingAfterSeason'
+    | 'upcomingAfterEpisode'
+  >;
 
 /**
  * A source as the clients get it: the release as it was picked, the id of
@@ -116,12 +128,19 @@ const toRequestSourceDto = (
  * The writers of this module apply the rule in their transaction. The
  * play states are written by user-data, which knows nothing of requests
  * and enqueues `requests.reconcileRequests` when a watched flag changed.
+ *
+ * Applying the rule of a series also gives the episodes that TMDB added a
+ * source, when the rule has an upcoming quality profile: the one thing
+ * that selects a source without the user doing it then.
  */
 @Injectable()
 export class RequestsService implements OnModuleInit {
+  private readonly logger = new Logger(RequestsService.name);
+
   constructor(
     private readonly em: EntityManager,
     private readonly metadataService: MetadataService,
+    private readonly indexersService: IndexersService,
     private readonly jobs: JobsService,
     private readonly events: EventsService,
   ) {}
@@ -139,10 +158,12 @@ export class RequestsService implements OnModuleInit {
   /**
    * Applies the rule of a user for a title to their requests, after a
    * change of anything it goes by, the requests, the rule, the sources or
-   * the play states of the pair, in the caller's transaction: the requests
-   * download ahead is to make are made, and the ones the keep settings do
-   * not keep are deleted, unless they are pinned (`getRuleEffects`). The
-   * fulfilment looks at the requests that are made or deleted.
+   * the play states of the pair, in the caller's transaction: the episodes
+   * that TMDB added get the upcoming quality profile as their source
+   * (`stampUpcomingEpisodes`), then the requests download ahead is to make
+   * are made, and the ones the keep settings do not keep are deleted,
+   * unless they are pinned (`getRuleEffects`). The fulfilment looks at the
+   * requests that are made or deleted.
    *
    * Every writer of the requests, the rule or the sources of the pair
    * calls this, and the job of a changed watched flag, so this is where
@@ -153,6 +174,7 @@ export class RequestsService implements OnModuleInit {
     const { userId, mediaType, tmdbId } = pair;
     this.events.emit({ type: 'requests', userId, data: { mediaType, tmdbId } });
 
+    await this.stampUpcomingEpisodes(tx, pair);
     const effects = await this.findRuleEffects(tx, pair);
     if (!effects.length) return;
 
@@ -182,8 +204,15 @@ export class RequestsService implements OnModuleInit {
    * An hours limit expires with time, a series gets episodes, and whatever
    * a writer missed is right by the morning: before the cleanup hour. Every
    * pair with a rule is its own transaction, as it is for the writers.
+   *
+   * With `refresh`, the document of each series is fetched again first
+   * when it is stale, so that an episode TMDB added is requested, and gets
+   * the upcoming quality profile, in this run. A fetch that fails is
+   * logged, and the pair is reconciled with the document that is cached.
    */
-  async reconcileAllRequests(): Promise<void> {
+  async reconcileAllRequests(
+    options: { refresh?: boolean } = {},
+  ): Promise<void> {
     const rules = await this.em.find(
       RequestRule,
       {},
@@ -191,10 +220,87 @@ export class RequestsService implements OnModuleInit {
     );
 
     for (const { userId, mediaType, tmdbId } of rules) {
+      if (options.refresh && mediaType === MediaType.Series) {
+        await this.metadataService
+          .getSeriesByTmdbId(tmdbId, true)
+          .catch((error: Error) =>
+            this.logger.warn(
+              `Could not refresh series ${tmdbId}: ${error.message}`,
+            ),
+          );
+      }
       await transactional(this.em, (tx) =>
         this.reconcileRequests(tx, { userId, mediaType, tmdbId }),
       );
     }
+  }
+
+  /**
+   * Gives the episodes of a series that TMDB added a source: with an
+   * upcoming quality profile on the rule of the pair, every episode of the
+   * cached document that comes after the marker in watch order gets the
+   * quality profile as its source, unless it has a source of its own, and
+   * the marker moves to the last of them. An episode is stamped once: one
+   * the user unselects stays without, and one TMDB inserts before the
+   * marker is never looked at. By the list of episodes alone, never by air
+   * dates. The fulfilment looks at the requests of the stamped episodes.
+   */
+  private async stampUpcomingEpisodes(
+    tx: Transaction,
+    { userId, mediaType, tmdbId }: Pair,
+  ): Promise<void> {
+    if (mediaType !== MediaType.Series) return;
+
+    const pair = { userId, mediaType, tmdbId };
+    const rule = await tx.findOne(RequestRule, pair);
+    if (!rule?.upcomingQualityProfileId) return;
+
+    const series = await this.metadataService.findCachedSeries(tx, pair.tmdbId);
+    const marker = {
+      season: rule.upcomingAfterSeason ?? 0,
+      episode: rule.upcomingAfterEpisode ?? 0,
+    };
+    const added = series
+      ? episodesInWatchOrder(series.tmdbSeries).filter((episode) =>
+          isAfter(episode, marker),
+        )
+      : [];
+    if (!added.length) return;
+
+    const sources = await this.findSources(tx, pair);
+    const stamped = added.filter(
+      ({ season, episode }) =>
+        !sources.some((s) => s.season === season && s.episode === episode),
+    );
+    for (const { season, episode } of stamped) {
+      await writeSource(tx, {
+        ...pair,
+        season,
+        episode,
+        kind: 'quality-profile',
+        qualityProfileId: rule.upcomingQualityProfileId,
+      });
+    }
+    const last = added[added.length - 1];
+    await tx.nativeUpdate(
+      RequestRule,
+      { id: rule.id },
+      { upcomingAfterSeason: last.season, upcomingAfterEpisode: last.episode },
+    );
+
+    if (!stamped.length) return;
+    const requests = await tx.find(
+      MediaRequest,
+      {
+        ...pair,
+        $or: stamped.map(({ season, episode }) => ({ season, episode })),
+      },
+      { fields: ['id'] },
+    );
+    await this.reconcileBindingsLater(
+      tx,
+      requests.map((request) => request.id),
+    );
   }
 
   /**
@@ -469,7 +575,14 @@ export class RequestsService implements OnModuleInit {
         keepNext: rule?.keepNext ?? null,
         keepWatched: rule?.keepWatched ?? null,
         keepWatchedHours: rule?.keepWatchedHours ?? null,
+        upcomingQualityProfileId: rule?.upcomingQualityProfileId ?? null,
       },
+      ...(rule?.upcomingQualityProfileId && {
+        upcomingAfter: {
+          season: rule.upcomingAfterSeason ?? 0,
+          episode: rule.upcomingAfterEpisode ?? 0,
+        },
+      }),
       ruleEffects: await this.findRuleEffects(this.em, pair),
       sources: sources.map((source) => ({
         season: source.season,
@@ -559,26 +672,76 @@ export class RequestsService implements OnModuleInit {
     return requests;
   }
 
-  /** Sets the limits of the rule of a user for a title */
-  async setRule(pair: Pair, limits: RequestRuleDto): Promise<RequestRuleDto> {
-    if (pair.mediaType === MediaType.Movie) {
-      await this.assertMovieExists(pair.tmdbId);
-    } else {
-      await this.assertSeriesExists(pair.tmdbId);
+  /**
+   * Sets the limits of the rule of a user for a title, and for a series its
+   * upcoming quality profile. Selecting one where there was none puts the
+   * marker at the last episode TMDB lists now, so that only the episodes it
+   * adds from here on get the quality profile; selecting another leaves the
+   * marker where it is, and none clears it.
+   */
+  async setRule(pair: Pair, rule: RequestRuleDto): Promise<RequestRuleDto> {
+    const { keepNext, keepWatched, keepWatchedHours } = rule;
+    const { upcomingQualityProfileId } = rule;
+    const isSeries = pair.mediaType === MediaType.Series;
+    if (!isSeries && upcomingQualityProfileId !== null) {
+      throw new BadRequestException(
+        'Only a series has an upcoming quality profile',
+      );
+    }
+    if (upcomingQualityProfileId !== null) {
+      const qualityProfiles = await this.indexersService.getQualityProfiles();
+      if (!qualityProfiles.some(({ id }) => id === upcomingQualityProfileId)) {
+        throw new NotFoundException('Quality profile not found');
+      }
     }
 
-    const { keepNext, keepWatched, keepWatchedHours } = limits;
+    const series = isSeries
+      ? await this.assertSeriesExists(pair.tmdbId)
+      : undefined;
+    if (!isSeries) await this.assertMovieExists(pair.tmdbId);
+    const lastEpisode = series && episodesInWatchOrder(series.tmdbSeries).pop();
+
+    const { userId, mediaType, tmdbId } = pair;
     await transactional(this.em, async (tx) => {
+      const current = await tx.findOne(RequestRule, {
+        userId,
+        mediaType,
+        tmdbId,
+      });
+      const keepsMarker =
+        upcomingQualityProfileId !== null &&
+        current?.upcomingQualityProfileId != null;
+
       await this.writeRule(tx, {
-        ...pair,
+        userId,
+        mediaType,
+        tmdbId,
         keepNext,
         keepWatched,
         keepWatchedHours,
+        upcomingQualityProfileId,
+        upcomingAfterSeason:
+          upcomingQualityProfileId === null
+            ? null
+            : keepsMarker
+              ? current.upcomingAfterSeason
+              : (lastEpisode?.season ?? 0),
+        upcomingAfterEpisode:
+          upcomingQualityProfileId === null
+            ? null
+            : keepsMarker
+              ? current.upcomingAfterEpisode
+              : (lastEpisode?.episode ?? 0),
       });
       await this.reconcileRequests(tx, pair);
     });
 
-    return { keepNext, keepWatched, keepWatchedHours };
+    return {
+      keepNext,
+      keepWatched,
+      keepWatchedHours,
+      upcomingQualityProfileId,
+    };
   }
 
   /**
@@ -621,8 +784,9 @@ export class RequestsService implements OnModuleInit {
 
   /**
    * Deletes the sources of every user that are a quality profile, which is
-   * gone, in the caller's transaction. An episode falls back to the source
-   * of its season: the rule of every pair that had one is applied, and the
+   * gone, in the caller's transaction, and clears it from the rules whose
+   * upcoming quality profile it is. An episode falls back to the source of
+   * its season: the rule of every pair that had one is applied, and the
    * fulfilment looks at the requests of the pair.
    */
   async forgetQualityProfile(
@@ -637,6 +801,7 @@ export class RequestsService implements OnModuleInit {
       fields: ['userId', 'mediaType', 'tmdbId'],
     });
     await tx.nativeDelete(RequestSource, ofQualityProfile);
+    await this.clearUpcomingQualityProfile(tx, qualityProfileId);
 
     for (const pair of uniquePairs(sources.map(pairOf))) {
       await this.reconcileRequests(tx, pair);
@@ -830,12 +995,14 @@ export class RequestsService implements OnModuleInit {
     return ids.length;
   }
 
-  /** A rule row exists while it has a limit */
+  /** A rule row exists while it has a limit or an upcoming quality profile */
   private async writeRule(tx: Transaction, rule: RuleRow): Promise<void> {
-    const { userId, mediaType, tmdbId } = rule;
-    const { keepNext, keepWatched, keepWatchedHours } = rule;
+    const { userId, mediaType, tmdbId, ...fields } = rule;
     const isEmpty =
-      keepNext === null && keepWatched === null && keepWatchedHours === null;
+      fields.keepNext === null &&
+      fields.keepWatched === null &&
+      fields.keepWatchedHours === null &&
+      fields.upcomingQualityProfileId === null;
     if (isEmpty) {
       await tx.nativeDelete(RequestRule, { userId, mediaType, tmdbId });
       return;
@@ -843,18 +1010,45 @@ export class RequestsService implements OnModuleInit {
 
     await tx
       .createQueryBuilder(RequestRule)
-      .insert({
-        id: randomUUID(),
-        userId,
-        mediaType,
-        tmdbId,
-        keepNext,
-        keepWatched,
-        keepWatchedHours,
-      })
+      .insert({ id: randomUUID(), userId, mediaType, tmdbId, ...fields })
       .onConflict(['userId', 'mediaType', 'tmdbId'])
-      .merge(['keepNext', 'keepWatched', 'keepWatchedHours'])
+      .merge([
+        'keepNext',
+        'keepWatched',
+        'keepWatchedHours',
+        'upcomingQualityProfileId',
+        'upcomingAfterSeason',
+        'upcomingAfterEpisode',
+      ])
       .execute();
+  }
+
+  /** Clears an upcoming quality profile that is gone from the rules, with its marker; a rule that had nothing else goes */
+  private async clearUpcomingQualityProfile(
+    tx: Transaction,
+    qualityProfileId: string,
+  ): Promise<void> {
+    const rules = await tx.find(RequestRule, {
+      upcomingQualityProfileId: qualityProfileId,
+    });
+    for (const rule of rules) {
+      this.events.emit({
+        type: 'requests',
+        userId: rule.userId,
+        data: { mediaType: rule.mediaType, tmdbId: rule.tmdbId },
+      });
+      await this.writeRule(tx, {
+        userId: rule.userId,
+        mediaType: rule.mediaType,
+        tmdbId: rule.tmdbId,
+        keepNext: rule.keepNext,
+        keepWatched: rule.keepWatched,
+        keepWatchedHours: rule.keepWatchedHours,
+        upcomingQualityProfileId: null,
+        upcomingAfterSeason: null,
+        upcomingAfterEpisode: null,
+      });
+    }
   }
 
   private findRule({ userId, mediaType, tmdbId }: Pair) {

@@ -10,6 +10,14 @@ export class RequestRuleDto extends PickType(RequestRule, [
   'keepNext',
   'keepWatched',
   'keepWatchedHours',
+  'upcomingQualityProfileId',
+]) {}
+
+/** The limits of a rule: what a list of titles says of it */
+export class RequestRuleLimitsDto extends PickType(RequestRule, [
+  'keepNext',
+  'keepWatched',
+  'keepWatchedHours',
 ]) {}
 
 /** The one limit of the rule of a movie: download ahead and keep last watched have no meaning for a single request */
@@ -128,6 +136,14 @@ export class SeriesIntentDto {
 
   @ApiProperty({ type: RequestRuleDto })
   rule: RequestRuleDto;
+
+  @ApiProperty({
+    type: EpisodeRefDto,
+    required: false,
+    description:
+      'With an upcoming quality profile: the last episode it has looked at. The episodes TMDB adds after it get the quality profile as their source. Season and episode 0 when the series had no episodes',
+  })
+  upcomingAfter?: EpisodeRefDto;
 
   @ApiProperty({
     type: [EpisodeRuleEffectDto],

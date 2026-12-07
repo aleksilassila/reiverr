@@ -81,6 +81,7 @@ export class RequestsController {
         keepNext: null,
         keepWatched: null,
         keepWatchedHours: body.keepWatchedHours,
+        upcomingQualityProfileId: null,
       },
     );
 
@@ -157,13 +158,17 @@ export class RequestsController {
     @Param('tmdbId') tmdbId: string,
     @Body() body: RequestRuleDto,
   ): Promise<RequestRuleDto> {
+    const { upcomingQualityProfileId } = body ?? {};
     const isValid =
       isLimit(body?.keepNext) &&
       isLimit(body.keepWatched) &&
-      isLimit(body.keepWatchedHours);
+      isLimit(body.keepWatchedHours) &&
+      (upcomingQualityProfileId === null ||
+        (typeof upcomingQualityProfileId === 'string' &&
+          upcomingQualityProfileId !== ''));
     if (!isValid) {
       throw new BadRequestException(
-        'Expected { keepNext, keepWatched, keepWatchedHours }, each null or a positive integer',
+        'Expected { keepNext, keepWatched, keepWatchedHours }, each null or a positive integer, and { upcomingQualityProfileId }, null or the id of a quality profile',
       );
     }
 

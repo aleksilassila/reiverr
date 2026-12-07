@@ -700,6 +700,13 @@
 					onEnter={scroll}
 				/>
 			{/each}
+			<RequestRow
+				title="Upcoming episodes, without a checkbox: Select opens"
+				subtitle="HD 1080p · for the episodes TMDB adds after S2E6"
+				checkboxHidden
+				onOpen={() => createInfoNotification('Open', 'Upcoming episodes')}
+				onEnter={scroll}
+			/>
 			<ListRow
 				onSelect={() => (smallChecked = !smallChecked)}
 				onclick={() => (smallChecked = !smallChecked)}

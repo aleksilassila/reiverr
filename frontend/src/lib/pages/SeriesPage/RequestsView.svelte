@@ -7,6 +7,7 @@
 	import HeroTitleInfo from '$lib/components/HeroShowcase/HeroTitleInfo.svelte';
 	import { createErrorNotification } from '$lib/components/Notifications/notification.store';
 	import QuickNav from '$lib/components/QuickNav.svelte';
+	import RequestRow from '$lib/components/RequestRow.svelte';
 	import SelectField from '$lib/components/SelectField.svelte';
 	import StorageQuota from '$lib/components/StorageQuota.svelte';
 	import { useComponentStack } from '$lib/components/StackRouter/stack-router.store';
@@ -26,6 +27,7 @@
 	import { userDataQueries } from '$lib/queries/user-data.queries';
 	import { confirmQuota, expectedBytes } from '$lib/quota';
 	import { releaseOf } from '$lib/request-status';
+	import { scrollIntoView } from '$lib/selectable';
 	import classNames from 'classnames';
 	import { ChevronDown, Cross1 } from 'radix-icons-svelte';
 	import SeasonItem from './SeasonItem.svelte';
@@ -38,7 +40,7 @@
 	let { tmdbId }: Props = $props();
 
 	type RuleField = {
-		key: keyof RequestRuleDto;
+		key: 'keepNext' | 'keepWatched' | 'keepWatchedHours';
 		name: string;
 		description: string;
 		options: { label: string; value: number | null }[];
@@ -107,6 +109,18 @@
 		)
 	);
 	let ruleData = $derived(requests.data?.rule);
+	let upcomingQualityProfile = $derived(
+		qualityProfiles.data?.find(({ id }) => id === ruleData?.upcomingQualityProfileId)
+	);
+	let upcomingSubtitle = $derived.by(() => {
+		if (!ruleData?.upcomingQualityProfileId) return 'No quality profile selected';
+		const after = requests.data?.upcomingAfter;
+		const episodes =
+			after && (after.season || after.episode)
+				? `for the episodes TMDB adds after S${after.season}E${after.episode}`
+				: 'for the episodes TMDB adds';
+		return [upcomingQualityProfile?.name, episodes].filter(Boolean).join(' · ');
+	});
 	let usage = $derived(storage.data);
 	// The list opens at the season of the next episode
 	let nextSeason = $derived(userData.data?.nextEpisode?.season);
@@ -140,6 +154,37 @@
 					updateSeriesRequestRule(tmdbId, {
 						...current,
 						[field.key]: field.options.find((option) => option.label === label)?.value ?? null
+					}).catch((e) =>
+						createErrorNotification(
+							'Could not update the setting',
+							e?.response?.data?.message ?? e?.message
+						)
+					)
+			}
+		});
+	}
+
+	function selectUpcomingQualityProfile() {
+		const current = ruleData;
+		if (!current) return;
+
+		const options: { label: string; id: string | null }[] = [
+			{ label: 'Off', id: null },
+			...(qualityProfiles.data ?? []).map(({ id, name }) => ({ label: name, id }))
+		];
+		componentStack.push({
+			component: SelectDialog,
+			props: {
+				title: 'Upcoming episodes',
+				subtitle:
+					'An episode that TMDB adds later gets this quality profile as its source. The episodes in the list keep what was selected for them.',
+				options: options.map((option) => option.label),
+				selectedOption: options.find((option) => option.id === current.upcomingQualityProfileId)
+					?.label,
+				handleSelectOption: (label: string) =>
+					updateSeriesRequestRule(tmdbId, {
+						...current,
+						upcomingQualityProfileId: options.find((option) => option.label === label)?.id ?? null
 					}).catch((e) =>
 						createErrorNotification(
 							'Could not update the setting',
@@ -285,6 +330,19 @@
 							componentStack.push({ component: TorrentsView, props: { tmdbId, ...e } })}
 					/>
 				{/each}
+				{#if ruleData && (qualityProfiles.data?.length || ruleData.upcomingQualityProfileId)}
+					<div class="divider mt-8"></div>
+					<div class="mt-8">
+						<RequestRow
+							title="Upcoming episodes"
+							subtitle={upcomingSubtitle}
+							subtitleDimmed={!ruleData.upcomingQualityProfileId}
+							checkboxHidden
+							onOpen={selectUpcomingQualityProfile}
+							onEnter={scrollIntoView({ vertical: 96 })}
+						/>
+					</div>
+				{/if}
 			</Container>
 		{:else}
 			<div class="h-ghost m-auto">

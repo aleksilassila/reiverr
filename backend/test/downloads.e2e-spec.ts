@@ -40,6 +40,7 @@ import { RequestBinding } from '../src/requests/request-binding.entity.js';
 import { QualityProfileRelease } from '../src/requests/quality-profile-release.entity.js';
 import { ReleaseSelectionService } from '../src/requests/release-selection.service.js';
 import { MediaRequest } from '../src/requests/request.entity.js';
+import { RequestsService } from '../src/requests/requests.service.js';
 import { RequestRuleDto } from '../src/requests/requests.dto.js';
 import { LogEntry, LogType } from '../src/server-log/log-entry.entity.js';
 import { FakeEngine, magnetFiles } from './fake-engine.js';
@@ -208,6 +209,20 @@ interface TestUser {
   id: string;
   token: string;
 }
+
+/** The cached document of the series of the quality profiles, with the episodes TMDB lists of its fifth season */
+const qualityShow = (episodes: number[]) =>
+  SeriesMetadata.from({
+    id: Number(QUALITY_ID),
+    name: 'Quality Show',
+    first_air_date: '2021-01-01',
+    seasons: [
+      {
+        season_number: 5,
+        episodes: episodes.map((episode_number) => ({ episode_number })),
+      },
+    ],
+  } as any);
 
 describe('Series downloads (e2e)', () => {
   let app: INestApplication<App>;
@@ -400,20 +415,7 @@ describe('Series downloads (e2e)', () => {
         })),
       } as any),
     );
-    await em().insert(
-      SeriesMetadata,
-      SeriesMetadata.from({
-        id: Number(QUALITY_ID),
-        name: 'Quality Show',
-        first_air_date: '2021-01-01',
-        seasons: [
-          {
-            season_number: 5,
-            episodes: [1, 2, 3].map((episode_number) => ({ episode_number })),
-          },
-        ],
-      } as any),
-    );
+    await em().insert(SeriesMetadata, qualityShow([1, 2, 3]));
     await em().insert(
       MovieMetadata,
       MovieMetadata.from({
@@ -1115,6 +1117,7 @@ describe('Series downloads (e2e)', () => {
           keepNext: null,
           keepWatched: null,
           keepWatchedHours: null,
+          upcomingQualityProfileId: null,
           ...rule,
         })
         .expect(200);
@@ -1153,6 +1156,7 @@ describe('Series downloads (e2e)', () => {
       keepNext: 1,
       keepWatched: null,
       keepWatchedHours: null,
+      upcomingQualityProfileId: null,
     });
     expect(await season2()).toEqual([]);
 
@@ -1224,6 +1228,7 @@ describe('Series downloads (e2e)', () => {
       keepNext: null,
       keepWatched: null,
       keepWatchedHours: null,
+      upcomingQualityProfileId: null,
     });
     await setRequested([3], false, { season: 2 });
     await clearSelection(2).expect(200);
@@ -1269,12 +1274,24 @@ describe('Series downloads (e2e)', () => {
 
   it('accepts a rule only with positive limits', async () => {
     const rulePath = `/me/requests/series/${TMDB_ID}/rule`;
-    const rule = { keepNext: 1, keepWatched: null, keepWatchedHours: null };
+    const rule = {
+      keepNext: 1,
+      keepWatched: null,
+      keepWatchedHours: null,
+      upcomingQualityProfileId: null,
+    };
 
     await api('put', rulePath)
       .send({ ...rule, keepNext: 0 })
       .expect(400);
     await api('put', rulePath).send({ keepNext: 1 }).expect(400);
+    // The upcoming quality profile is said, also when there is none
+    await api('put', rulePath)
+      .send({ ...rule, upcomingQualityProfileId: undefined })
+      .expect(400);
+    await api('put', rulePath)
+      .send({ ...rule, upcomingQualityProfileId: 'gone' })
+      .expect(404);
   });
 
   it('deletes the imported files that no request holds at a cleanup', async () => {
@@ -2053,9 +2070,78 @@ describe('Series downloads (e2e)', () => {
       expect(await fulfilmentOf(3)).toBe('downloading');
     });
 
+    it('gives the episodes TMDB adds the upcoming quality profile of the series, and requests them as the user gets to them', async () => {
+      const setRule = (rule: Partial<RequestRuleDto>, user = admin) =>
+        api('put', `${qualityUrl}/rule`, user)
+          .send({
+            keepNext: null,
+            keepWatched: null,
+            keepWatchedHours: null,
+            upcomingQualityProfileId: null,
+            ...rule,
+          })
+          .expect(200);
+
+      await setRule({ keepNext: 1, upcomingQualityProfileId: 'hd' });
+      await settle();
+      expect(await getDocument()).toMatchObject({
+        rule: { keepNext: 1, upcomingQualityProfileId: 'hd' },
+        upcomingAfter: { season: 5, episode: 3 },
+      });
+      // The episodes TMDB lists are left as they are
+      expect((await getDocument()).sources.map((s) => s.episode)).toEqual([
+        0, 1, 2,
+      ]);
+
+      // The user has watched the season when TMDB adds an episode to it
+      await api(
+        'put',
+        `/me/user-data/series/${QUALITY_ID}/play-states/seasons/5/episodes/3`,
+      )
+        .send({ watched: true })
+        .expect(200);
+      for (const episode of [1, 2]) {
+        await api(
+          'put',
+          `/me/user-data/series/${QUALITY_ID}/play-states/seasons/5/episodes/${episode}`,
+        )
+          .send({ watched: true })
+          .expect(200);
+      }
+      await settle();
+      await em().nativeDelete(SeriesMetadata, { tmdbId: QUALITY_ID });
+      await em().insert(SeriesMetadata, qualityShow([1, 2, 3, 4]));
+      // The run of the night; the document is not stale, so nothing is fetched
+      await app.get(RequestsService).reconcileAllRequests({ refresh: true });
+      await settle();
+
+      expect(await sourceOf(4)).toMatchObject({
+        season: 5,
+        episode: 4,
+        qualityProfileId: 'hd',
+        // Requested by download ahead and searched for at once: nothing is out
+        qualityProfileRelease: { rejectedInfoHashes: [] },
+      });
+      expect((await getDocument()).upcomingAfter).toEqual({
+        season: 5,
+        episode: 4,
+      });
+      expect((await getDocument()).requests.some((r) => r.episode === 4)).toBe(
+        true,
+      );
+      expect(await fulfilmentOf(4)).toBeUndefined();
+      // The other user of the series has no upcoming quality profile
+      expect(await sourceOf(4, viewer)).toBeUndefined();
+    });
+
     it('deletes the sources of a quality profile with it', async () => {
       await api('delete', '/indexers/quality-profiles/hd').expect(200);
       await settle();
+      // And the upcoming quality profile of the rule, whose limits stay
+      expect(await getDocument()).toMatchObject({
+        rule: { keepNext: 1, upcomingQualityProfileId: null },
+      });
+      expect((await getDocument()).upcomingAfter).toBeUndefined();
 
       for (const user of [admin, viewer]) {
         expect((await getDocument(user)).sources).toEqual([]);

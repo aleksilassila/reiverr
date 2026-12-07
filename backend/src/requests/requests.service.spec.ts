@@ -33,6 +33,9 @@ describe('RequestsService', () => {
   let events: EventsService;
   let jobs: JobsService;
   let userId: string;
+  /** The episodes TMDB lists of the series, by season */
+  let seasons: Record<number, number[]>;
+  const getSeriesByTmdbId = vi.fn();
 
   const request = <T>(run: () => Promise<T>) =>
     RequestContext.create(orm.em, run);
@@ -56,6 +59,7 @@ describe('RequestsService', () => {
     ['episode', release('episode', EPISODE)],
   ]);
   const indexers = {
+    getQualityProfiles: async () => [{ id: 'hd' }, { id: 'uhd' }],
     getRelease: (id: string) => releases.get(id),
     resolveTorrent: vi.fn(async (release: Release) => ({
       infoHash: release.infoHash,
@@ -104,9 +108,19 @@ describe('RequestsService', () => {
           keepNext: null,
           keepWatched: null,
           keepWatchedHours: null,
+          upcomingQualityProfileId: null,
           ...limits,
         },
       ),
+    );
+  /** Applies the rule of the pair, as every writer and the nightly run do */
+  const reconcile = () =>
+    transactional(orm.em.fork(), (tx) =>
+      requests.reconcileRequests(tx, {
+        userId,
+        mediaType: MediaType.Series,
+        tmdbId: SERIES,
+      }),
     );
 
   /** Writes the play state of an episode, as the play states service does, and reconciles the requests */
@@ -231,21 +245,19 @@ describe('RequestsService', () => {
     await orm.em.fork().insert(user);
     userId = user.id;
 
-    const series = {
+    seasons = { 1: [1, 2, 3, 4] };
+    const series = () => ({
       tmdbSeries: {
-        seasons: [
-          {
-            season_number: 1,
-            episodes: [1, 2, 3, 4].map((episode_number) => ({
-              episode_number,
-            })),
-          },
-        ],
+        seasons: Object.entries(seasons).map(([season, episodes]) => ({
+          season_number: Number(season),
+          episodes: episodes.map((episode_number) => ({ episode_number })),
+        })),
       },
-    };
+    });
+    getSeriesByTmdbId.mockReset().mockImplementation(async () => series());
     const metadata = {
-      getSeriesByTmdbId: async () => series,
-      findCachedSeries: async () => series,
+      getSeriesByTmdbId,
+      findCachedSeries: async () => series(),
       getMovieByTmdbId: async () => ({ tmdbMovie: {} }),
     };
     indexers.resolveTorrent.mockClear();
@@ -254,6 +266,7 @@ describe('RequestsService', () => {
     requests = new RequestsService(
       orm.em,
       metadata as unknown as MetadataService,
+      indexers as unknown as IndexersService,
       jobs,
       events,
     );
@@ -709,7 +722,12 @@ describe('RequestsService', () => {
     await request(() =>
       requests.setRule(
         { userId, mediaType: MediaType.Movie, tmdbId: MOVIE },
-        { keepNext: null, keepWatched: null, keepWatchedHours: 12 },
+        {
+          keepNext: null,
+          keepWatched: null,
+          keepWatchedHours: 12,
+          upcomingQualityProfileId: null,
+        },
       ),
     );
     expect(await movieRule()).toMatchObject({ keepWatchedHours: 12 });
@@ -748,5 +766,215 @@ describe('RequestsService', () => {
       await request(() => requests.deleteMovieRequest(userId, MOVIE)),
     ).toBe(1);
     expect(await readMovie()).toBeUndefined();
+  });
+
+  describe('the upcoming quality profile', () => {
+    const marker = async () => {
+      const row = await rule();
+
+      return row && [row.upcomingAfterSeason, row.upcomingAfterEpisode];
+    };
+    /** The sources of the series as [season, episode, what they are] */
+    const sourceList = async () =>
+      (await sources()).map((source) => [
+        source.season,
+        source.episode,
+        source.qualityProfileId ?? source.kind,
+      ]);
+    const episodeTarget = (season: number, episode: number) => ({
+      ...target(episode),
+      season,
+    });
+
+    it('gives the episodes TMDB adds after it was selected the quality profile as their source, once', async () => {
+      await setRule({ upcomingQualityProfileId: 'hd' });
+
+      // The episodes listed now are left as they are: the marker is past them
+      expect(await rule()).toMatchObject({
+        keepNext: null,
+        upcomingQualityProfileId: 'hd',
+      });
+      expect(await marker()).toEqual([1, 4]);
+      expect(await sourceList()).toEqual([]);
+      const document = await request(() =>
+        requests.describeSeriesIntent(userId, SERIES),
+      );
+      expect(document.rule.upcomingQualityProfileId).toBe('hd');
+      expect(document.upcomingAfter).toEqual({ season: 1, episode: 4 });
+
+      // TMDB adds a season, and the user selects a torrent for its second
+      // episode before the rule is applied: an episode keeps its own source
+      seasons[2] = [1, 2];
+      await request(() =>
+        requestSources.selectRelease(episodeTarget(2, 2), 'episode'),
+      );
+      expect(await sourceList()).toEqual([
+        [2, 1, 'hd'],
+        [2, 2, 'torrent'],
+      ]);
+      expect(await marker()).toEqual([2, 2]);
+
+      // An episode the user unselects stays unselected
+      await request(() => requestSources.clearSelection(episodeTarget(2, 1)));
+      await reconcile();
+      expect(await sourceList()).toEqual([[2, 2, 'torrent']]);
+
+      // Another quality profile leaves the marker where it is
+      await setRule({ upcomingQualityProfileId: 'uhd' });
+      expect(await marker()).toEqual([2, 2]);
+      expect(await sourceList()).toEqual([[2, 2, 'torrent']]);
+      // An episode that appears before the marker is never looked at
+      seasons[1].push(5);
+      seasons[2].push(3);
+      await reconcile();
+      expect(await sourceList()).toEqual([
+        [2, 2, 'torrent'],
+        [2, 3, 'uhd'],
+      ]);
+      expect(await marker()).toEqual([2, 3]);
+
+      // Off: the rule has nothing left, and the sources stay
+      await setRule({ upcomingQualityProfileId: null });
+      expect(await rule()).toBeNull();
+      expect(
+        (await request(() => requests.describeSeriesIntent(userId, SERIES)))
+          .upcomingAfter,
+      ).toBeUndefined();
+      expect(await sourceList()).toHaveLength(2);
+
+      // Selected again: from the last episode listed now
+      seasons[3] = [1];
+      await setRule({ upcomingQualityProfileId: 'hd' });
+      expect(await marker()).toEqual([3, 1]);
+      expect(await sourceList()).toHaveLength(2);
+    });
+
+    it('starts before the first episode of a series that has none', async () => {
+      seasons = {};
+      await setRule({ upcomingQualityProfileId: 'hd' });
+      expect(await marker()).toEqual([0, 0]);
+
+      // Specials are outside the watch order
+      seasons = { 0: [1], 1: [1] };
+      await reconcile();
+      expect(await sourceList()).toEqual([[1, 1, 'hd']]);
+      expect(await marker()).toEqual([1, 1]);
+    });
+
+    it('requests an episode in the pass that gives it its source, when download ahead reaches it', async () => {
+      await setRule({ keepNext: 1, upcomingQualityProfileId: 'hd' });
+      for (const episode of [1, 2, 3, 4]) await watch(episode);
+      expect(await requested()).toEqual([]);
+
+      seasons[2] = [1, 2];
+      await forgetJobs();
+      await reconcile();
+      expect(await sourceList()).toEqual([
+        [2, 1, 'hd'],
+        [2, 2, 'hd'],
+      ]);
+      // The next episode is requested before any release of it is out
+      expect((await rows()).map((r) => [r.season, r.episode])).toEqual([
+        [2, 1],
+      ]);
+      const selections = await orm.em.fork().find(Job, {
+        type: 'requests.selectRelease',
+        status: JobStatus.Queued,
+      });
+      expect(selections.map((job) => job.payload)).toEqual([
+        {
+          qualityProfileId: 'hd',
+          mediaType: MediaType.Series,
+          tmdbId: SERIES,
+          season: 2,
+          episode: 1,
+        },
+      ]);
+    });
+
+    it('has the fulfilment look at a request whose episode gets its source', async () => {
+      await setRule({ upcomingQualityProfileId: 'hd' });
+      seasons[1].push(5);
+      // Requested before the rule was applied to the new episode
+      const row = new MediaRequest();
+      Object.assign(row, {
+        userId,
+        tmdbId: SERIES,
+        mediaType: MediaType.Series,
+        season: 1,
+        episode: 5,
+        approved: true,
+      });
+      await orm.em.fork().insert(row);
+
+      await reconcile();
+      expect(await sourceList()).toEqual([[1, 5, 'hd']]);
+      expect(await reconciled()).toEqual([5]);
+    });
+
+    it('refuses a quality profile that does not exist, and one for a movie', async () => {
+      await expect(
+        setRule({ upcomingQualityProfileId: 'gone' }),
+      ).rejects.toThrow(NotFoundException);
+      await expect(
+        request(() =>
+          requests.setRule(
+            { userId, mediaType: MediaType.Movie, tmdbId: MOVIE },
+            {
+              keepNext: null,
+              keepWatched: null,
+              keepWatchedHours: null,
+              upcomingQualityProfileId: 'hd',
+            },
+          ),
+        ),
+      ).rejects.toThrow(BadRequestException);
+      expect(await rule()).toBeNull();
+    });
+
+    it('goes with a quality profile that is deleted, and leaves the limits of the rule', async () => {
+      await setRule({ keepNext: 2, upcomingQualityProfileId: 'hd' });
+      await request(() => requestSources.selectQualityProfile(target(1), 'hd'));
+      const forget = () =>
+        transactional(orm.em.fork(), (tx) =>
+          requests.forgetQualityProfile(tx, 'hd'),
+        );
+
+      await forget();
+      expect(await rule()).toMatchObject({
+        keepNext: 2,
+        upcomingQualityProfileId: null,
+        upcomingAfterSeason: null,
+        upcomingAfterEpisode: null,
+      });
+      expect(await sourceList()).toEqual([]);
+
+      // A rule that had nothing else goes
+      await setRule({ upcomingQualityProfileId: 'hd' });
+      await forget();
+      expect(await rule()).toBeNull();
+    });
+
+    it('reads the documents of the series again before the nightly run, and goes on when one cannot be read', async () => {
+      await setRule({ keepNext: 1, upcomingQualityProfileId: 'hd' });
+      for (const episode of [1, 2, 3, 4]) await watch(episode);
+      seasons[2] = [1];
+
+      // At boot nothing is fetched
+      getSeriesByTmdbId.mockClear();
+      await request(() => requests.reconcileAllRequests());
+      expect(getSeriesByTmdbId).not.toHaveBeenCalled();
+      // The cached document has the episode all the same
+      expect(await sourceList()).toEqual([[2, 1, 'hd']]);
+
+      seasons[2].push(2);
+      getSeriesByTmdbId.mockRejectedValueOnce(new Error('TMDB is down'));
+      await request(() => requests.reconcileAllRequests({ refresh: true }));
+      expect(getSeriesByTmdbId).toHaveBeenCalledWith(SERIES, true);
+      expect(await sourceList()).toEqual([
+        [2, 1, 'hd'],
+        [2, 2, 'hd'],
+      ]);
+    });
   });
 });

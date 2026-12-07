@@ -28,6 +28,11 @@
 		partiallyChecked?: boolean;
 		/** The request of the row is pinned, or the one that checking the row makes will be */
 		pinned?: boolean;
+		/**
+		 * A row with nothing to toggle: a gap as wide as the checkbox keeps its text aligned with the
+		 * rows that have one, and Select opens the row
+		 */
+		checkboxHidden?: boolean;
 		children?: Snippet;
 	}
 
@@ -42,6 +47,7 @@
 		checked = false,
 		partiallyChecked = false,
 		pinned = false,
+		checkboxHidden = false,
 		children: content,
 		onToggle,
 		onPin,
@@ -52,12 +58,12 @@
 	}: Props = $props();
 </script>
 
-<!-- Enter toggles the checkbox and a long press pins; right, or a click outside the checkbox, opens the row -->
+<!-- Enter toggles the checkbox, or opens a row without one, and a long press pins; right, or a click outside the checkbox, opens the row -->
 <ListRow
 	{onMounted}
 	{onEnter}
 	{defaultFocus}
-	onSelect={() => onToggle?.()}
+	onSelect={() => (checkboxHidden ? onOpen?.() : onToggle?.())}
 	onLongPress={onPin && (() => onPin())}
 	onclick={() => onOpen?.()}
 	onNavigate={(e) => {
@@ -69,7 +75,11 @@
 	}}
 >
 	{#snippet children({ hasFocus })}
-		<RowCheckbox {checked} {partiallyChecked} {pinned} {hasFocus} {onToggle} />
+		{#if checkboxHidden}
+			<div class="flex-shrink-0 w-8"></div>
+		{:else}
+			<RowCheckbox {checked} {partiallyChecked} {pinned} {hasFocus} {onToggle} />
+		{/if}
 		<!-- What a click opens, without the checkbox -->
 		<div class="group/open flex-1 min-w-0 flex items-center pl-4">
 			<div class="flex-1 min-w-0">

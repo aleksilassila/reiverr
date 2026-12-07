@@ -253,6 +253,7 @@ describe('ReleaseSelectionService', () => {
     requests = new RequestsService(
       orm.em,
       metadata as unknown as MetadataService,
+      indexers as unknown as IndexersService,
       jobs,
       events,
     );
@@ -565,7 +566,12 @@ describe('ReleaseSelectionService', () => {
     await request(() =>
       requests.setRule(
         { userId, mediaType: MediaType.Series, tmdbId: SERIES },
-        { keepNext: 3, keepWatched: null, keepWatchedHours: null },
+        {
+          keepNext: 3,
+          keepWatched: null,
+          keepWatchedHours: null,
+          upcomingQualityProfileId: null,
+        },
       ),
     );
 

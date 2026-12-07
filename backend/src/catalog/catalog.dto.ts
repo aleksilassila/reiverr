@@ -2,7 +2,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import { EpisodeRefDto, MediaType, Title } from '../common/common.dto.js';
 import { TorrentStatus } from '../downloads/downloads.dto.js';
 import { TmdbItemDto } from '../metadata/tmdb/tmdb.dto.js';
-import { RequestRuleDto } from '../requests/requests.dto.js';
+import { RequestRuleLimitsDto } from '../requests/requests.dto.js';
 import { NextEpisodeDto } from '../user-data/user-data.dto.js';
 
 /** A title of a catalogue, with its TMDB item */
@@ -125,12 +125,12 @@ export class CatalogTitleOnDiskDto extends CatalogItemDto {
   heldBytes: number;
 
   @ApiProperty({
-    type: RequestRuleDto,
+    type: RequestRuleLimitsDto,
     required: false,
     description:
       'The limits of the rule of the title; absent without a rule. A movie has keepWatchedHours only',
   })
-  rule?: RequestRuleDto;
+  rule?: RequestRuleLimitsDto;
 }
 
 export enum MyListOrder {

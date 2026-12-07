@@ -52,6 +52,15 @@ const INVARIANTS: Record<string, string> = {
   'only a quality profile source has a quality profile': `
     select id from request_source
     where kind <> 'quality-profile' and quality_profile_id is not null`,
+  'a rule has its marker exactly when it has an upcoming quality profile': `
+    select id from request_rule
+    where (upcoming_quality_profile_id is null)
+      <> (upcoming_after_season is null and upcoming_after_episode is null)
+      or (upcoming_after_season is null) <> (upcoming_after_episode is null)`,
+  'a rule has a limit or an upcoming quality profile': `
+    select id from request_rule
+    where keep_next is null and keep_watched is null
+      and keep_watched_hours is null and upcoming_quality_profile_id is null`,
   'a quality profile release has all of its release columns or none': `
     select id from quality_profile_release
     where (info_hash is null or title is null or indexer is null or size is null)

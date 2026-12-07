@@ -104,6 +104,14 @@ export const findSourceInEffect = (
   sources.find((s) => s.season === season && s.episode === episode) ??
   sources.find((s) => s.season === season && s.episode === 0);
 
+/** Whether an episode comes after another in watch order, where the seasons follow each other */
+export const isAfter = (
+  episode: EpisodeRefDto,
+  other: EpisodeRefDto,
+): boolean =>
+  episode.season > other.season ||
+  (episode.season === other.season && episode.episode > other.episode);
+
 /** What the quality profile of a quality profile source selects a release for: the target of the source */
 export const qualityProfileTargetOf = (
   source: RequestSource,
