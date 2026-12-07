@@ -30,7 +30,9 @@ export interface QualityProfileTarget {
  * `requests.forgetQualityProfile` when one is deleted. Inside requests, a
  * change of a request or of its source enqueues `requests.reconcileBinding`,
  * and `requests.selectRelease` when the source is a quality profile that
- * has selected nothing yet.
+ * has selected nothing yet, which is also enqueued for what still waits
+ * every night, when a quality profile is saved and when a release of the
+ * target appears in the feed of an indexer.
  */
 export interface JobPayloads {
   'downloads.reconcileTorrent': { infoHash: string };

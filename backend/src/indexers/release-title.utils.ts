@@ -23,6 +23,17 @@ export interface ParsedMovieReleaseTitle {
   year?: number;
 }
 
+/**
+ * What the title of a series release says of its series
+ * (`parseSeriesReleaseName`): the name before the season and episode
+ * numbers, and the year that releases tell series of one name apart by
+ *
+ * @example
+ * // "Doctor.Who.2005.S01E02.1080p.WEB.h264-GRP"
+ * { title: 'doctorwho', year: 2005 }
+ */
+export type ParsedSeriesReleaseName = ParsedMovieReleaseTitle;
+
 // The patterns below follow Sonarr's release parser (NzbDrone.Core/Parser/Parser.cs):
 // quality and codec tokens are removed first so their digits are not read as
 // season or episode numbers, an episode number makes the release an episode
@@ -123,27 +134,91 @@ export function parseMovieReleaseTitle(title: string): ParsedMovieReleaseTitle {
 }
 
 /**
- * Whether a release is of a movie, by its title: the name is one of the
- * titles of the movie (normalized) and the year, when the release has one,
- * is within one of the movie's; or the name with the year is the title
- * ("Blade Runner 2049"). Not an episode or a season pack of a series of
+ * The names a release of a movie or a series may carry, as `normalizeTitle`
+ * reads them, with the year of the title
+ *
+ * @example
+ * { titles: ['moneyheist', 'lacasadepapel'], year: 2017 }
+ */
+export interface ReleaseNames {
+  titles: string[];
+  year?: number;
+}
+
+/**
+ * Whether the name of a release is that of a title: one of its names, with
+ * the year, when the release has one, within one of the title's; or the
+ * name with the year is the name ("Blade Runner 2049")
+ */
+function isNamed(
+  { title, year }: ParsedMovieReleaseTitle,
+  names: ReleaseNames,
+): boolean {
+  if (year !== undefined && names.titles.includes(`${title}${year}`)) {
+    return true;
+  }
+  if (!names.titles.includes(title)) return false;
+
+  return (
+    year === undefined ||
+    names.year === undefined ||
+    Math.abs(year - names.year) <= 1
+  );
+}
+
+/**
+ * Whether a release is of a movie, by its title: the name and the year are
+ * the movie's (`isNamed`). Not an episode or a season pack of a series of
  * the same name.
  */
 export function isReleaseOfMovie(
   releaseTitle: string,
-  movie: { titles: string[]; year?: number },
+  movie: ReleaseNames,
 ): boolean {
-  if (parseReleaseTitle(releaseTitle).kind !== 'other') return false;
-
-  const { title, year } = parseMovieReleaseTitle(releaseTitle);
-  if (year !== undefined && movie.titles.includes(`${title}${year}`)) {
-    return true;
-  }
-  if (!movie.titles.includes(title)) return false;
-
   return (
-    year === undefined ||
-    movie.year === undefined ||
-    Math.abs(year - movie.year) <= 1
+    parseReleaseTitle(releaseTitle).kind === 'other' &&
+    isNamed(parseMovieReleaseTitle(releaseTitle), movie)
+  );
+}
+
+// Where the numbers of a series release begin, which end its name: "S01E02", "S01", "Season 1", "1x02"
+const NUMBERING_PATTERN = new RegExp(
+  String.raw`(?<![a-z0-9])(?:${SEASON_MARKER}\d{1,2}(?!\d)|\d{1,2}x\d{1,3}(?![a-z0-9]))`,
+  'i',
+);
+// A year that ends a name it is not the whole of: "Doctor.Who.2005.", "Doctor Who (2005) - "
+const TRAILING_YEAR_PATTERN = /^(.*[a-z0-9].*?)[\W_]((?:19|20)\d{2})[\W_]*$/i;
+
+/**
+ * The series of a release: the name is what comes before the season and
+ * episode numbers, without the year it ends with. A year that nothing
+ * comes before is the name ("1923.S01E01").
+ */
+export function parseSeriesReleaseName(title: string): ParsedSeriesReleaseName {
+  const simpleTitle = title
+    .replace(GROUP_PREFIX_PATTERN, '')
+    .replace(QUALITY_PATTERN, ' ');
+  const numbering = NUMBERING_PATTERN.exec(simpleTitle);
+  const name = numbering ? simpleTitle.slice(0, numbering.index) : simpleTitle;
+  const year = TRAILING_YEAR_PATTERN.exec(name);
+
+  return {
+    title: normalizeTitle(year ? year[1] : name),
+    ...(year && { year: Number(year[2]) }),
+  };
+}
+
+/**
+ * Whether a release is of a series, by its title: an episode or a season
+ * pack whose name and year are the series' (`isNamed`). Which season and
+ * episodes it has is `parseReleaseTitle`'s to say.
+ */
+export function isReleaseOfSeries(
+  releaseTitle: string,
+  series: ReleaseNames,
+): boolean {
+  return (
+    parseReleaseTitle(releaseTitle).kind !== 'other' &&
+    isNamed(parseSeriesReleaseName(releaseTitle), series)
   );
 }

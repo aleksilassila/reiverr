@@ -18,6 +18,8 @@ export enum LogType {
   ReleaseSelected = 'release.selected',
   /** A user skipped the release a quality profile selected, which then selects another */
   ReleaseRejected = 'release.rejected',
+  /** A release of what waits for a quality profile appeared in the feed of an indexer, which is then searched */
+  FeedMatched = 'feed.matched',
 }
 
 /** Something the server did on its own, kept so that it can be looked up later */

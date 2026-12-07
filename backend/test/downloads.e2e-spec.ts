@@ -95,6 +95,7 @@ const QUALITY_RELEASES = {
   episode720: 'Quality.Show.S05E01.720p.WEB-GRP',
   episode1080: 'Quality.Show.S05E01.1080p.WEB-GRP',
   episode2: 'Quality.Show.S05E02.1080p.WEB-GRP',
+  episode4: 'Quality.Show.S05E04.1080p.WEB-GRP',
   pack: 'Quality.Show.S05.1080p.WEB-GRP',
 };
 const qualityMagnet = (digit: number) =>
@@ -103,6 +104,7 @@ const QUALITY_720 = String(5).repeat(40);
 const QUALITY_1080 = String(6).repeat(40);
 const QUALITY_EPISODE_2 = String(7).repeat(40);
 const QUALITY_PACK = String(8).repeat(40);
+const QUALITY_EPISODE_4 = String(9).repeat(40);
 
 const PACK = infoHash(PACK_MAGNET);
 const REDIRECT = infoHash(REDIRECT_MAGNET);
@@ -130,6 +132,9 @@ magnetFiles[QUALITY_1080] = [
 ];
 magnetFiles[QUALITY_EPISODE_2] = [
   { path: 'Quality.Show.S05E02.1080p.mkv', length: 100 },
+];
+magnetFiles[QUALITY_EPISODE_4] = [
+  { path: 'Quality.Show.S05E04.1080p.mkv', length: 100 },
 ];
 magnetFiles[QUALITY_PACK] = [1, 2, 3].map((episode) => ({
   path: `Quality.Show.S05/Quality.Show.S05E0${episode}.1080p.mkv`,
@@ -468,8 +473,9 @@ describe('Series downloads (e2e)', () => {
       })
       .expect(200);
 
+    // Its feed is watched unless the admin says otherwise
     expect(res.body.indexers).toMatchObject([
-      { name: 'Fake', url: indexer.url },
+      { name: 'Fake', url: indexer.url, watchFeed: true },
     ]);
     expect(res.body.indexers[0].id).toBeTruthy();
   });
@@ -2150,6 +2156,77 @@ describe('Series downloads (e2e)', () => {
       expect(await fulfilmentOf(4)).toBeUndefined();
       // The other user of the series has no upcoming quality profile
       expect(await sourceOf(4, viewer)).toBeUndefined();
+    });
+
+    it('searches again for what waits when a release of it appears in the feed of a watched indexer', async () => {
+      const syncFeeds = () => app.get(ReleaseSelectionService).syncFeeds();
+      const feedRequests = () =>
+        indexer.requests.filter(
+          ({ searchParams }) =>
+            searchParams.get('t') === 'search' && !searchParams.has('q'),
+        );
+      const matched = async () =>
+        (await em().find(LogEntry, { type: LogType.FeedMatched }))
+          .map((entry) => entry.message)
+          .sort();
+      const inFeed = (title: string, episode: number) =>
+        `"${title}" in the feed of Fake is a release of S5E${episode} of series ${QUALITY_ID}`;
+      const setWatchFeed = async (watchFeed: unknown, status = 200) => {
+        const { indexers } = (await api('get', '/indexers').expect(200)).body;
+
+        await api('put', '/indexers')
+          .send({ indexers: [{ ...indexers[0], watchFeed }] })
+          .expect(status);
+      };
+
+      // The fourth episode waits, and the first, whose releases were rejected.
+      // Nothing of a feed has been seen: everything in it is new
+      await syncFeeds();
+      expect(feedRequests()).toHaveLength(1);
+      expect(Object.fromEntries(feedRequests()[0].searchParams)).toMatchObject({
+        cat: '2000,5000',
+        limit: '100',
+      });
+      const ofFirstEpisode = [
+        inFeed(QUALITY_RELEASES.episode1080, 1),
+        inFeed(QUALITY_RELEASES.episode720, 1),
+      ];
+      expect(await matched()).toEqual(ofFirstEpisode);
+      // The feed only has the indexers searched: what was rejected stays so
+      await settle();
+      expect((await sourceOf(1)).qualityProfileRelease.release).toBeUndefined();
+
+      // What a feed had the last time is not new
+      await syncFeeds();
+      expect(feedRequests()).toHaveLength(2);
+      expect(await matched()).toEqual(ofFirstEpisode);
+
+      // A feed that is not watched is not read
+      indexer.added.push(item(QUALITY_RELEASES.episode4, qualityMagnet(9), 20));
+      await setWatchFeed('yes', 400);
+      await setWatchFeed(false);
+      await syncFeeds();
+      await settle();
+      expect(feedRequests()).toHaveLength(2);
+      expect((await sourceOf(4)).qualityProfileRelease.release).toBeUndefined();
+
+      // Watched again, and new as a whole after the indexers were saved
+      await setWatchFeed(true);
+      await syncFeeds();
+      expect(await matched()).toEqual(
+        [
+          ...ofFirstEpisode,
+          ...ofFirstEpisode,
+          inFeed(QUALITY_RELEASES.episode4, 4),
+        ].sort(),
+      );
+      await settle();
+      expect((await sourceOf(4)).qualityProfileRelease.release).toMatchObject({
+        infoHash: QUALITY_EPISODE_4,
+        title: QUALITY_RELEASES.episode4,
+      });
+      expect(await fulfilmentOf(4)).toBe('downloading');
+      expect(engine.running(QUALITY_EPISODE_4).wanted).toEqual([0]);
     });
 
     it('deletes the sources of a quality profile with it', async () => {

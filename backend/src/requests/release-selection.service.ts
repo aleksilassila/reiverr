@@ -3,7 +3,10 @@ import { BadRequestException, Injectable, OnModuleInit } from '@nestjs/common';
 import { MediaType, uniquePairs } from '../common/common.dto.js';
 import { transactional } from '../common/transaction.utils.js';
 import { EventsService } from '../events/events.service.js';
-import { IndexersService } from '../indexers/indexers.service.js';
+import {
+  IndexersService,
+  ReleaseTarget,
+} from '../indexers/indexers.service.js';
 import { QualityProfileTarget } from '../jobs/job-types.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { LogType } from '../server-log/log-entry.entity.js';
@@ -21,12 +24,19 @@ const describeTarget = ({
   tmdbId,
   season,
   episode,
-}: Omit<QualityProfileTarget, 'qualityProfileId'>): string =>
+}: ReleaseTarget): string =>
   mediaType === MediaType.Movie
     ? `movie ${tmdbId}`
     : episode === 0
       ? `season ${season} of series ${tmdbId}`
       : `S${season}E${episode} of series ${tmdbId}`;
+
+const releaseTargetKey = ({
+  mediaType,
+  tmdbId,
+  season,
+  episode,
+}: ReleaseTarget): string => `${mediaType}:${tmdbId}:${season}:${episode}`;
 
 /**
  * Selects the releases of the requests whose source is a quality profile:
@@ -41,9 +51,10 @@ const describeTarget = ({
  * `requests.selectRelease` is the one path that writes a selected release:
  * the intent enqueues it when a request waits for its quality profile, and
  * it is enqueued again for what still waits when a quality profile is
- * saved, every night, and when the wait for a better release ends. With a
- * release selected, the fulfilment looks at the requests that resolve
- * through the row; until then they wait.
+ * saved, every night, when the wait for a better release ends, and when a
+ * release of the target appears in the feed of an indexer. With a release
+ * selected, the fulfilment looks at the requests that resolve through the
+ * row; until then they wait.
  */
 @Injectable()
 export class ReleaseSelectionService implements OnModuleInit {
@@ -104,6 +115,85 @@ export class ReleaseSelectionService implements OnModuleInit {
         });
       }
     });
+  }
+
+  /**
+   * Looks at the feeds of the indexers for releases of what requests wait
+   * for, and has the quality profiles that wait for a target with a new
+   * release select again. A feed supplies no release: it says when to
+   * search, and the search is the one of `requests.selectRelease`. Nothing
+   * is fetched while no request waits.
+   */
+  async syncFeeds(): Promise<void> {
+    const waiting = await this.findWaitingTargets();
+    if (!waiting.length) return;
+
+    // Each target once, whichever quality profiles wait for it
+    const targets = new Map(
+      waiting.map(({ mediaType, tmdbId, season, episode }) => {
+        const target = { mediaType, tmdbId, season, episode };
+
+        return [releaseTargetKey(target), target];
+      }),
+    );
+    const matches = await this.indexersService.findFeedMatches([
+      ...targets.values(),
+    ]);
+    if (!matches.length) return;
+
+    const matched = new Set(
+      matches.map(({ target }) => releaseTargetKey(target)),
+    );
+    await transactional(this.em, async (tx) => {
+      for (const { target, title, indexer } of matches) {
+        await this.serverLog.writeIn(
+          tx,
+          LogType.FeedMatched,
+          `"${title}" in the feed of ${indexer} is a release of ${describeTarget(target)}`,
+          { ...target, title, indexer },
+        );
+      }
+      for (const target of waiting) {
+        if (matched.has(releaseTargetKey(target))) {
+          await this.jobs.enqueue(tx, 'requests.selectRelease', target);
+        }
+      }
+    });
+  }
+
+  /** The quality profiles with the targets they have selected no release for, while a request resolves through it */
+  private async findWaitingTargets(): Promise<QualityProfileTarget[]> {
+    const rows = await this.em.find(
+      QualityProfileRelease,
+      { infoHash: null },
+      {
+        fields: [
+          'qualityProfileId',
+          'mediaType',
+          'tmdbId',
+          'season',
+          'episode',
+        ],
+      },
+    );
+    const waiting: QualityProfileTarget[] = [];
+
+    for (const row of rows) {
+      const target: QualityProfileTarget = {
+        qualityProfileId: row.qualityProfileId,
+        mediaType: row.mediaType,
+        tmdbId: row.tmdbId,
+        season: row.season,
+        episode: row.episode,
+      };
+      const requests = await this.requestsService.findRequestsResolvingThrough(
+        this.em,
+        target,
+      );
+      if (requests.length) waiting.push(target);
+    }
+
+    return waiting;
   }
 
   /**

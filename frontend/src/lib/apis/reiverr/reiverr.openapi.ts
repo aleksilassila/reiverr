@@ -1540,6 +1540,8 @@ export interface IndexerDto {
   /** Torznab feed URL, as copied from Jackett or Prowlarr */
   url: string;
   apiKey: string;
+  /** Whether the feed of the indexer is watched for releases of what waits for a quality profile to select one. True when missing */
+  watchFeed?: boolean;
 }
 
 export interface IndexerSettingsDto {
@@ -1682,7 +1684,8 @@ export interface LogEntryDto {
     | "download.deleted"
     | "scan.failed"
     | "release.selected"
-    | "release.rejected";
+    | "release.rejected"
+    | "feed.matched";
   message: string;
   data?: object;
   /** @format date-time */
@@ -3380,7 +3383,8 @@ export class Api<
           | "download.deleted"
           | "scan.failed"
           | "release.selected"
-          | "release.rejected";
+          | "release.rejected"
+          | "feed.matched";
         page?: number;
         itemsPerPage?: number;
       },

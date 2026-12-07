@@ -13,11 +13,11 @@ import { ServerLogService } from './server-log/server-log.service.js';
 import { TitleStateService } from './user-data/title-state.service.js';
 
 /**
- * The upkeep of the server in one place: what runs at boot and every night,
- * in the order it runs. The work itself is the modules'. Every step is a
- * unit of work, as a request or a job is one: it runs in a request context
- * of its own, which the entity manager of the services resolves to, and
- * the clients are told what it changed when it is done.
+ * The upkeep of the server in one place: what runs at boot, every night and
+ * every 15 minutes, in the order it runs. The work itself is the modules'.
+ * Every step is a unit of work, as a request or a job is one: it runs in a
+ * request context of its own, which the entity manager of the services
+ * resolves to, and the clients are told what it changed when it is done.
  */
 @Injectable()
 export class AppService implements OnApplicationBootstrap {
@@ -78,6 +78,14 @@ export class AppService implements OnApplicationBootstrap {
     });
   }
 
+  /** A release that appears in the feed of an indexer is searched for within the quarter, where the nightly search would find it the next night */
+  @Cron('*/15 * * * *')
+  quarterHourly(): Promise<void> {
+    return this.runSteps({
+      'sync feeds': () => this.releaseSelection.syncFeeds(),
+    });
+  }
+
   private enqueueRequestsSweep(): Promise<void> {
     return this.jobs.enqueue(this.em, 'requests.sweepRequests', {});
   }
@@ -95,7 +103,7 @@ export class AppService implements OnApplicationBootstrap {
         await this.unit(run);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        this.logger.error(`Nightly ${name} failed: ${message}`);
+        this.logger.error(`Upkeep step "${name}" failed: ${message}`);
       }
     }
   }

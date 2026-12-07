@@ -1,6 +1,8 @@
 import {
   isReleaseOfMovie,
+  isReleaseOfSeries,
   parseMovieReleaseTitle,
+  parseSeriesReleaseName,
   parseReleaseTitle,
 } from './release-title.utils.js';
 
@@ -102,5 +104,51 @@ describe('isReleaseOfMovie', () => {
     ['Some.Other.Movie.1999.1080p', matrix],
   ])('does not take %s for the movie', (title, movie) => {
     expect(isReleaseOfMovie(title, movie)).toBe(false);
+  });
+});
+
+describe('parseSeriesReleaseName', () => {
+  it.each([
+    ['Money.Heist.S01E02.1080p.WEB.h264-GRP', 'moneyheist', undefined],
+    ['Money Heist - 1x02 - Episode Name', 'moneyheist', undefined],
+    ['Money.Heist.S01.COMPLETE.720p.WEB', 'moneyheist', undefined],
+    ['Money.Heist.Season.1.1080p.BluRay', 'moneyheist', undefined],
+    ['Doctor.Who.2005.S01E02.1080p.WEB.h264-GRP', 'doctorwho', 2005],
+    ['Doctor Who (2005) - S01E02 - Name [1080p]', 'doctorwho', 2005],
+    ['[Group] Doctor Who 2005 S01 1080p', 'doctorwho', 2005],
+    ['1923.S01E01.2160p.WEB.H265', '1923', undefined],
+    ['9-1-1.S07E01.720p.HDTV.x264', '911', undefined],
+    ["Grey's.Anatomy.S20E01.1080p.WEB", 'greysanatomy', undefined],
+  ])('reads %s as the series', (title, name, year) => {
+    expect(parseSeriesReleaseName(title)).toEqual({
+      title: name,
+      ...(year !== undefined && { year }),
+    });
+  });
+});
+
+describe('isReleaseOfSeries', () => {
+  const doctorWho = { titles: ['doctorwho'], year: 2005 };
+
+  it.each([
+    ['Doctor.Who.S01E02.1080p.WEB', doctorWho],
+    ['Doctor.Who.2005.S01E02.1080p.WEB', doctorWho],
+    ['Doctor.Who.2005.S01.1080p.BluRay', doctorWho],
+    [
+      'La.Casa.De.Papel.S01E01.1080p',
+      { titles: ['moneyheist', 'lacasadepapel'] },
+    ],
+    ['Class.of.2019.S01E01.720p', { titles: ['classof2019'], year: 2021 }],
+  ])('takes %s for the series', (title, series) => {
+    expect(isReleaseOfSeries(title, series)).toBe(true);
+  });
+
+  it.each([
+    ['Doctor.Who.1963.S01E02.480p', doctorWho],
+    ['Doctor.Who.Confidential.S01E02.1080p', doctorWho],
+    ['Doctor.Who.2005.1080p.BluRay', doctorWho],
+    ['The.Doctor.S01E02.1080p', doctorWho],
+  ])('does not take %s for the series', (title, series) => {
+    expect(isReleaseOfSeries(title, series)).toBe(false);
   });
 });

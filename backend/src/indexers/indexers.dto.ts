@@ -16,6 +16,13 @@ export class IndexerDto {
 
   @ApiProperty()
   apiKey: string;
+
+  @ApiProperty({
+    required: false,
+    description:
+      'Whether the feed of the indexer is watched for releases of what waits for a quality profile to select one. True when missing',
+  })
+  watchFeed?: boolean;
 }
 
 export class IndexerSettingsDto {

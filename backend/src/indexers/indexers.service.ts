@@ -27,7 +27,13 @@ import {
   JudgedTarget,
   judgeRelease,
 } from './quality-profile.utils.js';
-import { isReleaseOfMovie, parseReleaseTitle } from './release-title.utils.js';
+import {
+  isReleaseOfMovie,
+  isReleaseOfSeries,
+  ParsedReleaseTitle,
+  parseReleaseTitle,
+  ReleaseNames,
+} from './release-title.utils.js';
 import {
   parseTorrentSource,
   TorrentSource,
@@ -44,6 +50,9 @@ const QUALITY_PROFILES_KEY = 'quality-profiles';
 const REQUEST_TIMEOUT = 30_000;
 const RELEASE_TTL = 60 * 60 * 1000;
 const MAX_REDIRECTS = 5;
+// Movies and TV, of the Newznab categories
+const FEED_CATEGORIES = '2000,5000';
+const FEED_LIMIT = 100;
 
 export interface Release extends TorznabItem {
   id: string;
@@ -69,6 +78,17 @@ export interface ReleaseTarget extends Title {
   episode: number;
 }
 
+/**
+ * A release that appeared in the feed of an indexer, with the target it is
+ * a release of (`findFeedMatches`)
+ */
+export interface FeedMatch<T extends ReleaseTarget> {
+  target: T;
+  /** The title of the release */
+  title: string;
+  indexer: string;
+}
+
 interface SeriesQuery {
   name: string;
   tmdbId: string;
@@ -90,6 +110,23 @@ const pad = (n: number) => String(n).padStart(2, '0');
 /** Apostrophes and colons are not searched for; indexers write them differently */
 const searchable = (name: string) => name.replace(/['’:]/g, '');
 
+/** Whether a release is a season pack of the season, or with an episode a release of that episode */
+const isOfSeason = (
+  { kind, seasons, episodes }: ParsedReleaseTitle,
+  season: number,
+  episode?: number,
+): boolean =>
+  episode === undefined
+    ? kind === 'season-pack' && seasons.includes(season)
+    : kind === 'episode' &&
+      seasons.includes(season) &&
+      episodes.includes(episode);
+
+const namesOf = (names: string[], date?: string): ReleaseNames => ({
+  titles: names.filter(Boolean).map(normalizeTitle),
+  year: yearOf(date),
+});
+
 @Injectable()
 export class IndexersService {
   private readonly logger = new Logger(IndexersService.name);
@@ -100,6 +137,9 @@ export class IndexersService {
     string,
     { release: Release; expiresAt: number }
   >();
+  // The guids of the last feed of each indexer, by its id: what is not
+  // among them is new
+  private readonly seenFeedGuids = new Map<string, Set<string>>();
 
   constructor(
     private readonly em: EntityManager,
@@ -108,11 +148,17 @@ export class IndexersService {
     private readonly jobs: JobsService,
   ) {}
 
-  getIndexers(): Promise<IndexerDto[]> {
-    return this.settingsService.getOrCreateValue<IndexerDto[]>(
+  /** The indexers of the settings. One saved before feeds were watched has its feed watched */
+  async getIndexers(): Promise<IndexerDto[]> {
+    const indexers = await this.settingsService.getOrCreateValue<IndexerDto[]>(
       SETTINGS_KEY,
       [],
     );
+
+    return indexers.map((indexer) => ({
+      ...indexer,
+      watchFeed: indexer.watchFeed ?? true,
+    }));
   }
 
   async updateIndexers(indexers: IndexerDto[]): Promise<IndexerDto[]> {
@@ -124,11 +170,12 @@ export class IndexersService {
           indexer.name.trim() &&
           typeof indexer.url === 'string' &&
           /^https?:\/\//.test(indexer.url.trim()) &&
-          typeof indexer.apiKey === 'string',
+          typeof indexer.apiKey === 'string' &&
+          ['boolean', 'undefined'].includes(typeof indexer.watchFeed),
       );
     if (!isValid) {
       throw new BadRequestException(
-        'Indexers need a name, an http(s) URL and an API key',
+        'Indexers need a name, an http(s) URL and an API key, and watchFeed is a boolean',
       );
     }
 
@@ -137,9 +184,11 @@ export class IndexersService {
       name: indexer.name.trim(),
       url: indexer.url.trim(),
       apiKey: indexer.apiKey.trim(),
+      watchFeed: indexer.watchFeed ?? true,
     }));
 
     this.caps.clear();
+    this.seenFeedGuids.clear();
     for (const indexer of value) {
       await this.getCaps(indexer).catch((e) => {
         throw new BadRequestException(`${indexer.name}: ${e.message}`);
@@ -355,15 +404,12 @@ export class IndexersService {
 
     return this.remember(
       items.flatMap((item): Release[] => {
-        const { kind, seasons, episodes } = parseReleaseTitle(item.title);
-        const matches =
-          episode === undefined
-            ? kind === 'season-pack' && seasons.includes(season)
-            : kind === 'episode' &&
-              seasons.includes(season) &&
-              episodes.includes(episode);
+        const parsed = parseReleaseTitle(item.title);
+        const { seasons, episodes } = parsed;
 
-        return matches ? [{ ...item, seasons, episodes }] : [];
+        return isOfSeason(parsed, season, episode)
+          ? [{ ...item, seasons, episodes }]
+          : [];
       }),
     );
   }
@@ -380,20 +426,136 @@ export class IndexersService {
       imdbId: movie.imdb_id ?? movie.external_ids?.imdb_id ?? undefined,
       year: yearOf(movie.release_date),
     };
-    const titles = [movie.title, movie.original_title]
-      .filter(Boolean)
-      .map(normalizeTitle);
+    const names = namesOf(
+      [movie.title, movie.original_title],
+      movie.release_date,
+    );
     const items = await this.searchAll((indexer) =>
       this.searchMovieItems(indexer, query),
     );
 
     return this.remember(
       items
-        .filter((item) =>
-          isReleaseOfMovie(item.title, { titles, year: query.year }),
-        )
+        .filter((item) => isReleaseOfMovie(item.title, names))
         .map((item): Release => ({ ...item, seasons: [], episodes: [] })),
     );
+  }
+
+  /**
+   * The releases that appeared in the feeds of the watched indexers since
+   * they were last looked at, each with the target, of the ones given, that
+   * it is a release of by its title: a season pack for a season (episode
+   * 0), a release of the episode, or of the movie. A feed is the newest
+   * items of an indexer, and what was not in it at the last call is new, so
+   * the first call after a start gives every match of the feeds. Without
+   * targets nothing is fetched. An indexer that fails is logged and left
+   * out, and a title whose document is not cached is matched by nothing.
+   */
+  async findFeedMatches<T extends ReleaseTarget>(
+    targets: T[],
+  ): Promise<FeedMatch<T>[]> {
+    if (!targets.length) return [];
+
+    const items = await this.fetchNewFeedItems();
+    if (!items.length) return [];
+
+    const names = new Map<string, ReleaseNames | undefined>();
+    for (const { mediaType, tmdbId } of targets) {
+      const key = `${mediaType}:${tmdbId}`;
+      if (!names.has(key)) {
+        names.set(key, await this.findReleaseNames({ mediaType, tmdbId }));
+      }
+    }
+
+    return items.flatMap((item) => {
+      const parsed = parseReleaseTitle(item.title);
+
+      return targets
+        .filter((target) => {
+          const { mediaType, tmdbId, season, episode } = target;
+          const namesOfTitle = names.get(`${mediaType}:${tmdbId}`);
+          if (!namesOfTitle) return false;
+
+          return mediaType === MediaType.Movie
+            ? isReleaseOfMovie(item.title, namesOfTitle)
+            : isOfSeason(parsed, season, episode || undefined) &&
+                isReleaseOfSeries(item.title, namesOfTitle);
+        })
+        .map((target) => ({
+          target,
+          title: item.title,
+          indexer: item.indexer,
+        }));
+    });
+  }
+
+  /** The names the releases of a title carry, from its cached document: nothing is fetched */
+  private async findReleaseNames({
+    mediaType,
+    tmdbId,
+  }: Title): Promise<ReleaseNames | undefined> {
+    if (mediaType === MediaType.Movie) {
+      const movie = (
+        await this.metadataService.findCachedMovie(this.em, tmdbId)
+      )?.tmdbMovie;
+
+      return (
+        movie &&
+        namesOf([movie.title, movie.original_title], movie.release_date)
+      );
+    }
+
+    const series = (
+      await this.metadataService.findCachedSeries(this.em, tmdbId)
+    )?.tmdbSeries;
+
+    return (
+      series &&
+      namesOf([series.name, series.original_name], series.first_air_date)
+    );
+  }
+
+  /**
+   * The newest items of the feed of every indexer whose feed is watched,
+   * without the ones its feed had at the last call
+   */
+  private async fetchNewFeedItems(): Promise<
+    (TorznabItem & Pick<Release, 'indexer'>)[]
+  > {
+    const indexers = (await this.getIndexers()).filter(
+      (indexer) => indexer.watchFeed,
+    );
+    const feeds = await Promise.allSettled(
+      indexers.map(async (indexer) =>
+        parseTorznabItems(
+          await this.request(indexer, {
+            t: 'search',
+            cat: FEED_CATEGORIES,
+            limit: FEED_LIMIT,
+          }),
+        ),
+      ),
+    );
+
+    return feeds.flatMap((feed, i) => {
+      const indexer = indexers[i];
+      if (feed.status === 'rejected') {
+        this.logger.warn(
+          `Could not read the feed of ${indexer.name}: ${feed.reason?.message}`,
+        );
+        return [];
+      }
+
+      const seen = this.seenFeedGuids.get(indexer.id) ?? new Set<string>();
+      this.seenFeedGuids.set(
+        indexer.id,
+        new Set(feed.value.map((item) => item.guid)),
+      );
+
+      return feed.value
+        .filter((item) => !seen.has(item.guid))
+        .map((item) => ({ ...item, indexer: item.tracker ?? indexer.name }));
+    });
   }
 
   getRelease(id: string): Release | undefined {

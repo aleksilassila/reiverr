@@ -13,7 +13,8 @@
 		'download.deleted',
 		'scan.failed',
 		'release.selected',
-		'release.rejected'
+		'release.rejected',
+		'feed.matched'
 	];
 
 	let type: LogEntryDto['type'] | undefined = $state(undefined);

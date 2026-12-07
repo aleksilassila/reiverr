@@ -3,7 +3,11 @@ import { MikroORM } from '@mikro-orm/sqlite';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { MediaType } from '../common/common.dto.js';
 import { EventsService } from '../events/events.service.js';
-import { IndexersService, Release } from '../indexers/indexers.service.js';
+import {
+  IndexersService,
+  Release,
+  ReleaseTarget,
+} from '../indexers/indexers.service.js';
 import { Job, JobStatus } from '../jobs/job.entity.js';
 import { QualityProfileTarget } from '../jobs/job-types.js';
 import { JobsService } from '../jobs/jobs.service.js';
@@ -46,6 +50,8 @@ describe('ReleaseSelectionService', () => {
   let accepted: Map<string, Release[]>;
   /** Until when a quality profile waits for a better release of a target */
   let waits: Map<string, Date>;
+  /** The episodes that the feeds of the indexers have a new release of */
+  let inFeeds: number[];
 
   const key = (qualityProfileId: string, season: number, episode: number) =>
     `${qualityProfileId}:${season}:${episode}`;
@@ -75,6 +81,15 @@ describe('ReleaseSelectionService', () => {
       magnetUrl: release.magnetUrl,
     }),
     getQualityProfiles: async () => qualityProfiles,
+    findFeedMatches: vi.fn(async (targets: ReleaseTarget[]) =>
+      targets
+        .filter((target) => inFeeds.includes(target.episode))
+        .map((target) => ({
+          target,
+          title: `Show.S01E0${target.episode}.1080p`,
+          indexer: 'Feed',
+        })),
+    ),
     findRelease: vi.fn(
       async (
         qualityProfileId: string,
@@ -229,7 +244,9 @@ describe('ReleaseSelectionService', () => {
     ];
     accepted = new Map();
     waits = new Map();
+    inFeeds = [];
     indexers.findRelease.mockClear();
+    indexers.findFeedMatches.mockClear();
 
     const series = {
       tmdbSeries: {
@@ -390,6 +407,66 @@ describe('ReleaseSelectionService', () => {
 
     expect(indexers.findRelease).not.toHaveBeenCalled();
     expect(await qualityProfileReleases()).toEqual([]);
+  });
+
+  it('has the quality profiles that wait for a target select again when a release of it appears in a feed', async () => {
+    const syncFeeds = () => request(() => releaseSelection.syncFeeds());
+
+    // No feed is read while nothing waits
+    await selectQualityProfile(2);
+    await syncFeeds();
+    expect(indexers.findFeedMatches).not.toHaveBeenCalled();
+
+    // Two quality profiles wait for the second episode, one for the third,
+    // and none for the fourth once its request is gone
+    await selectQualityProfile(2, UHD, otherUserId);
+    await selectQualityProfile(3);
+    await selectQualityProfile(4);
+    await requestEpisodes([2, 3, 4]);
+    await requestEpisodes([2], otherUserId);
+    await drain();
+    await request(() =>
+      requests.setEpisodeRequests({
+        userId,
+        tmdbId: SERIES,
+        episodes: [{ season: 1, episode: 4 }],
+        requested: false,
+      }),
+    );
+    await drain();
+    expect(await qualityProfileReleases()).toHaveLength(4);
+
+    // Nothing new in the feeds
+    await syncFeeds();
+    const { qualityProfileId: _, ...episode2 } = qualityProfileTarget(2);
+    const [targets] = indexers.findFeedMatches.mock.calls[0];
+    expect(targets).toHaveLength(2);
+    expect(targets).toEqual(
+      expect.arrayContaining([episode2, { ...episode2, episode: 3 }]),
+    );
+    expect(await queued('requests.selectRelease')).toEqual([]);
+
+    // A release of the second episode: searched for by both, and logged once
+    inFeeds = [2, 4];
+    accepted.set(key(HD, 1, 2), [EPISODE_2]);
+    await syncFeeds();
+    expect(await queued('requests.selectRelease')).toEqual([
+      qualityProfileTarget(2),
+      qualityProfileTarget(2, UHD),
+    ]);
+    expect(await logged()).toEqual([
+      [
+        'feed.matched',
+        '"Show.S01E02.1080p" in the feed of Feed is a release of S1E2 of series 100',
+      ],
+    ]);
+
+    // The search is the one that selects, as for any other reason to look again
+    await drain();
+    expect(await sourceOf(2)).toMatchObject({
+      release: { infoHash: EPISODE_2.infoHash },
+    });
+    expect(await sourceOf(2, otherUserId)).toBeUndefined();
   });
 
   it('selects a season pack for the quality profile of a season, for its requests without a source of their own', async () => {
