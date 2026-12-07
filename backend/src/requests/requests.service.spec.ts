@@ -768,6 +768,53 @@ describe('RequestsService', () => {
     expect(await readMovie()).toBeUndefined();
   });
 
+  it('requests a movie when a source is selected for it, and keeps the one when the other goes', async () => {
+    const readMovie = () =>
+      request(() => requests.describeMovieIntent(userId, MOVIE));
+    const unrequest = () =>
+      request(() => requests.deleteMovieRequest(userId, MOVIE));
+
+    await request(() => requestSources.selectRelease(movieTarget(), 'episode'));
+    const selected = await readMovie();
+    expect(selected.request).toMatchObject({
+      season: 0,
+      episode: 0,
+      approved: true,
+    });
+    expect(selected.source).toMatchObject({ release: { infoHash: EPISODE } });
+    // The fulfilment looks at the request that was made
+    expect(await reconciled()).toEqual([`gone:${selected.request.id}`]);
+
+    // Deleting the request keeps the source
+    expect(await unrequest()).toBe(1);
+    expect(await readMovie()).toMatchObject({
+      source: { release: { infoHash: EPISODE } },
+    });
+    expect((await readMovie()).request).toBeUndefined();
+
+    // A file and a quality profile request it too
+    await request(() => requestSources.selectFile(movieTarget(), 'f1'));
+    expect((await readMovie()).request).toBeDefined();
+    await unrequest();
+    await request(() =>
+      requestSources.selectQualityProfile(movieTarget(), 'hd'),
+    );
+    expect(await readMovie()).toMatchObject({
+      request: { season: 0, episode: 0 },
+      source: { qualityProfileId: 'hd' },
+    });
+
+    // Unselecting the source keeps the request
+    await request(() => requestSources.clearSelection(movieTarget()));
+    expect((await readMovie()).request).toBeDefined();
+    expect((await readMovie()).source).toBeUndefined();
+
+    // A source of a season or an episode requests nothing
+    await select(0, 'pack');
+    await select(2, 'episode');
+    expect(await requested()).toEqual([]);
+  });
+
   describe('the upcoming quality profile', () => {
     const marker = async () => {
       const row = await rule();

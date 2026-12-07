@@ -151,6 +151,7 @@
 	let toggled = $state(true);
 	let checked = $state(false);
 	let smallChecked = $state(false);
+	let requested = $state(true);
 	let text = $state('');
 	let backdrop = $state(0);
 	const TAG_SIZES: ('md' | 'sm')[] = ['md', 'sm'];
@@ -892,6 +893,52 @@
 				>
 					Text field
 				</TextField>
+			</Container>
+			<p class="body">
+				The request of a movie: a select field with a checkbox in place of its label and value, and
+				the status tags of the request at its edge.
+			</p>
+			<Container direction="horizontal" class="flex space-x-4" onEnter={scroll}>
+				<SelectField
+					class="flex-[2]"
+					type="transparent"
+					onClickOrSelect={() => (requested = !requested)}
+				>
+					{#snippet content({ hasFocus })}
+						<div class="flex items-center">
+							<RowCheckbox
+								checked={requested}
+								{hasFocus}
+								rowToggles
+								onToggle={() => (requested = !requested)}
+							/>
+							<div class="ml-4">
+								<h1 class="text-secondary-300 font-semibold tracking-wide text-sm">Request</h1>
+								<span>{requested ? 'Requested' : 'Not requested'}</span>
+							</div>
+						</div>
+					{/snippet}
+					{#snippet icon()}
+						<StatusTags
+							tags={requested
+								? { primary: DOWNLOADING, secondary: ON_DISK }
+								: { secondary: ON_DISK }}
+							direction="right"
+							class="flex-shrink-0 ml-4"
+						/>
+					{/snippet}
+				</SelectField>
+				<SelectField
+					class="flex-1"
+					type="transparent"
+					value={SELECT_OPTIONS.find((option) => option.value === selected)?.label ?? ''}
+					onClickOrSelect={openSelectDialog}
+				>
+					Select field, transparent
+					{#snippet icon({ size, iconClass })}
+						<ChevronDown {size} class={iconClass} />
+					{/snippet}
+				</SelectField>
 			</Container>
 			<div class="divider"></div>
 			<Container direction="horizontal" class="flex items-center space-x-4" onEnter={scroll}>

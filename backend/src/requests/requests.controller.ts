@@ -92,7 +92,7 @@ export class RequestsController {
   @ApiOkResponse({
     type: SuccessResponseDto,
     description:
-      'Makes a release the torrent the request of the user for the movie downloads from, a quality profile what selects that release, or a file in the library what the request has',
+      'Makes a release the torrent the request of the user for the movie downloads from, a quality profile what selects that release, or a file in the library what the request has, and requests the movie for the user when it is not requested',
   })
   async setMovieSource(
     @GetAuthUser() user: User,
@@ -108,7 +108,7 @@ export class RequestsController {
   @ApiOkResponse({
     type: SuccessResponseDto,
     description:
-      'Forgets the torrent, the quality profile or the file the user selected for the movie',
+      'Forgets the torrent, the quality profile or the file the user selected for the movie. The request of the movie stays',
   })
   async clearMovieSource(
     @GetAuthUser() user: User,

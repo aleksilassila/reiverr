@@ -20,7 +20,8 @@ export interface SelectionTarget extends Pair {
  * Where the requests of a user get their files: the release, the quality
  * profile or the file the user selected for a movie, a season or an episode.
  * Every change reconciles the requests of the pair and has the fulfilment
- * look at the requests in scope.
+ * look at the requests in scope. A movie is requested by selecting a source
+ * for it; unselecting the source, or deleting the request, leaves the other.
  */
 @Injectable()
 export class RequestSourcesService {
@@ -64,7 +65,7 @@ export class RequestSourcesService {
         magnetUrl: release.magnetUrl ?? torrent.magnetUrl,
         torrentFile: torrent.torrentFile,
       });
-      await this.sourceChanged(tx, target);
+      await this.sourceSelected(tx, target);
     });
   }
 
@@ -81,7 +82,7 @@ export class RequestSourcesService {
 
     await transactional(this.em, async (tx) => {
       await writeSource(tx, { ...target, kind: 'file', mediaFileId });
-      await this.sourceChanged(tx, target);
+      await this.sourceSelected(tx, target);
     });
   }
 
@@ -110,7 +111,7 @@ export class RequestSourcesService {
         kind: 'quality-profile',
         qualityProfileId,
       });
-      await this.sourceChanged(tx, target);
+      await this.sourceSelected(tx, target);
     });
   }
 
@@ -154,6 +155,19 @@ export class RequestSourcesService {
         ? hasSeason(series.tmdbSeries, season)
         : hasEpisode(series.tmdbSeries, season, episode);
     if (!exists) throw new NotFoundException('Season or episode not found');
+  }
+
+  /** What follows a source that was selected: a movie is requested with it, a season or an episode only by its user or their rule */
+  private async sourceSelected(tx: Transaction, target: SelectionTarget) {
+    if (target.mediaType === MediaType.Movie) {
+      const { userId, mediaType, tmdbId } = target;
+      await this.requestsService.requestMovie(tx, {
+        userId,
+        mediaType,
+        tmdbId,
+      });
+    }
+    await this.sourceChanged(tx, target);
   }
 
   /** Reconciles the requests of the pair, and has the fulfilment look at the requests of the user in the scope of a source: the movie's, the season's or the episode's */

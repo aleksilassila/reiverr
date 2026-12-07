@@ -1837,6 +1837,24 @@ describe('Series downloads (e2e)', () => {
       requested: false,
       onDisk: false,
     });
+
+    // Selecting a source requests the movie, and deleting the request keeps the source
+    await api('put', `${moviePath}/source`)
+      .send({ releaseId: releases[0].id })
+      .expect(200);
+    await settle();
+    expect(await getMovieStatus()).toMatchObject({
+      requested: true,
+      status: 'downloading',
+    });
+    await api('delete', moviePath).expect(200);
+    await settle();
+    expect((await api('get', moviePath).expect(200)).body).toMatchObject({
+      source: { release: { infoHash: MOVIE } },
+    });
+    expect(await getMovieStatus()).toMatchObject({ requested: false });
+    expect(engine.running(MOVIE)).toBeUndefined();
+    await api('delete', `${moviePath}/source`).expect(200);
   });
 
   describe('with a quality profile as the source', () => {

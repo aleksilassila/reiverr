@@ -611,6 +611,15 @@ export class RequestsService implements OnModuleInit {
     return request;
   }
 
+  /**
+   * Requests a movie for a user in the caller's transaction, when it is not
+   * requested: selecting a source for a movie is requesting it. The caller
+   * applies the rule of the pair
+   */
+  requestMovie(tx: Transaction, pair: Pair): Promise<void> {
+    return this.insertRequests(tx, pair, [{ season: 0, episode: 0 }]);
+  }
+
   deleteMovieRequest(userId: string, tmdbId: string): Promise<number> {
     return transactional(this.em, (tx) =>
       this.deleteWhere(tx, { userId, tmdbId, mediaType: MediaType.Movie }),

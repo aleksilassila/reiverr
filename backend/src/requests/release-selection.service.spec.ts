@@ -585,8 +585,8 @@ describe('ReleaseSelectionService', () => {
 
   it('selects a release for the quality profile of a movie', async () => {
     accepted.set(key(HD, 0, 0), [FILM]);
+    // Selecting a source for a movie requests it
     await request(() => requestSources.selectQualityProfile(movieTarget(), HD));
-    await request(() => requests.createMovieRequest(userId, MOVIE));
     await drain();
 
     const document = await request(() =>

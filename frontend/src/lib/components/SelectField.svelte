@@ -12,7 +12,8 @@
 		value?: string;
 		disabled?: boolean;
 		action?: (() => Promise<any>) | undefined;
-		content?: Snippet;
+		/** In place of the label and the value, with the focus of the field for a checkbox drawn after it */
+		content?: Snippet<[{ hasFocus: boolean }]>;
 		children?: Snippet;
 		icon?: Snippet<[{ size: number; iconClass: string }]>;
 		class?: string;
@@ -72,7 +73,7 @@
 					{value}
 				</span>
 			{:else}
-				{@render content?.()}
+				{@render content?.({ hasFocus })}
 			{/if}
 		</div>
 		{#if icon}{@render icon({
