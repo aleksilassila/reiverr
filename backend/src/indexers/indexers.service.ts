@@ -73,8 +73,8 @@ type FoundItem = TorznabItem & Pick<Release, 'id' | 'indexer' | 'indexerIds'>;
  * A release that appeared in the feed of an indexer, with the target it is
  * a release of (`findFeedMatches`)
  */
-export interface FeedMatch<T extends Target> {
-  target: T;
+export interface FeedMatch {
+  target: Target;
   /** The title of the release */
   title: string;
   indexer: string;
@@ -454,9 +454,7 @@ export class IndexersService {
    * targets nothing is fetched. An indexer that fails is logged and left
    * out, and a title whose document is not cached is matched by nothing.
    */
-  async findFeedMatches<T extends Target>(
-    targets: T[],
-  ): Promise<FeedMatch<T>[]> {
+  async findFeedMatches(targets: Target[]): Promise<FeedMatch[]> {
     if (!targets.length) return [];
 
     const items = await this.fetchNewFeedItems();
