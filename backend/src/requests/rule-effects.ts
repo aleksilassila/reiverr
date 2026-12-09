@@ -3,7 +3,6 @@ import { findNextEpisode } from '../user-data/next-episode.js';
 import type { PlayState } from '../user-data/play-state.entity.js';
 import type { RequestRule } from './request-rule.entity.js';
 import type { RequestSource } from './request-source.entity.js';
-import { hasSource } from './requests.utils.js';
 
 const HOUR = 60 * 60 * 1000;
 
@@ -90,7 +89,7 @@ export function getRuleEffects(options: {
       const source =
         sourcesByEpisodeKey.get(episodeKey) ??
         sourcesByEpisodeKey.get(seasonKey);
-      if (!isWatched && source && hasSource(source)) {
+      if (!isWatched && source) {
         effects.push({ season, episode, effect: RuleEffect.Requested });
       }
     }

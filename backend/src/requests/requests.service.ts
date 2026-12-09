@@ -98,7 +98,7 @@ const toRequestSourceDto = (
     indexer: resolved.release.indexer,
     size: resolved.release.size,
   };
-  if (source.kind !== 'quality-profile') return release ? { release } : {};
+  if (source.kind === 'torrent') return { release };
 
   return {
     qualityProfileId: source.qualityProfileId,

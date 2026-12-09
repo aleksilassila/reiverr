@@ -40,7 +40,7 @@ export type ResolvedSource =
     }
   | { kind: 'file'; mediaFileId: string };
 
-/** The release columns of a source row or of a quality profile release, when the row has its release */
+/** The release columns of a torrent source or of a quality profile release, when the row has its release */
 function toSelectedRelease(
   row: Pick<
     RequestSource,
@@ -63,35 +63,30 @@ function toSelectedRelease(
 }
 
 /**
- * Whether a source row is a source for the requests of its target: a
- * torrent with its release, a file, and a quality profile as soon as it is
- * selected, before it has selected anything. Download ahead goes by this.
- */
-export const hasSource = (source: RequestSource): boolean =>
-  source.kind === 'quality-profile'
-    ? source.qualityProfileId != null
-    : !!toResolvedSource(source);
-
-/**
  * What a source row gives the requests of its target, once it is resolved:
- * the release or the file a user picked, or for a quality profile source
- * the release its quality profile selected, which is the row of the quality
- * profile and the target of the source. Nothing while there is no release.
- * The fulfilment goes by this.
+ * the release or the file a user picked, which their rows always have, or
+ * for a quality profile source the release its quality profile selected,
+ * which is the row of the quality profile and the target of the source.
+ * Nothing while that has no release. The fulfilment goes by this.
  */
 export function toResolvedSource(
   source: RequestSource,
   qualityProfileRelease?: QualityProfileRelease,
 ): ResolvedSource | undefined {
   if (source.kind === 'file') {
-    return source.mediaFileId == null
-      ? undefined
-      : { kind: 'file', mediaFileId: source.mediaFileId };
+    if (source.mediaFileId == null) {
+      throw new Error(`The file source ${source.id} has no file`);
+    }
+
+    return { kind: 'file', mediaFileId: source.mediaFileId };
   }
 
   const release = toSelectedRelease(
-    source.kind === 'quality-profile' ? (qualityProfileRelease ?? {}) : source,
+    source.kind === 'torrent' ? source : (qualityProfileRelease ?? {}),
   );
+  if (!release && source.kind === 'torrent') {
+    throw new Error(`The torrent source ${source.id} has no release`);
+  }
 
   return (
     release && {

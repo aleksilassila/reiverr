@@ -7,7 +7,7 @@ import type {
 	TorrentItemDto
 } from '$lib/apis/reiverr/reiverr.openapi';
 import { progressOf, type TorrentDto } from '$lib/queries/downloads.queries';
-import { hasSource, releaseOf } from '$lib/request-status';
+import { releaseOf } from '$lib/request-status';
 import {
 	Check,
 	Clock,
@@ -198,9 +198,7 @@ function getPrimaryTag(input: StatusTagsInput): StatusTag | undefined {
 	}
 
 	if (!request.approved) return { label: 'Waiting for approval', icon: Clock, type: 'default' };
-	if (!hasSource(source)) {
-		return { label: 'No source', icon: QuestionMarkCircled, type: 'default' };
-	}
+	if (!source) return { label: 'No source', icon: QuestionMarkCircled, type: 'default' };
 	if (source?.qualityProfileId && !releaseOf(source)) return getWaitingTag(input);
 
 	return undefined;

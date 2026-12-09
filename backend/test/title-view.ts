@@ -27,9 +27,6 @@ export interface MediaView {
   cleanupAt?: Date | string;
 }
 
-const hasSource = (source: RequestSourceDto | undefined) =>
-  !!source?.release || !!source?.mediaFileId || !!source?.qualityProfileId;
-
 function statusOf(
   request: MediaRequestDto | undefined,
   source: RequestSourceDto | undefined,
@@ -39,7 +36,7 @@ function statusOf(
   if (!request) return undefined;
   if (!request.approved) return 'waiting-for-approval';
   if (fulfilment?.status === FulfilmentStatus.Fulfilled) return 'fulfilled';
-  if (!hasSource(source)) return 'no-source';
+  if (!source) return 'no-source';
   if (fulfilment?.status === FulfilmentStatus.Downloading) {
     if (torrentItemStatus === TorrentItemStatus.NoMatch) return 'no-match';
     if (torrentItemStatus === TorrentItemStatus.Failed) return 'failed';

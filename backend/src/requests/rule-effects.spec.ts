@@ -96,14 +96,6 @@ describe('getRuleEffects', () => {
       'S1E1 requested',
       'S1E2 requested',
     ]);
-    // A torrent source without its release is no source yet
-    expect(
-      effects(
-        { keepNext: 2 },
-        [],
-        [{ ...source(1), infoHash: undefined } as RequestSource],
-      ),
-    ).toEqual([]);
   });
 
   it('goes by the first unwatched episode, whatever is watched after it', () => {

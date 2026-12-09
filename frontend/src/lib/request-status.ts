@@ -62,13 +62,6 @@ export function findDownload(
 export const releaseOf = (source: RequestSourceDto | undefined): SelectedReleaseDto | undefined =>
 	source?.release ?? source?.qualityProfileRelease?.release;
 
-/**
- * Whether a source is one for the requests of its target, as the server's download ahead goes
- * by: a release, a file, and a quality profile also before it has selected a release
- */
-export const hasSource = (source: RequestSourceDto | undefined): boolean =>
-	!!source?.release || !!source?.mediaFileId || !!source?.qualityProfileId;
-
 /** The file a request has */
 export function heldFileOf(
 	fulfilment: FulfilmentStatusDto | undefined,

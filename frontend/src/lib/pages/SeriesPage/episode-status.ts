@@ -8,7 +8,7 @@ import type {
 import { getStatusTags, type MediaStatusTags } from '$lib/components/status-tags';
 import type { TitleTorrents } from '$lib/queries/downloads.queries';
 import { episodeKey, type SeriesRequests } from '$lib/queries/requests.queries';
-import { findDownload, hasSource, heldFileOf, releaseOf, torrentItemOf } from '$lib/request-status';
+import { findDownload, heldFileOf, releaseOf, torrentItemOf } from '$lib/request-status';
 
 /** The documents of a series the request views read, each as far as it has loaded */
 export type SeriesData = {
@@ -89,8 +89,7 @@ export function getEpisodeRequestStatus(
 		? { torrent, torrentItem: torrentItemOf(torrent, season, episode) }
 		: findDownload(data.torrents, season, episode);
 	// Download ahead requests the unwatched episodes that have a source as the user gets to them
-	const automatic =
-		!request && !watched && data.requests?.rule.keepNext != null && hasSource(selected);
+	const automatic = !request && !watched && data.requests?.rule.keepNext != null && !!selected;
 	const sourceName = torrent?.title ?? release?.title ?? file?.fileName;
 	const isSeasonPack = !own && !!infoHash && infoHash === releaseOf(seasonPack)?.infoHash;
 
