@@ -1,5 +1,5 @@
 import { parseEpisodeNumbers } from '../common/file-name.utils.js';
-import { normalizeTitle } from '../common/title.utils.js';
+import { normalizeTitle, type TitleNames } from '../common/title.utils.js';
 
 export type ReleaseKind = 'episode' | 'season-pack' | 'other';
 
@@ -10,29 +10,21 @@ export interface ParsedReleaseTitle {
 }
 
 /**
- * What the title of a movie release says of its movie
- * (`parseMovieReleaseTitle`)
+ * What the title of a release says of the movie or the series it is of
+ * (`parseMovieReleaseName`, `parseSeriesReleaseName`): its name, and the
+ * year that releases tell titles of one name apart by
  *
  * @example
  * // "The.Matrix.1999.REMASTERED.1080p.BluRay.x264-GRP"
  * { title: 'thematrix', year: 1999 }
- */
-export interface ParsedMovieReleaseTitle {
-  /** The name as a comparison key, as `normalizeTitle` reads the title of the movie */
-  title: string;
-  year?: number;
-}
-
-/**
- * What the title of a series release says of its series
- * (`parseSeriesReleaseName`): the name before the season and episode
- * numbers, and the year that releases tell series of one name apart by
- *
- * @example
  * // "Doctor.Who.2005.S01E02.1080p.WEB.h264-GRP"
  * { title: 'doctorwho', year: 2005 }
  */
-export type ParsedSeriesReleaseName = ParsedMovieReleaseTitle;
+export interface ParsedReleaseName {
+  /** The name as a comparison key, as `normalizeTitle` reads the names of the title */
+  title: string;
+  year?: number;
+}
 
 // The patterns below follow Sonarr's release parser (NzbDrone.Core/Parser/Parser.cs):
 // quality and codec tokens are removed first so their digits are not read as
@@ -111,7 +103,7 @@ const GROUP_PREFIX_PATTERN = /^\s*\[[^\]]*\]\s*/;
  * year, without the editions. A year that nothing comes before is part of
  * the name ("2001.A.Space.Odyssey.1968").
  */
-export function parseMovieReleaseTitle(title: string): ParsedMovieReleaseTitle {
+export function parseMovieReleaseName(title: string): ParsedReleaseName {
   const simpleTitle = title
     .replace(GROUP_PREFIX_PATTERN, '')
     .replace(QUALITY_PATTERN, ' ');
@@ -134,25 +126,13 @@ export function parseMovieReleaseTitle(title: string): ParsedMovieReleaseTitle {
 }
 
 /**
- * The names a release of a movie or a series may carry, as `normalizeTitle`
- * reads them, with the year of the title
- *
- * @example
- * { titles: ['moneyheist', 'lacasadepapel'], year: 2017 }
- */
-export interface ReleaseNames {
-  titles: string[];
-  year?: number;
-}
-
-/**
  * Whether the name of a release is that of a title: one of its names, with
  * the year, when the release has one, within one of the title's; or the
  * name with the year is the name ("Blade Runner 2049")
  */
 function isNamed(
-  { title, year }: ParsedMovieReleaseTitle,
-  names: ReleaseNames,
+  { title, year }: ParsedReleaseName,
+  names: TitleNames,
 ): boolean {
   if (year !== undefined && names.titles.includes(`${title}${year}`)) {
     return true;
@@ -173,11 +153,11 @@ function isNamed(
  */
 export function isReleaseOfMovie(
   releaseTitle: string,
-  movie: ReleaseNames,
+  movie: TitleNames,
 ): boolean {
   return (
     parseReleaseTitle(releaseTitle).kind === 'other' &&
-    isNamed(parseMovieReleaseTitle(releaseTitle), movie)
+    isNamed(parseMovieReleaseName(releaseTitle), movie)
   );
 }
 
@@ -194,7 +174,7 @@ const TRAILING_YEAR_PATTERN = /^(.*[a-z0-9].*?)[\W_]((?:19|20)\d{2})[\W_]*$/i;
  * episode numbers, without the year it ends with. A year that nothing
  * comes before is the name ("1923.S01E01").
  */
-export function parseSeriesReleaseName(title: string): ParsedSeriesReleaseName {
+export function parseSeriesReleaseName(title: string): ParsedReleaseName {
   const simpleTitle = title
     .replace(GROUP_PREFIX_PATTERN, '')
     .replace(QUALITY_PATTERN, ' ');
@@ -215,7 +195,7 @@ export function parseSeriesReleaseName(title: string): ParsedSeriesReleaseName {
  */
 export function isReleaseOfSeries(
   releaseTitle: string,
-  series: ReleaseNames,
+  series: TitleNames,
 ): boolean {
   return (
     parseReleaseTitle(releaseTitle).kind !== 'other' &&

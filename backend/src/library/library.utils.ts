@@ -1,6 +1,6 @@
 import * as path from 'path';
 import { toEpisodeKey, type Target } from '../common/common.dto.js';
-import { normalizeTitle } from '../common/title.utils.js';
+import { normalizeTitle, type TitleNames } from '../common/title.utils.js';
 import type { LibraryFolderDto } from './library.dto.js';
 import { MediaFile } from './media-file.entity.js';
 
@@ -33,8 +33,7 @@ export interface ParsedMediaFolderName {
 
 /**
  * What the folders of a title are matched against, from its TMDB metadata
- * (`LibraryService.getTitleMatch`): the title and the original title
- * normalized like folder names, the year of the first release and the ids
+ * (`LibraryService.getTitleMatch`): its names with the year, and the ids
  *
  * @example
  * // The series Money Heist
@@ -46,9 +45,7 @@ export interface ParsedMediaFolderName {
  *   tvdbId: '327417',
  * }
  */
-export interface TitleMatch {
-  titles: string[];
-  year?: number;
+export interface TitleMatch extends TitleNames {
   tmdbId: string;
   imdbId?: string;
   tvdbId?: string;

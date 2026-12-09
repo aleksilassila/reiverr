@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto';
 import * as path from 'path';
 import { MediaType, Target, Title } from '../common/common.dto.js';
 import { Transaction, transactional } from '../common/transaction.utils.js';
-import { normalizeTitle, yearOf } from '../common/title.utils.js';
+import { titleNamesOf } from '../common/title.utils.js';
 import { DOWNLOADS_DIR } from '../consts.js';
 import { EventsService } from '../events/events.service.js';
 import { JobsService } from '../jobs/jobs.service.js';
@@ -328,10 +328,10 @@ export class LibraryService {
         match: {
           tmdbId,
           imdbId: movie.imdb_id ?? movie.external_ids?.imdb_id,
-          titles: [movie.title, movie.original_title]
-            .filter(Boolean)
-            .map(normalizeTitle),
-          year: yearOf(movie.release_date),
+          ...titleNamesOf(
+            [movie.title, movie.original_title],
+            movie.release_date,
+          ),
         },
       };
     }
@@ -349,10 +349,10 @@ export class LibraryService {
         tvdbId: series.external_ids?.tvdb_id
           ? String(series.external_ids.tvdb_id)
           : undefined,
-        titles: [series.name, series.original_name]
-          .filter(Boolean)
-          .map(normalizeTitle),
-        year: yearOf(series.first_air_date),
+        ...titleNamesOf(
+          [series.name, series.original_name],
+          series.first_air_date,
+        ),
       },
     };
   }

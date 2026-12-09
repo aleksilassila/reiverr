@@ -5,7 +5,7 @@ import * as path from 'path';
 import { MediaType } from '../common/common.dto.js';
 import { transactional } from '../common/transaction.utils.js';
 import { parseEpisodeNumbers } from '../common/file-name.utils.js';
-import { normalizeTitle, yearOf } from '../common/title.utils.js';
+import { titleNamesOf } from '../common/title.utils.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { TmdbService } from '../metadata/tmdb/tmdb.service.js';
 import { LogType } from '../server-log/log-entry.entity.js';
@@ -367,8 +367,7 @@ export class ScanService implements OnModuleInit {
     return results.find((result) =>
       folderMatchesTitle(parsed, {
         tmdbId: result.tmdbId,
-        titles: result.titles.filter(Boolean).map(normalizeTitle),
-        year: yearOf(result.date),
+        ...titleNamesOf(result.titles, result.date),
       }),
     )?.tmdbId;
   }

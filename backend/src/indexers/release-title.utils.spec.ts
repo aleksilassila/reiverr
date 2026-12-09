@@ -1,7 +1,7 @@
 import {
   isReleaseOfMovie,
   isReleaseOfSeries,
-  parseMovieReleaseTitle,
+  parseMovieReleaseName,
   parseSeriesReleaseName,
   parseReleaseTitle,
 } from './release-title.utils.js';
@@ -53,7 +53,7 @@ describe('parseReleaseTitle', () => {
   });
 });
 
-describe('parseMovieReleaseTitle', () => {
+describe('parseMovieReleaseName', () => {
   it.each([
     ['The.Matrix.1999.1080p.BluRay.x264-GRP', 'thematrix', 1999],
     ['The Matrix (1999) [1080p] [YTS.MX]', 'thematrix', 1999],
@@ -70,7 +70,7 @@ describe('parseMovieReleaseTitle', () => {
     ['Some.Movie.1080p.BluRay.x264-GRP', 'somemovie', undefined],
     ['Some Movie Extended Edition WEB-DL', 'somemovie', undefined],
   ])('reads %s as the movie', (title, name, year) => {
-    expect(parseMovieReleaseTitle(title)).toEqual({
+    expect(parseMovieReleaseName(title)).toEqual({
       title: name,
       ...(year !== undefined && { year }),
     });

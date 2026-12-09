@@ -1,6 +1,6 @@
 import { EntityManager } from '@mikro-orm/sqlite';
 import { MediaType, Target, Title } from '../common/common.dto.js';
-import { normalizeTitle, yearOf } from '../common/title.utils.js';
+import { titleNamesOf, TitleNames, yearOf } from '../common/title.utils.js';
 import { transactional } from '../common/transaction.utils.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import {
@@ -33,7 +33,6 @@ import {
   isReleaseOfSeries,
   ParsedReleaseTitle,
   parseReleaseTitle,
-  ReleaseNames,
 } from './release-title.utils.js';
 import {
   parseTorrentSource,
@@ -112,11 +111,6 @@ const isOfSeason = (
     : kind === 'episode' &&
       seasons.includes(season) &&
       episodes.includes(episode);
-
-const namesOf = (names: string[], date?: string): ReleaseNames => ({
-  titles: names.filter(Boolean).map(normalizeTitle),
-  year: yearOf(date),
-});
 
 @Injectable()
 export class IndexersService {
@@ -429,7 +423,7 @@ export class IndexersService {
       imdbId: movie.imdb_id ?? movie.external_ids?.imdb_id ?? undefined,
       year: yearOf(movie.release_date),
     };
-    const names = namesOf(
+    const names = titleNamesOf(
       [movie.title, movie.original_title],
       movie.release_date,
     );
@@ -460,11 +454,11 @@ export class IndexersService {
     const items = await this.fetchNewFeedItems();
     if (!items.length) return [];
 
-    const names = new Map<string, ReleaseNames | undefined>();
+    const names = new Map<string, TitleNames | undefined>();
     for (const { mediaType, tmdbId } of targets) {
       const key = `${mediaType}:${tmdbId}`;
       if (!names.has(key)) {
-        names.set(key, await this.findReleaseNames({ mediaType, tmdbId }));
+        names.set(key, await this.findTitleNames({ mediaType, tmdbId }));
       }
     }
 
@@ -491,10 +485,10 @@ export class IndexersService {
   }
 
   /** The names the releases of a title carry, from its cached document: nothing is fetched */
-  private async findReleaseNames({
+  private async findTitleNames({
     mediaType,
     tmdbId,
-  }: Title): Promise<ReleaseNames | undefined> {
+  }: Title): Promise<TitleNames | undefined> {
     if (mediaType === MediaType.Movie) {
       const movie = (
         await this.metadataService.findCachedMovie(this.em, tmdbId)
@@ -502,7 +496,7 @@ export class IndexersService {
 
       return (
         movie &&
-        namesOf([movie.title, movie.original_title], movie.release_date)
+        titleNamesOf([movie.title, movie.original_title], movie.release_date)
       );
     }
 
@@ -512,7 +506,7 @@ export class IndexersService {
 
     return (
       series &&
-      namesOf([series.name, series.original_name], series.first_air_date)
+      titleNamesOf([series.name, series.original_name], series.first_air_date)
     );
   }
 
