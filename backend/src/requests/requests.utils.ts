@@ -1,8 +1,14 @@
 import type { EntityManager } from '@mikro-orm/sqlite';
 import { randomUUID } from 'node:crypto';
-import { EpisodeRefDto, MediaType, Pair } from '../common/common.dto.js';
+import {
+  EpisodeRefDto,
+  MediaType,
+  Pair,
+  QualityProfileTarget,
+  qualityProfileTargetOf,
+  targetKey,
+} from '../common/common.dto.js';
 import { Transaction } from '../common/transaction.utils.js';
-import type { QualityProfileTarget } from '../jobs/job-types.js';
 import { QualityProfileRelease } from './quality-profile-release.entity.js';
 import { RequestSource } from './request-source.entity.js';
 import type { MediaRequest } from './request.entity.js';
@@ -112,19 +118,8 @@ export const isAfter = (
   episode.season > other.season ||
   (episode.season === other.season && episode.episode > other.episode);
 
-/** What the quality profile of a quality profile source selects a release for: the target of the source */
-export const qualityProfileTargetOf = (
-  source: RequestSource,
-): QualityProfileTarget => ({
-  qualityProfileId: source.qualityProfileId,
-  mediaType: source.mediaType,
-  tmdbId: source.tmdbId,
-  season: source.season,
-  episode: source.episode,
-});
-
 const qualityProfileTargetKey = (target: QualityProfileTarget) =>
-  `${target.qualityProfileId}:${target.mediaType}:${target.tmdbId}:${target.season}:${target.episode}`;
+  `${target.qualityProfileId}/${targetKey(target)}`;
 
 /** Gives the quality profile release a source resolves through, of the ones given: that of its quality profile and target */
 export function toQualityProfileReleaseLookup(
@@ -198,17 +193,4 @@ export const pairOf = ({
   userId,
   mediaType,
   tmdbId,
-});
-
-/** The movie or the episode a request is for, as the files of the library are keyed */
-export const mediaOf = ({
-  mediaType,
-  tmdbId,
-  season,
-  episode,
-}: Pick<MediaRequest, 'mediaType' | 'tmdbId' | 'season' | 'episode'>) => ({
-  mediaType,
-  tmdbId,
-  season,
-  episode,
 });

@@ -1,6 +1,6 @@
 import { EntityManager } from '@mikro-orm/sqlite';
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { MediaType, Pair } from '../common/common.dto.js';
+import { MediaType, Pair, Target } from '../common/common.dto.js';
 import { Transaction, transactional } from '../common/transaction.utils.js';
 import { IndexersService } from '../indexers/indexers.service.js';
 import { MetadataService } from '../metadata/metadata.service.js';
@@ -10,11 +10,8 @@ import { MediaRequest } from './request.entity.js';
 import { RequestsService } from './requests.service.js';
 import { writeSource } from './requests.utils.js';
 
-/** What a user picks a source for: a season (episode 0) or an episode of a series, or a movie (season and episode 0) */
-export interface SelectionTarget extends Pair {
-  season: number;
-  episode: number;
-}
+/** A target that a user picks a source for */
+export interface SelectionTarget extends Pair, Target {}
 
 /**
  * Where the requests of a user get their files: the release, the quality

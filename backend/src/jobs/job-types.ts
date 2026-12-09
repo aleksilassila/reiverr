@@ -1,17 +1,4 @@
-import { MediaType, Pair, Title } from '../common/common.dto.js';
-
-/**
- * A quality profile with the season (episode 0), the episode or the movie
- * (season and episode 0) it selects a release for: the key of a quality
- * profile release
- */
-export interface QualityProfileTarget {
-  qualityProfileId: string;
-  mediaType: MediaType;
-  tmdbId: string;
-  season: number;
-  episode: number;
-}
+import { Pair, QualityProfileTarget, Title } from '../common/common.dto.js';
 
 /**
  * Every job type with its payload. A type names the module that runs it and

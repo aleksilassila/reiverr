@@ -1,13 +1,17 @@
 import { EntityManager } from '@mikro-orm/sqlite';
 import { BadRequestException, Injectable, OnModuleInit } from '@nestjs/common';
-import { MediaType, uniquePairs } from '../common/common.dto.js';
+import {
+  MediaType,
+  QualityProfileTarget,
+  qualityProfileTargetOf,
+  Target,
+  targetKey,
+  targetOf,
+  uniquePairs,
+} from '../common/common.dto.js';
 import { transactional } from '../common/transaction.utils.js';
 import { EventsService } from '../events/events.service.js';
-import {
-  IndexersService,
-  ReleaseTarget,
-} from '../indexers/indexers.service.js';
-import { QualityProfileTarget } from '../jobs/job-types.js';
+import { IndexersService } from '../indexers/indexers.service.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { LogType } from '../server-log/log-entry.entity.js';
 import { ServerLogService } from '../server-log/server-log.service.js';
@@ -16,7 +20,7 @@ import { RequestSource } from './request-source.entity.js';
 import type { SelectionTarget } from './request-sources.service.js';
 import type { MediaRequest } from './request.entity.js';
 import { RequestsService } from './requests.service.js';
-import { pairOf, qualityProfileTargetOf } from './requests.utils.js';
+import { pairOf } from './requests.utils.js';
 
 /** A season, an episode or a movie as the server log names it */
 const describeTarget = ({
@@ -24,19 +28,12 @@ const describeTarget = ({
   tmdbId,
   season,
   episode,
-}: ReleaseTarget): string =>
+}: Target): string =>
   mediaType === MediaType.Movie
     ? `movie ${tmdbId}`
     : episode === 0
       ? `season ${season} of series ${tmdbId}`
       : `S${season}E${episode} of series ${tmdbId}`;
-
-const releaseTargetKey = ({
-  mediaType,
-  tmdbId,
-  season,
-  episode,
-}: ReleaseTarget): string => `${mediaType}:${tmdbId}:${season}:${episode}`;
 
 /**
  * Selects the releases of the requests whose source is a quality profile:
@@ -106,13 +103,11 @@ export class ReleaseSelectionService implements OnModuleInit {
       );
 
       for (const row of waiting) {
-        await this.jobs.enqueue(tx, 'requests.selectRelease', {
-          qualityProfileId: row.qualityProfileId,
-          mediaType: row.mediaType,
-          tmdbId: row.tmdbId,
-          season: row.season,
-          episode: row.episode,
-        });
+        await this.jobs.enqueue(
+          tx,
+          'requests.selectRelease',
+          qualityProfileTargetOf(row),
+        );
       }
     });
   }
@@ -130,20 +125,14 @@ export class ReleaseSelectionService implements OnModuleInit {
 
     // Each target once, whichever quality profiles wait for it
     const targets = new Map(
-      waiting.map(({ mediaType, tmdbId, season, episode }) => {
-        const target = { mediaType, tmdbId, season, episode };
-
-        return [releaseTargetKey(target), target];
-      }),
+      waiting.map((target) => [targetKey(target), targetOf(target)]),
     );
     const matches = await this.indexersService.findFeedMatches([
       ...targets.values(),
     ]);
     if (!matches.length) return;
 
-    const matched = new Set(
-      matches.map(({ target }) => releaseTargetKey(target)),
-    );
+    const matched = new Set(matches.map(({ target }) => targetKey(target)));
     await transactional(this.em, async (tx) => {
       for (const { target, title, indexer } of matches) {
         await this.serverLog.writeIn(
@@ -154,7 +143,7 @@ export class ReleaseSelectionService implements OnModuleInit {
         );
       }
       for (const target of waiting) {
-        if (matched.has(releaseTargetKey(target))) {
+        if (matched.has(targetKey(target))) {
           await this.jobs.enqueue(tx, 'requests.selectRelease', target);
         }
       }
@@ -179,13 +168,7 @@ export class ReleaseSelectionService implements OnModuleInit {
     const waiting: QualityProfileTarget[] = [];
 
     for (const row of rows) {
-      const target: QualityProfileTarget = {
-        qualityProfileId: row.qualityProfileId,
-        mediaType: row.mediaType,
-        tmdbId: row.tmdbId,
-        season: row.season,
-        episode: row.episode,
-      };
+      const target = qualityProfileTargetOf(row);
       const requests = await this.requestsService.findRequestsResolvingThrough(
         this.em,
         target,

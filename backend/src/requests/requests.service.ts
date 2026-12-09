@@ -13,12 +13,13 @@ import {
   MediaType,
   Pair,
   pairKey,
+  QualityProfileTarget,
+  qualityProfileTargetOf,
   uniquePairs,
 } from '../common/common.dto.js';
 import { Transaction, transactional } from '../common/transaction.utils.js';
 import { EventsService } from '../events/events.service.js';
 import { IndexersService } from '../indexers/indexers.service.js';
-import { QualityProfileTarget } from '../jobs/job-types.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { MetadataService } from '../metadata/metadata.service.js';
 import { hasEpisode } from '../metadata/metadata.utils.js';
@@ -41,7 +42,6 @@ import {
   isActive,
   isAfter,
   pairOf,
-  qualityProfileTargetOf,
   ResolvedSource,
   toQualityProfileReleaseLookup,
   toResolvedSource,

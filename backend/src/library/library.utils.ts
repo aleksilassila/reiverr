@@ -1,5 +1,5 @@
 import * as path from 'path';
-import { toEpisodeKey, type Title } from '../common/common.dto.js';
+import { toEpisodeKey, type Target } from '../common/common.dto.js';
 import { normalizeTitle } from '../common/title.utils.js';
 import type { LibraryFolderDto } from './library.dto.js';
 import { MediaFile } from './media-file.entity.js';
@@ -303,12 +303,6 @@ export function countEpisodes(
   return episodeKeys.size;
 }
 
-/** A movie, or an episode of a series: what a file is of. A movie is season and episode 0. */
-export interface Media extends Title {
-  season: number;
-  episode: number;
-}
-
 /**
  * Whether a file is of a movie, or of an episode of a series: of its title
  * and season, and the episode is among the file's. A movie and its files
@@ -319,7 +313,7 @@ export function coversMedia(
     MediaFile,
     'mediaType' | 'tmdbId' | 'season' | 'episode' | 'lastEpisode'
   >,
-  media: Media,
+  media: Target,
 ): boolean {
   return (
     file.mediaType === media.mediaType &&

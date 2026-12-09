@@ -11,9 +11,9 @@ import {
 } from '@nestjs/common';
 import { ApiOkResponse, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { AdminAccessControl, UserAccessControl } from '../auth/auth.guard.js';
-import { MediaType } from '../common/common.dto.js';
+import { MediaType, Target } from '../common/common.dto.js';
 import { IndexerSettingsDto, ReleaseDto } from './indexers.dto.js';
-import { IndexersService, Release, ReleaseTarget } from './indexers.service.js';
+import { IndexersService, Release } from './indexers.service.js';
 import { QualityProfileDto, VerdictDto } from './quality-profile.dto.js';
 import { parseReleaseQuality } from './release-quality.utils.js';
 
@@ -108,7 +108,7 @@ export class IndexersController {
 
   /** The releases with what every quality profile says of them */
   private async describeReleases(
-    target: ReleaseTarget,
+    target: Target,
     releases: Release[],
   ): Promise<ReleaseDto[]> {
     const verdicts = await this.indexersService.judgeReleases(target, releases);

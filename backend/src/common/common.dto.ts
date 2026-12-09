@@ -100,6 +100,51 @@ export const uniquePairs = (pairs: Pair[]): Pair[] => [
   ).values(),
 ];
 
+/**
+ * A season (episode 0), an episode or a movie (season and episode 0) of a
+ * title: what a source, a quality profile release or a release search is
+ * for, and what a file in the library is of
+ */
+export interface Target extends Title {
+  season: number;
+  episode: number;
+}
+
+/** The target of a row without its other fields, as a request's or a source's */
+export const targetOf = ({
+  mediaType,
+  tmdbId,
+  season,
+  episode,
+}: Target): Target => ({ mediaType, tmdbId, season, episode });
+
+export const targetKey = ({ mediaType, tmdbId, season, episode }: Target) =>
+  `${mediaType}/${tmdbId}/${season}/${episode}`;
+
+/** A target with the quality profile that selects its release: the key of a quality profile release */
+export interface QualityProfileTarget extends Target {
+  qualityProfileId: string;
+}
+
+/**
+ * The quality profile target of a row without its other fields, as a
+ * quality profile release's or a quality profile source's, whose column is
+ * nullable
+ */
+export const qualityProfileTargetOf = ({
+  qualityProfileId,
+  mediaType,
+  tmdbId,
+  season,
+  episode,
+}: Target & { qualityProfileId?: string }): QualityProfileTarget => ({
+  qualityProfileId,
+  mediaType,
+  tmdbId,
+  season,
+  episode,
+});
+
 export enum OrderDirection {
   Asc = 'asc',
   Desc = 'desc',

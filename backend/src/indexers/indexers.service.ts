@@ -1,5 +1,5 @@
 import { EntityManager } from '@mikro-orm/sqlite';
-import { MediaType, Title } from '../common/common.dto.js';
+import { MediaType, Target, Title } from '../common/common.dto.js';
 import { normalizeTitle, yearOf } from '../common/title.utils.js';
 import { transactional } from '../common/transaction.utils.js';
 import { JobsService } from '../jobs/jobs.service.js';
@@ -69,20 +69,10 @@ export interface Release extends TorznabItem {
 type FoundItem = TorznabItem & Pick<Release, 'id' | 'indexer' | 'indexerIds'>;
 
 /**
- * What releases are searched and judged for: a season (episode 0, its
- * season packs), an episode, or a movie (season and episode 0), keyed as
- * the source rows of the requests are
- */
-export interface ReleaseTarget extends Title {
-  season: number;
-  episode: number;
-}
-
-/**
  * A release that appeared in the feed of an indexer, with the target it is
  * a release of (`findFeedMatches`)
  */
-export interface FeedMatch<T extends ReleaseTarget> {
+export interface FeedMatch<T extends Target> {
   target: T;
   /** The title of the release */
   title: string;
@@ -269,7 +259,7 @@ export class IndexersService {
    */
   async findRelease(
     qualityProfileId: string,
-    target: ReleaseTarget,
+    target: Target,
     rejectedInfoHashes: string[],
   ): Promise<{
     release?: Release;
@@ -327,7 +317,7 @@ export class IndexersService {
    * is the one the quality profile would select of them now
    */
   async judgeReleases(
-    target: ReleaseTarget,
+    target: Target,
     releases: Release[],
   ): Promise<Map<string, VerdictDto[]>> {
     const qualityProfiles = await this.getQualityProfiles();
@@ -357,7 +347,7 @@ export class IndexersService {
   }
 
   /** How the releases of a target are measured: a season pack by the episodes of its season */
-  private async toJudgedTarget(target: ReleaseTarget): Promise<JudgedTarget> {
+  private async toJudgedTarget(target: Target): Promise<JudgedTarget> {
     const { mediaType, tmdbId, season, episode } = target;
     if (mediaType === MediaType.Movie || episode !== 0) {
       return { mediaType, episode };
@@ -451,7 +441,7 @@ export class IndexersService {
    * targets nothing is fetched. An indexer that fails is logged and left
    * out, and a title whose document is not cached is matched by nothing.
    */
-  async findFeedMatches<T extends ReleaseTarget>(
+  async findFeedMatches<T extends Target>(
     targets: T[],
   ): Promise<FeedMatch<T>[]> {
     if (!targets.length) return [];

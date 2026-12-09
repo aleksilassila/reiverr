@@ -1,15 +1,14 @@
 import { RequestContext } from '@mikro-orm/core';
 import { MikroORM } from '@mikro-orm/sqlite';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { MediaType } from '../common/common.dto.js';
-import { EventsService } from '../events/events.service.js';
 import {
-  IndexersService,
-  Release,
-  ReleaseTarget,
-} from '../indexers/indexers.service.js';
+  MediaType,
+  QualityProfileTarget,
+  Target,
+} from '../common/common.dto.js';
+import { EventsService } from '../events/events.service.js';
+import { IndexersService, Release } from '../indexers/indexers.service.js';
 import { Job, JobStatus } from '../jobs/job.entity.js';
-import { QualityProfileTarget } from '../jobs/job-types.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { MetadataService } from '../metadata/metadata.service.js';
 import mikroOrmConfig from '../mikro-orm.config.js';
@@ -81,7 +80,7 @@ describe('ReleaseSelectionService', () => {
       magnetUrl: release.magnetUrl,
     }),
     getQualityProfiles: async () => qualityProfiles,
-    findFeedMatches: vi.fn(async (targets: ReleaseTarget[]) =>
+    findFeedMatches: vi.fn(async (targets: Target[]) =>
       targets
         .filter((target) => inFeeds.includes(target.episode))
         .map((target) => ({

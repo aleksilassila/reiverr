@@ -1,6 +1,6 @@
 import { EntityManager } from '@mikro-orm/sqlite';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { MediaType, Pair } from '../common/common.dto.js';
+import { MediaType, Pair, targetOf } from '../common/common.dto.js';
 import { parseEpisodeNumbers } from '../common/file-name.utils.js';
 import { Transaction, transactional } from '../common/transaction.utils.js';
 import { DownloadsService } from '../downloads/downloads.service.js';
@@ -18,7 +18,7 @@ import { MetadataService } from '../metadata/metadata.service.js';
 import { FulfilmentError, RequestBinding } from './request-binding.entity.js';
 import { expectedBytes, findHeldFileIds } from './request-binding.utils.js';
 import { RequestsService } from './requests.service.js';
-import { isActive, mediaOf, pairOf } from './requests.utils.js';
+import { isActive, pairOf } from './requests.utils.js';
 import { StorageService } from './storage.service.js';
 
 /** What a binding is to say, in the columns that change */
@@ -283,7 +283,7 @@ export class FulfilmentService implements OnModuleInit {
         return;
       }
       // The movie or the episode the request is for, as the files are keyed
-      const media = mediaOf(request);
+      const media = targetOf(request);
 
       if (source.kind === 'file') {
         const [file] = await this.libraryService.findFiles(tx, [

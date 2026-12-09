@@ -8,7 +8,7 @@ import {
 import { Dirent, promises as fs } from 'fs';
 import { randomUUID } from 'node:crypto';
 import * as path from 'path';
-import { MediaType, Title } from '../common/common.dto.js';
+import { MediaType, Target, Title } from '../common/common.dto.js';
 import { Transaction, transactional } from '../common/transaction.utils.js';
 import { normalizeTitle, yearOf } from '../common/title.utils.js';
 import { DOWNLOADS_DIR } from '../consts.js';
@@ -35,7 +35,6 @@ import {
   folderMatchesTitle,
   isInsideFolder,
   libraryFolderPaths,
-  Media,
   TitleMatch,
   parseMediaFolderName,
   relativePath,
@@ -399,7 +398,7 @@ export class LibraryService {
   async findVersion(
     em: EntityManager,
     infoHash: string,
-    media: Media,
+    media: Target,
   ): Promise<MediaFile | undefined> {
     const version = await em.findOne(
       MediaFile,
