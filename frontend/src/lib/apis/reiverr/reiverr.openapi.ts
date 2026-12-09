@@ -1572,6 +1572,29 @@ export interface QualityProfileDto {
   waitHours: number;
 }
 
+export interface SaveQualityProfileDto {
+  name: string;
+  /** The accepted resolutions, of 2160, 1080, 720 and 480, the highest first. The first resolution is the one a release is waited for */
+  resolutions: number[];
+  /** Which of the accepted releases is selected: the highest resolution and then the most seeders, the smallest, or the most seeders */
+  prefer: "resolution" | "smallest" | "seeders";
+  codec: "any" | "h264";
+  /** Whether HDR and Dolby Vision are accepted */
+  acceptsHdr: boolean;
+  /** The largest episode, in bytes. A season pack is measured by its size divided by the episodes of its season. Null for no limit */
+  maxEpisodeBytes: number | null;
+  /** The largest movie, in bytes. Null for no limit */
+  maxMovieBytes: number | null;
+  /** The fewest seeders of an accepted release */
+  minSeeders: number;
+  /** The indexers whose releases are accepted, by their ids. Null for every indexer */
+  indexerIds: string[] | null;
+  /** A release with one of these words in its name is rejected, whatever the case */
+  rejectedWords: string[];
+  /** With the resolution preferred: for how many hours after the earliest accepted release came out a release below the first resolution is not selected. 0 for no wait */
+  waitHours: number;
+}
+
 export interface VerdictDto {
   qualityProfileId: string;
   accepted: boolean;
@@ -3217,12 +3240,32 @@ export class Api<
      * No description
      *
      * @tags indexers
-     * @name SaveQualityProfile
+     * @name CreateQualityProfile
+     * @request POST:/api/indexers/quality-profiles
+     */
+    createQualityProfile: (
+      data: SaveQualityProfileDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<QualityProfileDto, any>({
+        path: `/api/indexers/quality-profiles`,
+        method: "POST",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags indexers
+     * @name UpdateQualityProfile
      * @request PUT:/api/indexers/quality-profiles/{id}
      */
-    saveQualityProfile: (
+    updateQualityProfile: (
       id: string,
-      data: QualityProfileDto,
+      data: SaveQualityProfileDto,
       params: RequestParams = {},
     ) =>
       this.request<QualityProfileDto, any>({

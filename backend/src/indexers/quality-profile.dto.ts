@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, OmitType } from '@nestjs/swagger';
 
 /** The resolutions a quality profile can accept, the highest first */
 export const QUALITY_PROFILE_RESOLUTIONS = [2160, 1080, 720, 480];
@@ -93,6 +93,11 @@ export class QualityProfileDto {
   })
   waitHours: number;
 }
+
+/** A quality profile as an admin saves it: the server gives a new one its id */
+export class SaveQualityProfileDto extends OmitType(QualityProfileDto, [
+  'id',
+]) {}
 
 /** What a quality profile says of a release */
 export class VerdictDto {

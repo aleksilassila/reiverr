@@ -48,7 +48,7 @@ const describeTarget = ({
  * `requests.selectRelease` is the one path that writes a selected release:
  * the intent enqueues it when a request waits for its quality profile, and
  * it is enqueued again for what still waits when a quality profile is
- * saved, every night, when the wait for a better release ends, and when a
+ * updated, every night, when the wait for a better release ends, and when a
  * release of the target appears in the feed of an indexer. With a release
  * selected, the fulfilment looks at the requests that resolve through the
  * row; until then they wait.
@@ -323,12 +323,8 @@ export class ReleaseSelectionService implements OnModuleInit {
    * sources of the users, whose requests then go by what is left, and what
    * it selected
    */
-  private async forgetQualityProfile(qualityProfileId: string): Promise<void> {
-    // The id was given to a new quality profile since
-    const qualityProfiles = await this.indexersService.getQualityProfiles();
-    if (qualityProfiles.some(({ id }) => id === qualityProfileId)) return;
-
-    await transactional(this.em, async (tx) => {
+  private forgetQualityProfile(qualityProfileId: string): Promise<void> {
+    return transactional(this.em, async (tx) => {
       await this.requestsService.forgetQualityProfile(tx, qualityProfileId);
       await tx.nativeDelete(QualityProfileRelease, { qualityProfileId });
     });

@@ -1,10 +1,18 @@
 <script lang="ts">
 	import Container from '$components/Container.svelte';
-	import type { IndexerDto, QualityProfileDto } from '$lib/apis/reiverr/reiverr.openapi';
-	import { deleteQualityProfile, saveQualityProfile } from '$lib/queries/indexers.queries';
+	import type {
+		IndexerDto,
+		QualityProfileDto,
+		SaveQualityProfileDto
+	} from '$lib/apis/reiverr/reiverr.openapi';
+	import {
+		createQualityProfile,
+		deleteQualityProfile,
+		updateQualityProfile
+	} from '$lib/queries/indexers.queries';
 	import { RESOLUTIONS } from '$lib/quality-profile';
 	import { scrollIntoView } from '$lib/selectable';
-	import { createId, formatSize, GIGABYTE } from '$lib/utils';
+	import { formatSize, GIGABYTE } from '$lib/utils';
 	import classNames from 'classnames';
 	import { ChevronDown, Pencil1, Trash } from 'radix-icons-svelte';
 	import Button from '../../components/Button/Button.svelte';
@@ -36,9 +44,9 @@
 	type SelectOptions<K extends SelectKey> = {
 		name: string;
 		description: string;
-		options: { label: string; value: QualityProfileDto[K] }[];
+		options: { label: string; value: SaveQualityProfileDto[K] }[];
 		/** The label of a value that is none of the options, as one saved through the API */
-		format: (value: QualityProfileDto[K]) => string;
+		format: (value: SaveQualityProfileDto[K]) => string;
 	};
 
 	const formatLimit = (bytes: number | null) => (bytes === null ? 'No limit' : formatSize(bytes));
@@ -118,24 +126,22 @@
 
 	const { close } = useComponentStack();
 
-	const draft: QualityProfileDto = $state(
-		qualityProfile
-			? { ...qualityProfile }
-			: {
-					id: createId(),
-					name: '',
-					resolutions: [1080],
-					prefer: 'resolution',
-					codec: 'any',
-					acceptsHdr: false,
-					maxEpisodeBytes: 4 * GIGABYTE,
-					maxMovieBytes: 15 * GIGABYTE,
-					minSeeders: 5,
-					indexerIds: null,
-					rejectedWords: ['cam', 'hdcam', 'telesync', 'hdts'],
-					waitHours: 0
-				}
-	);
+	// A new quality profile gets its id from the server
+	const { id, ...fields } = qualityProfile ?? {
+		id: undefined,
+		name: '',
+		resolutions: [1080],
+		prefer: 'resolution' as const,
+		codec: 'any' as const,
+		acceptsHdr: false,
+		maxEpisodeBytes: 4 * GIGABYTE,
+		maxMovieBytes: 15 * GIGABYTE,
+		minSeeders: 5,
+		indexerIds: null,
+		rejectedWords: ['cam', 'hdcam', 'telesync', 'hdts'],
+		waitHours: 0
+	};
+	const draft: SaveQualityProfileDto = $state(fields);
 	/** The rejected words as they are typed, separated by commas */
 	let rejectedWords = $state(draft.rejectedWords.join(', '));
 	let error = $state('');
@@ -186,23 +192,24 @@
 
 	function handleSave() {
 		error = '';
-
-		return saveQualityProfile({
+		const saved = {
 			...draft,
 			rejectedWords: rejectedWords
 				.split(',')
 				.map((word) => word.trim())
 				.filter(Boolean)
-		}).then(
+		};
+
+		return (id ? updateQualityProfile(id, saved) : createQualityProfile(saved)).then(
 			() => close(),
 			(e) => (error = errorMessage(e))
 		);
 	}
 
-	function handleDelete() {
+	function handleDelete(id: string) {
 		error = '';
 
-		return deleteQualityProfile(draft.id).then(
+		return deleteQualityProfile(id).then(
 			() => close(),
 			(e) => (error = errorMessage(e))
 		);
@@ -294,11 +301,11 @@
 	</Container>
 
 	<Container direction="horizontal" class="flex space-x-4">
-		{#if qualityProfile}
+		{#if id}
 			<Button
 				type="primary-dark"
 				confirmDanger
-				action={handleDelete}
+				action={() => handleDelete(id)}
 				icon={Trash}
 				onEnter={scrollIntoView({ vertical: 64 })}
 			>

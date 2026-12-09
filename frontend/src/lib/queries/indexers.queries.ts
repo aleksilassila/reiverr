@@ -1,4 +1,4 @@
-import type { IndexerDto, QualityProfileDto } from '$lib/apis/reiverr/reiverr.openapi';
+import type { IndexerDto, SaveQualityProfileDto } from '$lib/apis/reiverr/reiverr.openapi';
 import { reiverrApi } from '$lib/stores/user.store';
 import { queryOptions } from '@tanstack/svelte-query';
 import { invalidate } from './query-client';
@@ -46,9 +46,13 @@ export async function updateIndexers(indexers: IndexerDto[]) {
 	await invalidate(indexersKeys.list());
 }
 
-/** Creates the quality profile of the id, or replaces it */
-export async function saveQualityProfile(qualityProfile: QualityProfileDto) {
-	await reiverrApi.indexers.saveQualityProfile(qualityProfile.id, qualityProfile);
+export async function createQualityProfile(qualityProfile: SaveQualityProfileDto) {
+	await reiverrApi.indexers.createQualityProfile(qualityProfile);
+	await invalidate(indexersKeys.qualityProfiles());
+}
+
+export async function updateQualityProfile(id: string, qualityProfile: SaveQualityProfileDto) {
+	await reiverrApi.indexers.updateQualityProfile(id, qualityProfile);
 	await invalidate(indexersKeys.qualityProfiles());
 }
 

@@ -5,16 +5,26 @@ import {
   Get,
   Param,
   ParseIntPipe,
+  Post,
   Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiOkResponse, ApiQuery, ApiTags } from '@nestjs/swagger';
+import {
+  ApiCreatedResponse,
+  ApiOkResponse,
+  ApiQuery,
+  ApiTags,
+} from '@nestjs/swagger';
 import { AdminAccessControl, UserAccessControl } from '../auth/auth.guard.js';
 import { MediaType, Target } from '../common/common.dto.js';
 import { IndexerSettingsDto, ReleaseDto } from './indexers.dto.js';
 import { IndexersService, Release } from './indexers.service.js';
-import { QualityProfileDto, VerdictDto } from './quality-profile.dto.js';
+import {
+  QualityProfileDto,
+  SaveQualityProfileDto,
+  VerdictDto,
+} from './quality-profile.dto.js';
 import { parseReleaseQuality } from './release-quality.utils.js';
 
 @ApiTags('indexers')
@@ -47,17 +57,23 @@ export class IndexersController {
     return this.indexersService.getQualityProfiles();
   }
 
+  @Post('quality-profiles')
+  @UseGuards(AdminAccessControl)
+  @ApiCreatedResponse({ type: QualityProfileDto })
+  createQualityProfile(
+    @Body() qualityProfile: SaveQualityProfileDto,
+  ): Promise<QualityProfileDto> {
+    return this.indexersService.createQualityProfile(qualityProfile);
+  }
+
   @Put('quality-profiles/:id')
   @UseGuards(AdminAccessControl)
-  @ApiOkResponse({
-    type: QualityProfileDto,
-    description: 'Creates the quality profile of the id, or replaces it',
-  })
-  saveQualityProfile(
+  @ApiOkResponse({ type: QualityProfileDto })
+  updateQualityProfile(
     @Param('id') id: string,
-    @Body() qualityProfile: QualityProfileDto,
+    @Body() qualityProfile: SaveQualityProfileDto,
   ): Promise<QualityProfileDto> {
-    return this.indexersService.saveQualityProfile(id, qualityProfile);
+    return this.indexersService.updateQualityProfile(id, qualityProfile);
   }
 
   @Delete('quality-profiles/:id')

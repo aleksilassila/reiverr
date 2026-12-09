@@ -30,16 +30,6 @@ export function formatMinutesToTime(minutes: number) {
 	}`;
 }
 
-/**
- * A random id for a row the client names, as a quality profile. `crypto.randomUUID` needs a
- * secure context, which a TV that loads the app over http is not
- */
-export function createId(): string {
-	return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
-		byte.toString(16).padStart(2, '0')
-	).join('');
-}
-
 const SIZE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
 
 /** A size in the largest unit it is at least one of, to one decimal: "512 B", "1.5 GB" */

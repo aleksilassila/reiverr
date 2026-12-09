@@ -20,6 +20,7 @@ import {
   QualityProfileCodec,
   QualityProfileDto,
   QualityProfilePreference,
+  SaveQualityProfileDto,
   VerdictDto,
 } from './quality-profile.dto.js';
 import {
@@ -195,28 +196,42 @@ export class IndexersService {
     );
   }
 
-  /**
-   * Makes the quality profile of the id what is given, or adds it. What it
-   * selected stays as it is; what still waits for it to select a release is
-   * looked at again, which requests is told by a job.
-   */
-  async saveQualityProfile(
-    id: string,
-    qualityProfile: QualityProfileDto,
+  /** Adds a quality profile, under an id of the server's */
+  async createQualityProfile(
+    qualityProfile: SaveQualityProfileDto,
   ): Promise<QualityProfileDto> {
-    const value = toQualityProfile(id, qualityProfile);
+    const value = toQualityProfile(randomUUID(), qualityProfile);
     const qualityProfiles = await this.getQualityProfiles();
-    const exists = qualityProfiles.some((existing) => existing.id === id);
+    await this.settingsService.saveValue(QUALITY_PROFILES_KEY, [
+      ...qualityProfiles,
+      value,
+    ]);
+
+    return value;
+  }
+
+  /**
+   * Replaces a quality profile with what is given. What it selected stays
+   * as it is; what still waits for it to select a release is looked at
+   * again, which requests is told by a job.
+   */
+  async updateQualityProfile(
+    id: string,
+    qualityProfile: SaveQualityProfileDto,
+  ): Promise<QualityProfileDto> {
+    const qualityProfiles = await this.getQualityProfiles();
+    if (!qualityProfiles.some((existing) => existing.id === id)) {
+      throw new NotFoundException('Quality profile not found');
+    }
+    const value = toQualityProfile(id, qualityProfile);
 
     await transactional(this.em, async (tx) => {
       await this.settingsService.saveValueIn(
         tx,
         QUALITY_PROFILES_KEY,
-        exists
-          ? qualityProfiles.map((existing) =>
-              existing.id === id ? value : existing,
-            )
-          : [...qualityProfiles, value],
+        qualityProfiles.map((existing) =>
+          existing.id === id ? value : existing,
+        ),
       );
       await this.jobs.enqueue(tx, 'requests.selectWaitingReleases', {
         qualityProfileId: id,
@@ -805,7 +820,7 @@ const isByteLimit = (value: unknown): value is number | null =>
 /** The quality profile of a request body as it is stored, or a 400 that says what is wrong with it */
 function toQualityProfile(
   id: string,
-  qualityProfile: QualityProfileDto,
+  qualityProfile: SaveQualityProfileDto,
 ): QualityProfileDto {
   const invalid = (message: string) => new BadRequestException(message);
   const {
@@ -820,11 +835,8 @@ function toQualityProfile(
     indexerIds,
     rejectedWords,
     waitHours,
-  } = qualityProfile ?? ({} as QualityProfileDto);
+  } = qualityProfile ?? ({} as SaveQualityProfileDto);
 
-  if (!/^[\w-]{1,64}$/.test(id)) {
-    throw invalid('The id is 1 to 64 letters, digits, dashes or underscores');
-  }
   if (typeof name !== 'string' || !name.trim()) {
     throw invalid('A quality profile needs a name');
   }

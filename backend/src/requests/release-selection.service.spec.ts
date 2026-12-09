@@ -740,10 +740,6 @@ describe('ReleaseSelectionService', () => {
       await drain();
     };
 
-    // Not while the quality profile is there
-    await forget(HD);
-    expect(await qualityProfileReleases()).toHaveLength(2);
-
     qualityProfiles = qualityProfiles.filter(({ id }) => id !== HD);
     await forgetJobs();
     await forget(HD);

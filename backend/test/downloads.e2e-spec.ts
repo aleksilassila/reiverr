@@ -522,32 +522,39 @@ describe('Series downloads (e2e)', () => {
       rejectedWords: [' CAM ', 'cam'],
       waitHours: 6,
     };
-    const hd = { ...qualityProfile, id: 'hd', name: 'HD' };
     const saved = {
-      ...hd,
+      ...qualityProfile,
+      name: 'HD',
       resolutions: [1080, 720],
       rejectedWords: ['cam'],
     };
+    const create = (body: Record<string, unknown>, user = admin) =>
+      api('post', '/indexers/quality-profiles', user).send(body);
 
-    await api('put', '/indexers/quality-profiles/hd', viewer)
+    await create(qualityProfile, viewer).expect(403);
+    await create({ ...qualityProfile, resolutions: [1080, 360] }).expect(400);
+    await create({ ...qualityProfile, rejectedWords: ['web-dl'] }).expect(400);
+    const hd = (await create(qualityProfile).expect(201)).body.id;
+    expect(
+      (await api('get', '/indexers/quality-profiles').expect(200)).body,
+    ).toEqual([{ ...saved, id: hd }]);
+    const seeded = (
+      await create({
+        ...qualityProfile,
+        resolutions: [1080],
+        minSeeders: 10,
+      }).expect(201)
+    ).body.id;
+    await api('put', `/indexers/quality-profiles/${hd}`, viewer)
       .send(qualityProfile)
       .expect(403);
-    await api('put', '/indexers/quality-profiles/hd')
-      .send({ ...qualityProfile, resolutions: [1080, 360] })
-      .expect(400);
-    await api('put', '/indexers/quality-profiles/hd')
-      .send({ ...qualityProfile, rejectedWords: ['web-dl'] })
-      .expect(400);
-    await api('put', '/indexers/quality-profiles/hd')
+    await api('put', `/indexers/quality-profiles/${hd}`)
+      .send({ ...qualityProfile, name: 'HD 1080p' })
+      .expect(200);
+    // Only the server gives a quality profile its id
+    await api('put', '/indexers/quality-profiles/gone')
       .send(qualityProfile)
-      .expect(200)
-      .expect((res) => expect(res.body).toEqual(saved));
-    await api('put', '/indexers/quality-profiles/seeded')
-      .send({ ...qualityProfile, resolutions: [1080], minSeeders: 10 })
-      .expect(200);
-    await api('put', '/indexers/quality-profiles/hd')
-      .send({ ...hd, name: 'HD 1080p' })
-      .expect(200);
+      .expect(404);
 
     // Every user selects among them
     const qualityProfiles = await api(
@@ -556,8 +563,8 @@ describe('Series downloads (e2e)', () => {
       viewer,
     ).expect(200);
     expect(qualityProfiles.body).toMatchObject([
-      { ...saved, name: 'HD 1080p' },
-      { id: 'seeded', resolutions: [1080], minSeeders: 10 },
+      { ...saved, id: hd, name: 'HD 1080p' },
+      { id: seeded, resolutions: [1080], minSeeders: 10 },
     ]);
 
     const releases = await search('season=1&episode=2');
@@ -574,9 +581,9 @@ describe('Series downloads (e2e)', () => {
         resolution: 720,
         isHdr: false,
         verdicts: [
-          { qualityProfileId: 'hd', accepted: true, selected: false },
+          { qualityProfileId: hd, accepted: true, selected: false },
           {
-            qualityProfileId: 'seeded',
+            qualityProfileId: seeded,
             accepted: false,
             reason: '720p is not accepted',
             selected: false,
@@ -588,9 +595,9 @@ describe('Series downloads (e2e)', () => {
         resolution: 1080,
         isHdr: false,
         verdicts: [
-          { qualityProfileId: 'hd', accepted: true, selected: true },
+          { qualityProfileId: hd, accepted: true, selected: true },
           {
-            qualityProfileId: 'seeded',
+            qualityProfileId: seeded,
             accepted: false,
             reason: '9 seeders, fewer than 10',
             selected: false,
@@ -600,21 +607,21 @@ describe('Series downloads (e2e)', () => {
     ]);
 
     // A season pack is measured by its size divided by the episodes of its season
-    await api('put', '/indexers/quality-profiles/hd')
-      .send({ ...hd, maxEpisodeBytes: 300 })
+    await api('put', `/indexers/quality-profiles/${hd}`)
+      .send({ ...qualityProfile, maxEpisodeBytes: 300 })
       .expect(200);
     const [seasonPack] = await search('season=1');
     expect(seasonPack.verdicts[0]).toEqual({
-      qualityProfileId: 'hd',
+      qualityProfileId: hd,
       accepted: false,
       reason: '333.3 B an episode, over 300 B',
       selected: false,
     });
 
-    await api('delete', '/indexers/quality-profiles/hd', viewer).expect(403);
-    await api('delete', '/indexers/quality-profiles/hd').expect(200);
-    await api('delete', '/indexers/quality-profiles/hd').expect(404);
-    await api('delete', '/indexers/quality-profiles/seeded').expect(200);
+    await api('delete', `/indexers/quality-profiles/${hd}`, viewer).expect(403);
+    await api('delete', `/indexers/quality-profiles/${hd}`).expect(200);
+    await api('delete', `/indexers/quality-profiles/${hd}`).expect(404);
+    await api('delete', `/indexers/quality-profiles/${seeded}`).expect(200);
     expect(
       (await api('get', '/indexers/quality-profiles').expect(200)).body,
     ).toEqual([]);
@@ -1866,7 +1873,6 @@ describe('Series downloads (e2e)', () => {
   describe('with a quality profile as the source', () => {
     const qualityUrl = `/me/requests/series/${QUALITY_ID}`;
     const HD = {
-      id: 'hd',
       name: 'HD',
       resolutions: [1080, 720],
       prefer: 'resolution',
@@ -1880,13 +1886,15 @@ describe('Series downloads (e2e)', () => {
       waitHours: 0,
     };
 
-    const saveQualityProfile = (qualityProfile: Record<string, unknown>) =>
-      api('put', `/indexers/quality-profiles/${qualityProfile.id}`)
+    /** The id the server gave HD in the first case, which the cases after it share */
+    let hd: string;
+    const updateHd = (qualityProfile: Record<string, unknown>) =>
+      api('put', `/indexers/quality-profiles/${hd}`)
         .send(qualityProfile)
         .expect(200);
     const selectQualityProfile = (
       target: string,
-      { user = admin, qualityProfileId = 'hd', status = 200 } = {},
+      { user = admin, qualityProfileId = hd, status = 200 } = {},
     ) =>
       api('put', `${qualityUrl}/sources/${target}`, user)
         .send({ qualityProfileId })
@@ -1918,13 +1926,15 @@ describe('Series downloads (e2e)', () => {
       libraryFiles().filter((file) => file.startsWith('Quality Show'));
 
     it('downloads what the quality profile selects for an episode, once for the users who share it', async () => {
-      await saveQualityProfile(HD);
+      hd = (
+        await api('post', '/indexers/quality-profiles').send(HD).expect(201)
+      ).body.id;
       await selectQualityProfile('seasons/5/episodes/1', {
         qualityProfileId: 'gone',
         status: 404,
       });
       await api('put', `${qualityUrl}/sources/seasons/5/episodes/1`)
-        .send({ qualityProfileId: 'hd', releaseId: 'release' })
+        .send({ qualityProfileId: hd, releaseId: 'release' })
         .expect(400);
       await api('put', `${qualityUrl}/sources/seasons/5`)
         .send({ mediaFileId: 'file' })
@@ -1934,7 +1944,7 @@ describe('Series downloads (e2e)', () => {
       await selectQualityProfile('seasons/5/episodes/1');
       await settle();
       expect((await getDocument()).sources).toEqual([
-        { season: 5, episode: 1, qualityProfileId: 'hd' },
+        { season: 5, episode: 1, qualityProfileId: hd },
       ]);
       expect(await em().count(QualityProfileRelease, {})).toBe(0);
 
@@ -1954,7 +1964,7 @@ describe('Series downloads (e2e)', () => {
         expect(await sourceOf(1, user)).toEqual({
           season: 5,
           episode: 1,
-          qualityProfileId: 'hd',
+          qualityProfileId: hd,
           qualityProfileRelease: {
             release: selected,
             searchedAt: expect.any(String),
@@ -1974,7 +1984,7 @@ describe('Series downloads (e2e)', () => {
       ).toMatchObject([
         {
           message: `"${QUALITY_RELEASES.episode1080}" was selected for S5E1 of series ${QUALITY_ID}, of 2 releases, 2 of them accepted`,
-          data: { qualityProfileId: 'hd', infoHash: QUALITY_1080 },
+          data: { qualityProfileId: hd, infoHash: QUALITY_1080 },
         },
       ]);
 
@@ -1994,7 +2004,7 @@ describe('Series downloads (e2e)', () => {
       expect(await sourceOf(2)).toEqual({
         season: 5,
         episode: 2,
-        qualityProfileId: 'hd',
+        qualityProfileId: hd,
         qualityProfileRelease: {
           searchedAt: expect.any(String),
           rejectedInfoHashes: [],
@@ -2010,7 +2020,7 @@ describe('Series downloads (e2e)', () => {
       expect(engine.running(QUALITY_EPISODE_2)).toBeUndefined();
 
       // Edited to accept it: what waits is looked at again, what was selected stays
-      await saveQualityProfile({ ...HD, minSeeders: 1, resolutions: [1080] });
+      await updateHd({ ...HD, minSeeders: 1, resolutions: [1080] });
       await settle();
       expect((await sourceOf(2)).qualityProfileRelease.release).toMatchObject({
         infoHash: QUALITY_EPISODE_2,
@@ -2020,7 +2030,7 @@ describe('Series downloads (e2e)', () => {
       });
       expect(await fulfilmentOf(2)).toBe('downloading');
       expect(engine.running(QUALITY_EPISODE_2).wanted).toEqual([0]);
-      await saveQualityProfile(HD);
+      await updateHd(HD);
     });
 
     it('rejects the release a quality profile selected and downloads the next, for everyone', async () => {
@@ -2077,7 +2087,7 @@ describe('Series downloads (e2e)', () => {
 
       // No season pack is out: the release of an episode is not selected for the season
       expect(await sourceOf(0)).toMatchObject({
-        qualityProfileId: 'hd',
+        qualityProfileId: hd,
         qualityProfileRelease: { rejectedInfoHashes: [] },
       });
       expect((await sourceOf(0)).qualityProfileRelease.release).toBeUndefined();
@@ -2106,10 +2116,10 @@ describe('Series downloads (e2e)', () => {
           })
           .expect(200);
 
-      await setRule({ keepNext: 1, upcomingQualityProfileId: 'hd' });
+      await setRule({ keepNext: 1, upcomingQualityProfileId: hd });
       await settle();
       expect(await getDocument()).toMatchObject({
-        rule: { keepNext: 1, upcomingQualityProfileId: 'hd' },
+        rule: { keepNext: 1, upcomingQualityProfileId: hd },
         upcomingAfter: { season: 5, episode: 3 },
       });
       // The episodes TMDB lists are left as they are
@@ -2142,7 +2152,7 @@ describe('Series downloads (e2e)', () => {
       expect(await sourceOf(4)).toMatchObject({
         season: 5,
         episode: 4,
-        qualityProfileId: 'hd',
+        qualityProfileId: hd,
         // Requested by download ahead and searched for at once: nothing is out
         qualityProfileRelease: { rejectedInfoHashes: [] },
       });
@@ -2230,7 +2240,7 @@ describe('Series downloads (e2e)', () => {
     });
 
     it('deletes the sources of a quality profile with it', async () => {
-      await api('delete', '/indexers/quality-profiles/hd').expect(200);
+      await api('delete', `/indexers/quality-profiles/${hd}`).expect(200);
       await settle();
       // And the upcoming quality profile of the rule, whose limits stay
       expect(await getDocument()).toMatchObject({

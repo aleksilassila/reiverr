@@ -13,12 +13,12 @@ import { Pair, QualityProfileTarget, Title } from '../common/common.dto.js';
  * `requests.sweepRequests` when room may have been made or files are
  * forgotten, and user-data enqueues `requests.reconcileRequests` when a
  * watched flag changed, and indexers enqueues
- * `requests.selectWaitingReleases` when a quality profile is saved and
+ * `requests.selectWaitingReleases` when a quality profile is updated and
  * `requests.forgetQualityProfile` when one is deleted. Inside requests, a
  * change of a request or of its source enqueues `requests.reconcileBinding`,
  * and `requests.selectRelease` when the source is a quality profile that
  * has selected nothing yet, which is also enqueued for what still waits
- * every night, when a quality profile is saved and when a release of the
+ * every night, when a quality profile is updated and when a release of the
  * target appears in the feed of an indexer.
  */
 export interface JobPayloads {
