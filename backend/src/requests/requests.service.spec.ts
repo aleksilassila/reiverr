@@ -59,7 +59,13 @@ describe('RequestsService', () => {
     ['episode', release('episode', EPISODE)],
   ]);
   const indexers = {
-    getQualityProfiles: async () => [{ id: 'hd' }, { id: 'uhd' }],
+    getQualityProfile: async (id: string) => {
+      if (!['hd', 'uhd'].includes(id)) {
+        throw new NotFoundException('Quality profile not found');
+      }
+
+      return { id };
+    },
     getRelease: (id: string) => releases.get(id),
     resolveRelease: vi.fn(
       async ({ infoHash, title, indexer, size, magnetUrl }: Release) => ({

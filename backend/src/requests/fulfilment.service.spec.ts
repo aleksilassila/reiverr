@@ -198,7 +198,6 @@ async function createHub() {
     findByExternalId: async () => undefined,
   };
   const indexers = {
-    getQualityProfiles: async () => [],
     getRelease: (id: string) => releases[id],
     resolveRelease: async ({
       id,

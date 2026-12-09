@@ -698,10 +698,7 @@ export class RequestsService implements OnModuleInit {
       );
     }
     if (upcomingQualityProfileId !== null) {
-      const qualityProfiles = await this.indexersService.getQualityProfiles();
-      if (!qualityProfiles.some(({ id }) => id === upcomingQualityProfileId)) {
-        throw new NotFoundException('Quality profile not found');
-      }
+      await this.indexersService.getQualityProfile(upcomingQualityProfileId);
     }
 
     const series = isSeries

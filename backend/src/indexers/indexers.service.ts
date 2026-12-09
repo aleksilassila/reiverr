@@ -190,6 +190,19 @@ export class IndexersService {
     );
   }
 
+  /** A quality profile by its id, a 404 when there is none */
+  async getQualityProfile(id: string): Promise<QualityProfileDto> {
+    const qualityProfiles = await this.getQualityProfiles();
+    const qualityProfile = qualityProfiles.find(
+      (existing) => existing.id === id,
+    );
+    if (!qualityProfile) {
+      throw new NotFoundException('Quality profile not found');
+    }
+
+    return qualityProfile;
+  }
+
   /** Adds a quality profile, under an id of the server's */
   async createQualityProfile(
     qualityProfile: SaveQualityProfileDto,
@@ -276,13 +289,7 @@ export class IndexersService {
     found: number;
     accepted: number;
   }> {
-    const qualityProfile = (await this.getQualityProfiles()).find(
-      ({ id }) => id === qualityProfileId,
-    );
-    if (!qualityProfile) {
-      throw new NotFoundException('Quality profile not found');
-    }
-
+    const qualityProfile = await this.getQualityProfile(qualityProfileId);
     const { mediaType, tmdbId, season, episode } = target;
     const releases =
       mediaType === MediaType.Movie

@@ -91,7 +91,16 @@ describe('ReleaseSelectionService', () => {
   const indexers = {
     getRelease: (id: string) => (id === PACK.id ? PACK : undefined),
     resolveRelease: async (release: Release) => resolved(release),
-    getQualityProfiles: async () => qualityProfiles,
+    getQualityProfile: async (id: string) => {
+      const qualityProfile = qualityProfiles.find(
+        (existing) => existing.id === id,
+      );
+      if (!qualityProfile) {
+        throw new NotFoundException('Quality profile not found');
+      }
+
+      return qualityProfile;
+    },
     findFeedMatches: vi.fn(async (targets: Target[]) =>
       targets
         .filter((target) => inFeeds.includes(target.episode))

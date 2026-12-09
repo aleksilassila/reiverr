@@ -87,11 +87,7 @@ export class RequestSourcesService {
     qualityProfileId: string,
   ): Promise<void> {
     await this.assertTarget(target);
-
-    const qualityProfiles = await this.indexersService.getQualityProfiles();
-    if (!qualityProfiles.some(({ id }) => id === qualityProfileId)) {
-      throw new NotFoundException('Quality profile not found');
-    }
+    await this.indexersService.getQualityProfile(qualityProfileId);
 
     await transactional(this.em, async (tx) => {
       await writeSource(tx, {
