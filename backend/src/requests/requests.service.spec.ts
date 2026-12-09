@@ -61,10 +61,15 @@ describe('RequestsService', () => {
   const indexers = {
     getQualityProfiles: async () => [{ id: 'hd' }, { id: 'uhd' }],
     getRelease: (id: string) => releases.get(id),
-    resolveTorrent: vi.fn(async (release: Release) => ({
-      infoHash: release.infoHash,
-      magnetUrl: release.magnetUrl,
-    })),
+    resolveRelease: vi.fn(
+      async ({ infoHash, title, indexer, size, magnetUrl }: Release) => ({
+        infoHash,
+        title,
+        indexer,
+        size,
+        magnetUrl,
+      }),
+    ),
   };
 
   const requestEpisodes = (episodes: number[], pinned?: boolean) =>
@@ -260,7 +265,7 @@ describe('RequestsService', () => {
       findCachedSeries: async () => series(),
       getMovieByTmdbId: async () => ({ tmdbMovie: {} }),
     };
-    indexers.resolveTorrent.mockClear();
+    indexers.resolveRelease.mockClear();
     events = new EventsService();
     jobs = new JobsService(orm.em, events);
     requests = new RequestsService(
@@ -361,7 +366,7 @@ describe('RequestsService', () => {
   it('keeps the release a user picks as the source of the season, resolved', async () => {
     await requestEpisodes([1, 2]);
     await select(0, 'pack');
-    expect(indexers.resolveTorrent).toHaveBeenCalledTimes(1);
+    expect(indexers.resolveRelease).toHaveBeenCalledTimes(1);
 
     const pack = {
       infoHash: PACK,

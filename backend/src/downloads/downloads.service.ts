@@ -11,7 +11,10 @@ import { MediaType, Title } from '../common/common.dto.js';
 import { Transaction, transactional } from '../common/transaction.utils.js';
 import { DOWNLOADS_DIR } from '../consts.js';
 import { EventsService } from '../events/events.service.js';
-import { parseTorrentSource } from '../common/torrent-source.utils.js';
+import {
+  parseTorrentSource,
+  ResolvedRelease,
+} from '../common/torrent-source.utils.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { LogType } from '../server-log/log-entry.entity.js';
 import { ServerLogService } from '../server-log/server-log.service.js';
@@ -39,16 +42,6 @@ const exists = (filePath: string) =>
     () => true,
     () => false,
   );
-
-/** A release a user picked, as far as the torrent row needs it */
-export interface TorrentRelease {
-  infoHash: string;
-  title: string;
-  indexer: string;
-  size: number;
-  magnetUrl?: string;
-  torrentFile?: Buffer;
-}
 
 /** What is wanted from a torrent: an episode, or a movie with season and episode 0 */
 export interface WantedTorrentItem {
@@ -197,7 +190,7 @@ export class DownloadsService implements OnModuleInit {
    */
   async getOrCreateTorrent(
     tx: Transaction,
-    release: TorrentRelease,
+    release: ResolvedRelease,
   ): Promise<void> {
     const { infoHash } = release;
     const existing = await tx.findOne(

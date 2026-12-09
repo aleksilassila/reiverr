@@ -262,21 +262,15 @@ export class ReleaseSelectionService implements OnModuleInit {
     // Outside a transaction: the indexers are searched and the .torrent
     // file of the release is fetched
     const { qualityProfileId, ...releaseTarget } = target;
-    const { release, torrent, waitUntil, found, accepted } =
+    const { release, waitUntil, found, accepted } =
       await this.indexersService.findRelease(
         qualityProfileId,
         releaseTarget,
         row?.rejectedInfoHashes ?? [],
       );
+    // The row has no release here, so without one there is nothing to clear
     const selection = {
-      infoHash: torrent?.infoHash ?? null,
-      title: release?.title ?? null,
-      indexer: release?.indexer ?? null,
-      size: release?.size ?? null,
-      magnetUrl: release
-        ? (release.magnetUrl ?? torrent.magnetUrl ?? null)
-        : null,
-      torrentFile: torrent?.torrentFile ?? null,
+      ...release,
       searchedAt: new Date(),
       waitUntil: waitUntil ?? null,
     };
@@ -306,7 +300,7 @@ export class ReleaseSelectionService implements OnModuleInit {
           tx,
           LogType.ReleaseSelected,
           `"${release.title}" was selected for ${describeTarget(target)}, of ${found} releases, ${accepted} of them accepted`,
-          { ...target, infoHash: torrent.infoHash, title: release.title },
+          { ...target, infoHash: release.infoHash, title: release.title },
         );
       } else if (waitUntil) {
         await this.jobs.enqueue(tx, 'requests.selectRelease', target, {

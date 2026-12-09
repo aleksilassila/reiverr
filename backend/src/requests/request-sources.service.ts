@@ -44,24 +44,15 @@ export class RequestSourcesService {
   ): Promise<void> {
     await this.assertTarget(target);
 
-    const release = this.indexersService.getRelease(releaseId);
-    if (!release) {
+    const found = this.indexersService.getRelease(releaseId);
+    if (!found) {
       throw new NotFoundException('Release not found, search again');
     }
     // Fetches the .torrent file, outside any transaction
-    const torrent = await this.indexersService.resolveTorrent(release);
+    const release = await this.indexersService.resolveRelease(found);
 
     await transactional(this.em, async (tx) => {
-      await writeSource(tx, {
-        ...target,
-        kind: 'torrent',
-        infoHash: torrent.infoHash,
-        title: release.title,
-        indexer: release.indexer,
-        size: release.size,
-        magnetUrl: release.magnetUrl ?? torrent.magnetUrl,
-        torrentFile: torrent.torrentFile,
-      });
+      await writeSource(tx, { ...target, kind: 'torrent', ...release });
       await this.sourceSelected(tx, target);
     });
   }

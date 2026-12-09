@@ -8,20 +8,11 @@ import {
   qualityProfileTargetOf,
   targetKey,
 } from '../common/common.dto.js';
+import type { ResolvedRelease } from '../common/torrent-source.utils.js';
 import { Transaction } from '../common/transaction.utils.js';
 import { QualityProfileRelease } from './quality-profile-release.entity.js';
 import { RequestSource } from './request-source.entity.js';
 import type { MediaRequest } from './request.entity.js';
-
-/** A release as it was selected, by a user or by a quality profile, resolved: what downloads needs to get the torrent */
-export interface SelectedRelease {
-  infoHash: string;
-  title: string;
-  indexer: string;
-  size: number;
-  magnetUrl?: string;
-  torrentFile?: Buffer;
-}
 
 /**
  * Where the request of a user for an episode or a movie gets its file: the
@@ -31,7 +22,7 @@ export interface SelectedRelease {
 export type ResolvedSource =
   | {
       kind: 'torrent';
-      release: SelectedRelease;
+      release: ResolvedRelease;
       /**
        * The torrent was selected for this episode alone, or for the movie,
        * so its only video is the episode, whatever the file is called
@@ -41,12 +32,12 @@ export type ResolvedSource =
   | { kind: 'file'; mediaFileId: string };
 
 /** The release columns of a torrent source or of a quality profile release, when the row has its release */
-function toSelectedRelease(
+function toResolvedRelease(
   row: Pick<
     RequestSource,
     'infoHash' | 'title' | 'indexer' | 'size' | 'magnetUrl' | 'torrentFile'
   >,
-): SelectedRelease | undefined {
+): ResolvedRelease | undefined {
   const { infoHash, title, indexer, size, magnetUrl, torrentFile } = row;
   if (infoHash == null || title == null || indexer == null || size == null) {
     return undefined;
@@ -81,7 +72,7 @@ export function toResolvedSource(
     return { kind: 'file', mediaFileId: source.mediaFileId };
   }
 
-  const release = toSelectedRelease(
+  const release = toResolvedRelease(
     source.kind === 'torrent' ? source : (qualityProfileRelease ?? {}),
   );
   if (!release && source.kind === 'torrent') {

@@ -37,7 +37,7 @@ import {
 } from './release-title.utils.js';
 import {
   parseTorrentSource,
-  TorrentSource,
+  ResolvedRelease,
 } from '../common/torrent-source.utils.js';
 import {
   parseTorznabCaps,
@@ -277,9 +277,7 @@ export class IndexersService {
     target: Target,
     rejectedInfoHashes: string[],
   ): Promise<{
-    release?: Release;
-    /** With a release: what it is downloaded from */
-    torrent?: TorrentSource;
+    release?: ResolvedRelease;
     waitUntil?: Date;
     found: number;
     accepted: number;
@@ -316,11 +314,11 @@ export class IndexersService {
         judgedTarget,
         now,
       );
-      if (!choice.release) return { ...choice, ...counts };
+      if (!choice.release) return { waitUntil: choice.waitUntil, ...counts };
 
-      const torrent = await this.resolveTorrent(choice.release);
-      if (!rejectedInfoHashes.includes(torrent.infoHash)) {
-        return { release: choice.release, torrent, ...counts };
+      const release = await this.resolveRelease(choice.release);
+      if (!rejectedInfoHashes.includes(release.infoHash)) {
+        return { release, ...counts };
       }
       candidates = candidates.filter((release) => release !== choice.release);
     }
@@ -570,31 +568,41 @@ export class IndexersService {
   }
 
   /**
-   * What a release is downloaded from: its magnet link, or the .torrent file
-   * behind its download link. Fails when the link does not lead to a torrent.
+   * A release with what it is downloaded from: its magnet link, or the
+   * .torrent file behind its download link, and the info hash they give.
+   * Fails when the link does not lead to a torrent.
    */
-  async resolveTorrent(
-    release: Pick<Release, 'title' | 'magnetUrl' | 'downloadUrl' | 'infoHash'>,
-  ): Promise<TorrentSource> {
+  async resolveRelease(release: Release): Promise<ResolvedRelease> {
+    const { title, indexer, size, magnetUrl, downloadUrl, infoHash } = release;
+    if (!magnetUrl && !downloadUrl && !infoHash) {
+      throw new BadGatewayException(
+        `"${title}" has no magnet link, download link or hash`,
+      );
+    }
+
     try {
-      if (release.magnetUrl) return parseTorrentSource(release.magnetUrl);
-      if (release.downloadUrl) {
-        return parseTorrentSource(await this.fetchTorrent(release.downloadUrl));
-      }
-      if (release.infoHash) {
-        return parseTorrentSource(`magnet:?xt=urn:btih:${release.infoHash}`);
-      }
+      const torrent = parseTorrentSource(
+        magnetUrl ||
+          (downloadUrl
+            ? await this.fetchTorrent(downloadUrl)
+            : `magnet:?xt=urn:btih:${infoHash}`),
+      );
+
+      return {
+        infoHash: torrent.infoHash,
+        title,
+        indexer,
+        size,
+        magnetUrl: torrent.magnetUrl,
+        torrentFile: torrent.torrentFile,
+      };
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
 
       throw new BadGatewayException(
-        `Could not get the torrent of "${release.title}": ${reason}`,
+        `Could not get the torrent of "${title}": ${reason}`,
       );
     }
-
-    throw new BadGatewayException(
-      `"${release.title}" has no magnet link, download link or hash`,
-    );
   }
 
   /**

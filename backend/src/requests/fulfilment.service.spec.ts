@@ -200,8 +200,25 @@ async function createHub() {
   const indexers = {
     getQualityProfiles: async () => [],
     getRelease: (id: string) => releases[id],
-    resolveTorrent: async (release: Release) =>
-      parseTorrentSource(release.magnetUrl ?? torrentFiles[release.id] ?? ''),
+    resolveRelease: async ({
+      id,
+      title,
+      indexer,
+      size,
+      magnetUrl,
+    }: Release) => {
+      const torrent = parseTorrentSource(magnetUrl ?? torrentFiles[id] ?? '');
+      const { infoHash, torrentFile } = torrent;
+
+      return {
+        infoHash,
+        title,
+        indexer,
+        size,
+        magnetUrl: torrent.magnetUrl,
+        torrentFile,
+      };
+    },
   };
 
   const requests = new RequestsService(

@@ -9,6 +9,21 @@ export interface TorrentSource {
   files?: { index: number; name: string; path: string; length: number }[];
 }
 
+/**
+ * A release resolved to what downloads it, its magnet link or the fetched
+ * .torrent file with the info hash they give (`IndexersService.resolveRelease`):
+ * as a selected release is kept and as a torrent row is made from it
+ */
+export interface ResolvedRelease {
+  infoHash: string;
+  title: string;
+  indexer: string;
+  /** Bytes */
+  size: number;
+  magnetUrl?: string;
+  torrentFile?: Buffer;
+}
+
 /** Reads a magnet link or the contents of a .torrent file */
 export function parseTorrentSource(source: string | Buffer): TorrentSource {
   const parsed = parseTorrent(source);

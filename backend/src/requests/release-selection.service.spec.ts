@@ -73,12 +73,24 @@ describe('ReleaseSelectionService', () => {
   const EPISODE_2_OTHER = release('Show.S01E02.720p', hash(3));
   const FILM = release('Movie.2021.1080p', hash(4));
 
+  /** A release as resolveRelease gives it */
+  const resolved = ({
+    infoHash,
+    title,
+    indexer,
+    size,
+    magnetUrl,
+  }: Release) => ({
+    infoHash,
+    title,
+    indexer,
+    size,
+    magnetUrl,
+  });
+
   const indexers = {
     getRelease: (id: string) => (id === PACK.id ? PACK : undefined),
-    resolveTorrent: async (release: Release) => ({
-      infoHash: release.infoHash,
-      magnetUrl: release.magnetUrl,
-    }),
+    resolveRelease: async (release: Release) => resolved(release),
     getQualityProfiles: async () => qualityProfiles,
     findFeedMatches: vi.fn(async (targets: Target[]) =>
       targets
@@ -110,14 +122,7 @@ describe('ReleaseSelectionService', () => {
         };
         if (waitUntil) return { waitUntil, ...counts };
 
-        return {
-          release,
-          torrent: release && {
-            infoHash: release.infoHash,
-            magnetUrl: release.magnetUrl,
-          },
-          ...counts,
-        };
+        return { release: release && resolved(release), ...counts };
       },
     ),
   };
