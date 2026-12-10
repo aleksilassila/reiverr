@@ -293,11 +293,11 @@ describe('RequestsService', () => {
 
   it('says what the rule does with the requests of the episodes', async () => {
     const effects = async () => {
-      const document = await request(() =>
+      const { intent } = await request(() =>
         requests.describeSeriesIntent(userId, SERIES),
       );
 
-      return document.ruleEffects.map((e) => [e.season, e.episode, e.effect]);
+      return intent.ruleEffects.map((e) => [e.season, e.episode, e.effect]);
     };
 
     await select(0, 'pack');
@@ -643,9 +643,9 @@ describe('RequestsService', () => {
     expect(await sourceOf(2)).toEqual({ kind: 'file', mediaFileId: 'f1' });
     expect(await sourceOf(3)).toEqual({ kind: 'file', mediaFileId: 'f1' });
     // The movie likewise, with its first file
-    const { request: movie } = await request(() =>
-      requests.describeMovieIntent(userId, MOVIE),
-    );
+    const {
+      intent: { request: movie },
+    } = await request(() => requests.describeMovieIntent(userId, MOVIE));
     expect(movie).toMatchObject({ approved: true });
     expect(
       (await request(() => requests.readRequestWithSource(orm.em, movie.id)))
@@ -676,9 +676,10 @@ describe('RequestsService', () => {
 
   it('requests a movie, and keeps it as long as its rule says', async () => {
     const readMovie = async () => {
-      const { request: row } = await request(() =>
+      const { intent } = await request(() =>
         requests.describeMovieIntent(userId, MOVIE),
       );
+      const row = intent.request;
       return (
         row && request(() => requests.readRequestWithSource(orm.em, row.id))
       );
@@ -780,8 +781,8 @@ describe('RequestsService', () => {
   });
 
   it('requests a movie when a source is selected for it, and keeps the one when the other goes', async () => {
-    const readMovie = () =>
-      request(() => requests.describeMovieIntent(userId, MOVIE));
+    const readMovie = async () =>
+      (await request(() => requests.describeMovieIntent(userId, MOVIE))).intent;
     const unrequest = () =>
       request(() => requests.deleteMovieRequest(userId, MOVIE));
 
@@ -854,11 +855,11 @@ describe('RequestsService', () => {
       });
       expect(await marker()).toEqual([1, 4]);
       expect(await sourceList()).toEqual([]);
-      const document = await request(() =>
+      const { intent } = await request(() =>
         requests.describeSeriesIntent(userId, SERIES),
       );
-      expect(document.rule.upcomingQualityProfileId).toBe('hd');
-      expect(document.upcomingAfter).toEqual({ season: 1, episode: 4 });
+      expect(intent.rule.upcomingQualityProfileId).toBe('hd');
+      expect(intent.upcomingAfter).toEqual({ season: 1, episode: 4 });
 
       // TMDB adds a season, and the user selects a torrent for its second
       // episode before the rule is applied: an episode keeps its own source
@@ -896,7 +897,7 @@ describe('RequestsService', () => {
       expect(await rule()).toBeNull();
       expect(
         (await request(() => requests.describeSeriesIntent(userId, SERIES)))
-          .upcomingAfter,
+          .intent.upcomingAfter,
       ).toBeUndefined();
       expect(await sourceList()).toHaveLength(2);
 

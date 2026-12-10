@@ -679,10 +679,10 @@ describe('ReleaseSelectionService', () => {
     await request(() => requestSources.selectQualityProfile(movieTarget(), HD));
     await drain();
 
-    const document = await request(() =>
+    const { intent } = await request(() =>
       requests.describeMovieIntent(userId, MOVIE),
     );
-    expect(document.source).toMatchObject({
+    expect(intent.source).toMatchObject({
       qualityProfileId: HD,
       qualityProfileRelease: {
         release: {
@@ -705,7 +705,7 @@ describe('ReleaseSelectionService', () => {
   it('serves the quality profile of a source with what it selected so far', async () => {
     const sources = async () =>
       (await request(() => requests.describeSeriesIntent(userId, SERIES)))
-        .sources;
+        .intent.sources;
     await request(() => requestSources.selectRelease(target(0), PACK.id));
     await selectQualityProfile(2);
     await requestEpisodes([2]);

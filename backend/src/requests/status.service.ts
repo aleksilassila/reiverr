@@ -1,13 +1,8 @@
 import { EntityManager } from '@mikro-orm/sqlite';
 import { Injectable } from '@nestjs/common';
-import { MediaType } from '../common/common.dto.js';
-import {
-  FulfilmentStatus,
-  FulfilmentStatusDto,
-  MovieRequestsDto,
-  SeriesRequestsDto,
-} from './fulfilment.dto.js';
+import { FulfilmentStatus, FulfilmentStatusDto } from './fulfilment.dto.js';
 import { RequestBinding } from './request-binding.entity.js';
+import { MovieRequestsDto, SeriesRequestsDto } from './requests.dto.js';
 import { RequestsService, RequestWithSource } from './requests.service.js';
 import { isActive } from './requests.utils.js';
 
@@ -30,14 +25,8 @@ export class StatusService {
     userId: string,
     tmdbId: string,
   ): Promise<SeriesRequestsDto> {
-    const intent = await this.requestsService.describeSeriesIntent(
-      userId,
-      tmdbId,
-    );
-    const requests = await this.requestsService.findRequestsWithSources(
-      this.em,
-      { userId, mediaType: MediaType.Series, tmdbId },
-    );
+    const { intent, requests } =
+      await this.requestsService.describeSeriesIntent(userId, tmdbId);
 
     return { ...intent, fulfilments: await this.describeFulfilments(requests) };
   }
@@ -47,13 +36,9 @@ export class StatusService {
     userId: string,
     tmdbId: string,
   ): Promise<MovieRequestsDto> {
-    const intent = await this.requestsService.describeMovieIntent(
+    const { intent, requests } = await this.requestsService.describeMovieIntent(
       userId,
       tmdbId,
-    );
-    const requests = await this.requestsService.findRequestsWithSources(
-      this.em,
-      { userId, mediaType: MediaType.Movie, tmdbId },
     );
     const [fulfilment] = await this.describeFulfilments(requests);
 

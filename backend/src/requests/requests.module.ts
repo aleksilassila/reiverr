@@ -16,7 +16,6 @@ import { RequestBinding } from './request-binding.entity.js';
 import { RequestRule } from './request-rule.entity.js';
 import { RequestSource } from './request-source.entity.js';
 import { RequestSourcesService } from './request-sources.service.js';
-import { RequestStatusController } from './request-status.controller.js';
 import { MediaRequest } from './request.entity.js';
 import { RequestsController } from './requests.controller.js';
 import { RequestsService } from './requests.service.js';
@@ -60,7 +59,6 @@ import { UserStorageController } from './user-storage.controller.js';
   controllers: [
     RequestsController,
     ReleaseSelectionController,
-    RequestStatusController,
     UserStorageController,
   ],
   providers: [

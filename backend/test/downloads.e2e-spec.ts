@@ -35,13 +35,15 @@ import {
 } from '../src/metadata/metadata.entity.js';
 import mikroOrmConfig from '../src/mikro-orm.config.js';
 import { MediaFileDto } from '../src/library/library.dto.js';
-import { SeriesRequestsDto } from '../src/requests/fulfilment.dto.js';
 import { RequestBinding } from '../src/requests/request-binding.entity.js';
 import { QualityProfileRelease } from '../src/requests/quality-profile-release.entity.js';
 import { ReleaseSelectionService } from '../src/requests/release-selection.service.js';
 import { MediaRequest } from '../src/requests/request.entity.js';
 import { RequestsService } from '../src/requests/requests.service.js';
-import { RequestRuleDto } from '../src/requests/requests.dto.js';
+import {
+  RequestRuleDto,
+  SeriesRequestsDto,
+} from '../src/requests/requests.dto.js';
 import { LogEntry, LogType } from '../src/server-log/log-entry.entity.js';
 import { FakeEngine, magnetFiles } from './fake-engine.js';
 import { assertInvariants } from './invariants.js';

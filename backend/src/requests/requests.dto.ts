@@ -1,5 +1,6 @@
 import { ApiProperty, IntersectionType, PickType } from '@nestjs/swagger';
 import { EpisodeRefDto } from '../common/common.dto.js';
+import { FulfilmentStatusDto } from './fulfilment.dto.js';
 import { RequestRule } from './request-rule.entity.js';
 import { MediaRequest } from './request.entity.js';
 import { RuleEffect } from './rule-effects.js';
@@ -126,8 +127,12 @@ export class EpisodeRuleEffectDto extends EpisodeRefDto {
   effect: RuleEffect;
 }
 
-/** What a user wants of a series: their requests, with the rule and the sources they are fulfilled by */
-export class SeriesIntentDto {
+/**
+ * The requests of the user for a series as the series page reads them: what
+ * the user wants, with the rule and the sources the requests are fulfilled
+ * by, and how each request is fulfilled
+ */
+export class SeriesRequestsDto {
   @ApiProperty({
     type: [MediaRequestDto],
     description: 'In season and episode order',
@@ -158,10 +163,21 @@ export class SeriesIntentDto {
       'For seasons (episode 0) and episodes, in season and episode order',
   })
   sources: EpisodeRequestSourceDto[];
+
+  @ApiProperty({
+    type: [FulfilmentStatusDto],
+    description:
+      'Of the requests of the user that have a file or that are acted on',
+  })
+  fulfilments: FulfilmentStatusDto[];
 }
 
-/** What a user wants of a movie: their request, with the rule and the source it is fulfilled by */
-export class MovieIntentDto {
+/**
+ * The request of the user for a movie as the movie page reads it: what the
+ * user wants, with the rule and the source the request is fulfilled by, and
+ * how it is fulfilled
+ */
+export class MovieRequestsDto {
   @ApiProperty({ type: MediaRequestDto, required: false })
   request?: MediaRequestDto;
 
@@ -170,6 +186,14 @@ export class MovieIntentDto {
 
   @ApiProperty({ type: RequestSourceDto, required: false })
   source?: RequestSourceDto;
+
+  @ApiProperty({
+    type: FulfilmentStatusDto,
+    required: false,
+    description:
+      'Of the request of the user, when it has a file or is acted on',
+  })
+  fulfilment?: FulfilmentStatusDto;
 }
 
 export class UpdateSeriesRequestsDto {

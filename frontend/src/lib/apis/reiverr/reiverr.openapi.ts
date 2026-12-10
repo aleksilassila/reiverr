@@ -1311,39 +1311,6 @@ export interface MovieRequestRuleDto {
   keepWatchedHours: number | null;
 }
 
-export interface SetRequestSourceDto {
-  /** Id of a release from an indexer search */
-  releaseId?: string;
-  /** Id of a file of the episode or the movie in the library */
-  mediaFileId?: string;
-  /** Id of a quality profile, which selects a season pack for a season and the release of the episode or the movie for its own */
-  qualityProfileId?: string;
-}
-
-export interface EpisodeRefDto {
-  season: number;
-  episode: number;
-}
-
-export interface UpdateSeriesRequestsDto {
-  episodes: EpisodeRefDto[];
-  /** Whether the episodes are requested */
-  requested: boolean;
-  /** Pins or unpins the requests of the episodes, the ones they had included. Left out, the requests stay as they are. Only with requested */
-  pinned?: boolean;
-}
-
-export interface RequestRuleDto {
-  /** Download ahead: how many episodes from the next episode on get a request, when they are unwatched and have a source */
-  keepNext: number | null;
-  /** How many episodes before the next episode keep their requests; the requests before them are deleted */
-  keepWatched: number | null;
-  /** For how many hours after its episode was watched a request is kept. With keepWatched, either one keeps it */
-  keepWatchedHours: number | null;
-  /** The upcoming quality profile of a series: every episode TMDB adds after it was selected gets it as its source, unless the episode has one. The episodes listed when it is selected are left as they are */
-  upcomingQualityProfileId: string | null;
-}
-
 export interface SelectedReleaseDto {
   infoHash: string;
   title: string;
@@ -1404,6 +1371,31 @@ export interface MovieRequestsDto {
   fulfilment?: FulfilmentStatusDto;
 }
 
+export interface SetRequestSourceDto {
+  /** Id of a release from an indexer search */
+  releaseId?: string;
+  /** Id of a file of the episode or the movie in the library */
+  mediaFileId?: string;
+  /** Id of a quality profile, which selects a season pack for a season and the release of the episode or the movie for its own */
+  qualityProfileId?: string;
+}
+
+export interface RequestRuleDto {
+  /** Download ahead: how many episodes from the next episode on get a request, when they are unwatched and have a source */
+  keepNext: number | null;
+  /** How many episodes before the next episode keep their requests; the requests before them are deleted */
+  keepWatched: number | null;
+  /** For how many hours after its episode was watched a request is kept. With keepWatched, either one keeps it */
+  keepWatchedHours: number | null;
+  /** The upcoming quality profile of a series: every episode TMDB adds after it was selected gets it as its source, unless the episode has one. The episodes listed when it is selected are left as they are */
+  upcomingQualityProfileId: string | null;
+}
+
+export interface EpisodeRefDto {
+  season: number;
+  episode: number;
+}
+
 export interface EpisodeRuleEffectDto {
   season: number;
   episode: number;
@@ -1436,6 +1428,14 @@ export interface SeriesRequestsDto {
   sources: EpisodeRequestSourceDto[];
   /** Of the requests of the user that have a file or that are acted on */
   fulfilments: FulfilmentStatusDto[];
+}
+
+export interface UpdateSeriesRequestsDto {
+  episodes: EpisodeRefDto[];
+  /** Whether the episodes are requested */
+  requested: boolean;
+  /** Pins or unpins the requests of the episodes, the ones they had included. Left out, the requests stay as they are. Only with requested */
+  pinned?: boolean;
 }
 
 export interface StorageUsageDto {
@@ -2489,6 +2489,21 @@ export class Api<
      * No description
      *
      * @tags requests
+     * @name GetMovieRequests
+     * @request GET:/api/me/requests/movies/{tmdbId}
+     */
+    getMovieRequests: (tmdbId: string, params: RequestParams = {}) =>
+      this.request<MovieRequestsDto, any>({
+        path: `/api/me/requests/movies/${tmdbId}`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags requests
      * @name CreateMovieRequest
      * @request PUT:/api/me/requests/movies/{tmdbId}
      */
@@ -2511,21 +2526,6 @@ export class Api<
       this.request<SuccessResponseDto, any>({
         path: `/api/me/requests/movies/${tmdbId}`,
         method: "DELETE",
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags requests
-     * @name GetMovieRequests
-     * @request GET:/api/me/requests/movies/{tmdbId}
-     */
-    getMovieRequests: (tmdbId: string, params: RequestParams = {}) =>
-      this.request<MovieRequestsDto, any>({
-        path: `/api/me/requests/movies/${tmdbId}`,
-        method: "GET",
         format: "json",
         ...params,
       }),
@@ -2591,6 +2591,21 @@ export class Api<
      * No description
      *
      * @tags requests
+     * @name GetSeriesRequests
+     * @request GET:/api/me/requests/series/{tmdbId}
+     */
+    getSeriesRequests: (tmdbId: string, params: RequestParams = {}) =>
+      this.request<SeriesRequestsDto, any>({
+        path: `/api/me/requests/series/${tmdbId}`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags requests
      * @name SetSeriesRequests
      * @request PUT:/api/me/requests/series/{tmdbId}
      */
@@ -2604,21 +2619,6 @@ export class Api<
         method: "PUT",
         body: data,
         type: ContentType.Json,
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags requests
-     * @name GetSeriesRequests
-     * @request GET:/api/me/requests/series/{tmdbId}
-     */
-    getSeriesRequests: (tmdbId: string, params: RequestParams = {}) =>
-      this.request<SeriesRequestsDto, any>({
-        path: `/api/me/requests/series/${tmdbId}`,
-        method: "GET",
         format: "json",
         ...params,
       }),

@@ -31,10 +31,10 @@ import { RequestRule } from './request-rule.entity.js';
 import { MediaRequest } from './request.entity.js';
 import {
   MediaRequestDto,
-  MovieIntentDto,
+  MovieRequestsDto,
   RequestRuleDto,
   RequestSourceDto,
-  SeriesIntentDto,
+  SeriesRequestsDto,
 } from './requests.dto.js';
 import {
   findQualityProfileReleases,
@@ -111,6 +111,21 @@ const toRequestSourceDto = (
   };
 };
 
+/** The requests of a title, each with what its source in effect gives it, of the sources of the title */
+const withSources = (
+  requests: MediaRequest[],
+  sources: RequestSource[],
+  releaseOf: (source: RequestSource) => QualityProfileRelease | undefined,
+): RequestWithSource[] =>
+  requests.map((request) => {
+    const source = findSourceInEffect(sources, request);
+
+    return {
+      ...request,
+      source: source && toResolvedSource(source, releaseOf(source)),
+    };
+  });
+
 /**
  * What users want on disk. A request is made by its user, or by the rule of
  * the user for the title, whose download ahead requests the next episodes
@@ -122,8 +137,8 @@ const toRequestSourceDto = (
  * through the job `requests.selectRelease`, and tells the clients of the
  * user that their requests of the title changed. This is the intent: it
  * knows nothing of how a release is selected or a request fulfilled, and
- * imports nothing of the two, which read it; the fulfilment serves the
- * documents of the title pages on top of it (`StatusService`).
+ * imports nothing of the two, which read it; the fulfilment completes the
+ * documents of the title pages (`StatusService`).
  *
  * The writers of this module apply the rule in their transaction. The
  * play states are written by user-data, which knows nothing of requests
@@ -435,35 +450,6 @@ export class RequestsService implements OnModuleInit {
     );
   }
 
-  /**
-   * The requests of a user for a title with their sources, in season and
-   * episode order, without the .torrent files: for reconciling them and for
-   * what the status says of them. The fulfilment reads the one it acts on
-   * with readRequestWithSource.
-   */
-  async findRequestsWithSources(
-    em: EntityManager,
-    { userId, mediaType, tmdbId }: Pair,
-  ): Promise<RequestWithSource[]> {
-    const requests = await em.find(
-      MediaRequest,
-      { userId, mediaType, tmdbId },
-      { orderBy: { season: 'asc', episode: 'asc' } },
-    );
-    const pair = { userId, mediaType, tmdbId };
-    const sources = await this.findSources(em, pair);
-    const releaseOf = await findQualityProfileReleases(em, pair, sources);
-
-    return requests.map((request) => {
-      const source = findSourceInEffect(sources, request);
-
-      return {
-        ...request,
-        source: source && toResolvedSource(source, releaseOf(source)),
-      };
-    });
-  }
-
   /** The pairs of requests, each once: for telling the users of the requests that something of theirs changed */
   async findPairsOfRequests(em: EntityManager, ids: string[]): Promise<Pair[]> {
     if (!ids.length) return [];
@@ -535,60 +521,78 @@ export class RequestsService implements OnModuleInit {
     });
   }
 
-  /** The request of a user for a movie with the rule and the source it is fulfilled by: the document of the movie page without how the request is fulfilled, which the status adds */
+  /**
+   * What a user wants of a movie, with the rule and the source the request
+   * is fulfilled by: the document of the movie page without how the request
+   * is fulfilled. The status adds that from `requests`, the request of the
+   * movie with its source, so that the title is read once
+   */
   async describeMovieIntent(
     userId: string,
     tmdbId: string,
-  ): Promise<MovieIntentDto> {
+  ): Promise<{
+    intent: Omit<MovieRequestsDto, 'fulfilment'>;
+    requests: RequestWithSource[];
+  }> {
     const pair = { userId, mediaType: MediaType.Movie, tmdbId };
-    const {
-      requests: [request],
-      sources: [source],
-    } = await this.readRequestDtos(pair);
+    const { requests, sources } = await this.readRequestDtos(pair);
+    const [request] = requests;
+    const [source] = sources;
     const rule = await this.findRule(pair);
-    const releaseOf = await findQualityProfileReleases(
-      this.em,
-      pair,
-      source ? [source] : [],
-    );
+    const releaseOf = await findQualityProfileReleases(this.em, pair, sources);
 
     return {
-      request,
-      rule: { keepWatchedHours: rule?.keepWatchedHours ?? null },
-      source: source && toRequestSourceDto(source, releaseOf(source)),
+      intent: {
+        request,
+        rule: { keepWatchedHours: rule?.keepWatchedHours ?? null },
+        source: source && toRequestSourceDto(source, releaseOf(source)),
+      },
+      requests: withSources(requests, sources, releaseOf),
     };
   }
 
-  /** The requests of a user for a series with the rule and the sources they are fulfilled by: the document of the series page without how the requests are fulfilled, which the status adds */
+  /**
+   * What a user wants of a series, with the rule and the sources the
+   * requests are fulfilled by: the document of the series page without how
+   * the requests are fulfilled. The status adds that from `requests`, the
+   * requests of the series with their sources, so that the title is read
+   * once
+   */
   async describeSeriesIntent(
     userId: string,
     tmdbId: string,
-  ): Promise<SeriesIntentDto> {
+  ): Promise<{
+    intent: Omit<SeriesRequestsDto, 'fulfilments'>;
+    requests: RequestWithSource[];
+  }> {
     const pair = { userId, mediaType: MediaType.Series, tmdbId };
     const { requests, sources } = await this.readRequestDtos(pair);
     const rule = await this.findRule(pair);
     const releaseOf = await findQualityProfileReleases(this.em, pair, sources);
 
     return {
-      requests,
-      rule: {
-        keepNext: rule?.keepNext ?? null,
-        keepWatched: rule?.keepWatched ?? null,
-        keepWatchedHours: rule?.keepWatchedHours ?? null,
-        upcomingQualityProfileId: rule?.upcomingQualityProfileId ?? null,
-      },
-      ...(rule?.upcomingQualityProfileId && {
-        upcomingAfter: {
-          season: rule.upcomingAfterSeason ?? 0,
-          episode: rule.upcomingAfterEpisode ?? 0,
+      intent: {
+        requests,
+        rule: {
+          keepNext: rule?.keepNext ?? null,
+          keepWatched: rule?.keepWatched ?? null,
+          keepWatchedHours: rule?.keepWatchedHours ?? null,
+          upcomingQualityProfileId: rule?.upcomingQualityProfileId ?? null,
         },
-      }),
-      ruleEffects: await this.findRuleEffects(this.em, pair),
-      sources: sources.map((source) => ({
-        season: source.season,
-        episode: source.episode,
-        ...toRequestSourceDto(source, releaseOf(source)),
-      })),
+        ...(rule?.upcomingQualityProfileId && {
+          upcomingAfter: {
+            season: rule.upcomingAfterSeason ?? 0,
+            episode: rule.upcomingAfterEpisode ?? 0,
+          },
+        }),
+        ruleEffects: await this.findRuleEffects(this.em, pair),
+        sources: sources.map((source) => ({
+          season: source.season,
+          episode: source.episode,
+          ...toRequestSourceDto(source, releaseOf(source)),
+        })),
+      },
+      requests: withSources(requests, sources, releaseOf),
     };
   }
 

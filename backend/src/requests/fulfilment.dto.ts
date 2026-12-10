@@ -1,6 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { FulfilmentError } from './request-binding.entity.js';
-import { MovieIntentDto, SeriesIntentDto } from './requests.dto.js';
 
 /** How a request of the user is fulfilled */
 export enum FulfilmentStatus {
@@ -45,33 +44,6 @@ export class FulfilmentStatusDto {
     description: 'The same, to show to the user',
   })
   errorMessage?: string;
-}
-
-/**
- * The request of the user for a movie as the movie page reads it: what the
- * user wants, and how the request is fulfilled
- */
-export class MovieRequestsDto extends MovieIntentDto {
-  @ApiProperty({
-    type: FulfilmentStatusDto,
-    required: false,
-    description:
-      'Of the request of the user, when it has a file or is acted on',
-  })
-  fulfilment?: FulfilmentStatusDto;
-}
-
-/**
- * The requests of the user for a series as the series page reads them: what
- * the user wants, and how each request is fulfilled
- */
-export class SeriesRequestsDto extends SeriesIntentDto {
-  @ApiProperty({
-    type: [FulfilmentStatusDto],
-    description:
-      'Of the requests of the user that have a file or that are acted on',
-  })
-  fulfilments: FulfilmentStatusDto[];
 }
 
 export class StorageUsageDto {

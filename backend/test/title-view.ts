@@ -6,13 +6,13 @@ import { MediaFileDto } from '../src/library/library.dto.js';
 import {
   FulfilmentStatus,
   FulfilmentStatusDto,
-  MovieRequestsDto,
-  SeriesRequestsDto,
 } from '../src/requests/fulfilment.dto.js';
 import { FulfilmentError } from '../src/requests/request-binding.entity.js';
 import {
   MediaRequestDto,
+  MovieRequestsDto,
   RequestSourceDto,
+  SeriesRequestsDto,
 } from '../src/requests/requests.dto.js';
 
 /** An episode or a movie as a title page reads it from the requests, the media files and the torrents of its title */

@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Delete,
+  Get,
   Param,
   ParseIntPipe,
   Put,
@@ -15,7 +16,9 @@ import { User } from '../users/user.entity.js';
 import {
   MediaRequestDto,
   MovieRequestRuleDto,
+  MovieRequestsDto,
   RequestRuleDto,
+  SeriesRequestsDto,
   SetRequestSourceDto,
   UpdateSeriesRequestsDto,
 } from './requests.dto.js';
@@ -24,12 +27,17 @@ import {
   SelectionTarget,
 } from './request-sources.service.js';
 import { RequestsService } from './requests.service.js';
+import { StatusService } from './status.service.js';
 
 /** A limit of a rule: null for off, else a positive integer */
 const isLimit = (value: unknown) =>
   value === null || (Number.isInteger(value) && (value as number) > 0);
 
-/** What the user of the session does to their requests, rules and sources; the reads are the status controller's */
+/**
+ * The requests of the user of the session: the documents of the title
+ * pages, their requests with how each is fulfilled, and what the user does
+ * to their requests, rules and sources
+ */
 @ApiTags('requests')
 @Controller('me/requests')
 @UseGuards(UserAccessControl)
@@ -37,7 +45,21 @@ export class RequestsController {
   constructor(
     private readonly requestsService: RequestsService,
     private readonly requestSourcesService: RequestSourcesService,
+    private readonly statusService: StatusService,
   ) {}
+
+  @Get('movies/:tmdbId')
+  @ApiOkResponse({
+    type: MovieRequestsDto,
+    description:
+      'The request of the user for the movie, with the rule and the source it is fulfilled by, and how it is fulfilled',
+  })
+  getMovieRequests(
+    @GetAuthUser() user: User,
+    @Param('tmdbId') tmdbId: string,
+  ): Promise<MovieRequestsDto> {
+    return this.statusService.describeMovieRequests(user.id, tmdbId);
+  }
 
   @Put('movies/:tmdbId')
   @ApiOkResponse({ type: MediaRequestDto })
@@ -119,6 +141,19 @@ export class RequestsController {
     );
 
     return { success };
+  }
+
+  @Get('series/:tmdbId')
+  @ApiOkResponse({
+    type: SeriesRequestsDto,
+    description:
+      'The requests of the user for the series, with the rule and the sources they are fulfilled by, and how each is fulfilled',
+  })
+  getSeriesRequests(
+    @GetAuthUser() user: User,
+    @Param('tmdbId') tmdbId: string,
+  ): Promise<SeriesRequestsDto> {
+    return this.statusService.describeSeriesRequests(user.id, tmdbId);
   }
 
   @Put('series/:tmdbId')
