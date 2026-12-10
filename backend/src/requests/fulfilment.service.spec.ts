@@ -266,7 +266,7 @@ async function createHub() {
   const playback = new PlaybackService(libraryService, scan);
   const importService = new ImportService(orm.em, libraryService);
   const deletion = new DeletionService(orm.em, jobs, libraryService, serverLog);
-  const storage = new StorageService(orm.em, requests, users, libraryService);
+  const storage = new StorageService(orm.em, users, libraryService);
   const fulfilment = new FulfilmentService(
     orm.em,
     jobs,

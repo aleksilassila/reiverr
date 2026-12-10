@@ -137,46 +137,46 @@ export class FulfilmentService implements OnModuleInit {
    *
    * And tells the library of every file whether it is held, so that a
    * stamp that is wrong, whatever made it so, is right by the next cleanup.
+   *
+   * Which requests have nothing and which bindings have no request are
+   * joins of the bindings and the requests; whether a request is active the
+   * intent says.
    */
   async sweep(): Promise<void> {
     await transactional(this.em, async (tx) => {
-      const requests = await this.requestsService.findRequestActivity(tx);
-      const bindings = await tx.find(
+      const withNothing: { id: string }[] = await tx.execute(
+        `select r.id from request r
+         left join request_binding b on b.request_id = r.id
+         where b.torrent_item_id is null and b.media_file_id is null`,
+      );
+      const unbound = await this.requestsService.findActiveRequestIds(
+        tx,
+        withNothing.map((request) => request.id),
+      );
+      const orphaned: { requestId: string }[] = await tx.execute(
+        `select b.request_id as requestId from request_binding b
+         where not exists (select 1 from request r where r.id = b.request_id)`,
+      );
+      const withFile = await tx.find(
         RequestBinding,
-        {},
-        { fields: ['requestId', 'torrentItemId', 'mediaFileId'] },
+        { mediaFileId: { $ne: null } },
+        { fields: ['requestId', 'mediaFileId'] },
       );
       const heldFileIds = [
-        ...new Set(bindings.flatMap((binding) => binding.mediaFileId ?? [])),
+        ...new Set(withFile.map((binding) => binding.mediaFileId)),
       ];
       const indexed = new Set(
         (await this.libraryService.findFiles(tx, heldFileIds)).map(
           (file) => file.id,
         ),
       );
-      const exists = new Set(requests.map((request) => request.id));
-      const attached = new Set(
-        bindings
-          .filter((binding) => binding.torrentItemId || binding.mediaFileId)
-          .map((binding) => binding.requestId),
+      const forgotten = withFile.filter(
+        (binding) => !indexed.has(binding.mediaFileId),
       );
-
-      const unbound = requests
-        .filter((request) => request.active && !attached.has(request.id))
-        .map((request) => request.id);
-      const orphaned = bindings
-        .filter((binding) => !exists.has(binding.requestId))
-        .map((binding) => binding.requestId);
-      const forgotten = bindings
-        .filter(
-          (binding) => binding.mediaFileId && !indexed.has(binding.mediaFileId),
-        )
-        .map((binding) => binding.requestId);
 
       for (const requestId of new Set([
         ...unbound,
-        ...orphaned,
-        ...forgotten,
+        ...[...orphaned, ...forgotten].map((binding) => binding.requestId),
       ])) {
         await this.jobs.enqueue(tx, 'requests.reconcileBinding', { requestId });
       }

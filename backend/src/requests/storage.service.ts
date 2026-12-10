@@ -3,9 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { LibraryService } from '../library/library.service.js';
 import { UsersService } from '../users/users.service.js';
 import { StorageUsageDto } from './fulfilment.dto.js';
-import { RequestBinding } from './request-binding.entity.js';
 import type { MediaRequest } from './request.entity.js';
-import { RequestsService } from './requests.service.js';
 
 /**
  * What the requests of users take, against the quotas of the users. The
@@ -17,7 +15,6 @@ import { RequestsService } from './requests.service.js';
 export class StorageService {
   constructor(
     private readonly em: EntityManager,
-    private readonly requestsService: RequestsService,
     private readonly usersService: UsersService,
     private readonly libraryService: LibraryService,
   ) {}
@@ -61,12 +58,17 @@ export class StorageService {
     userId: string,
     except?: string,
   ): Promise<{ heldBytes: number; pendingBytes: number }> {
-    const requestIds = (
-      await this.requestsService.findRequestIds(em, userId)
-    ).filter((id) => id !== except);
-    const bindings = await em.find(RequestBinding, {
-      requestId: { $in: requestIds },
-    });
+    // "is not" leaves out the one request, and none when there is none
+    const bindings: {
+      mediaFileId: string | null;
+      pendingBytes: number | null;
+    }[] = await em.execute(
+      `select b.media_file_id as mediaFileId, b.pending_bytes as pendingBytes
+       from request_binding b
+       join request r on r.id = b.request_id
+       where r.user_id = ? and r.id is not ?`,
+      [userId, except ?? null],
+    );
     const files = await this.libraryService.findFiles(em, [
       ...new Set(bindings.flatMap((binding) => binding.mediaFileId ?? [])),
     ]);

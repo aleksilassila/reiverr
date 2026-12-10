@@ -463,28 +463,20 @@ export class RequestsService implements OnModuleInit {
     return uniquePairs(requests.map(pairOf));
   }
 
-  /** The ids of the requests of a user: for what the storage says they take */
-  async findRequestIds(em: EntityManager, userId: string): Promise<string[]> {
-    const requests = await em.find(
-      MediaRequest,
-      { userId },
-      { fields: ['id'] },
-    );
-
-    return requests.map((request) => request.id);
-  }
-
   /**
-   * Every request with whether it is active, in user, title and episode
-   * order: for the sweep of the fulfilment, which looks at the active ones
-   * that have nothing
+   * The ids of the active ones among the requests given, in user, title and
+   * episode order: for the sweep of the fulfilment, which has the active
+   * requests that have nothing looked at
    */
-  async findRequestActivity(
+  async findActiveRequestIds(
     em: EntityManager,
-  ): Promise<{ id: string; active: boolean }[]> {
+    ids: string[],
+  ): Promise<string[]> {
+    if (!ids.length) return [];
+
     const requests = await em.find(
       MediaRequest,
-      {},
+      { id: { $in: ids } },
       {
         orderBy: {
           userId: 'asc',
@@ -505,20 +497,19 @@ export class RequestsService implements OnModuleInit {
       await em.find(QualityProfileRelease, {}),
     );
 
-    return requests.map((request) => {
-      const source = findSourceInEffect(
-        sourcesByPairKey.get(pairKey(request)) ?? [],
-        request,
-      );
+    return requests
+      .filter((request) => {
+        const source = findSourceInEffect(
+          sourcesByPairKey.get(pairKey(request)) ?? [],
+          request,
+        );
 
-      return {
-        id: request.id,
-        active: isActive({
+        return isActive({
           approved: request.approved,
           source: source && toResolvedSource(source, releaseOf(source)),
-        }),
-      };
-    });
+        });
+      })
+      .map((request) => request.id);
   }
 
   /**

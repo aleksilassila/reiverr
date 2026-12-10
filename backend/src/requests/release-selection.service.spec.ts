@@ -320,8 +320,10 @@ describe('ReleaseSelectionService', () => {
     expect(await queued('requests.selectRelease')).toEqual([
       qualityProfileTarget(2),
     ]);
-    const activity = () => request(() => requests.findRequestActivity(orm.em));
-    expect(await activity()).toMatchObject([{ active: false }]);
+    const [{ id }] = await orm.em.fork().find(MediaRequest, {});
+    const active = () =>
+      request(() => requests.findActiveRequestIds(orm.em, [id]));
+    expect(await active()).toEqual([]);
 
     // Nothing is accepted yet: the request waits
     await forgetJobs();
@@ -372,7 +374,7 @@ describe('ReleaseSelectionService', () => {
       },
       forEpisode: true,
     });
-    expect(await activity()).toMatchObject([{ active: true }]);
+    expect(await active()).toEqual([id]);
     expect(await reconciled()).toEqual([2]);
     expect(emit).toHaveBeenCalledWith({
       type: 'requests',
