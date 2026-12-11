@@ -439,6 +439,40 @@ describe('ReleaseSelectionService', () => {
 
     expect(indexers.findRelease).not.toHaveBeenCalled();
     expect(await qualityProfileReleases()).toEqual([]);
+
+    // Nor is it among what waits
+    await request(() => releaseSelection.selectWaitingReleases());
+    expect(await queued('requests.selectRelease')).toEqual([]);
+  });
+
+  it('searches again for a target whose first search a restart interrupted', async () => {
+    await selectQualityProfile(2);
+    await requestEpisodes([2]);
+    accepted.set(key(HD, 1, 2), [EPISODE_2]);
+    // What a start makes of the search that ran when the server stopped:
+    // it wrote no quality profile release, and its job is not run again
+    await orm.em.fork().nativeUpdate(
+      Job,
+      { type: 'requests.selectRelease' },
+      {
+        status: JobStatus.Failed,
+        error: 'Interrupted by a restart',
+        finishedAt: new Date(),
+      },
+    );
+    await drain();
+    expect(await qualityProfileReleases()).toEqual([]);
+    expect(await sourceOf(2)).toBeUndefined();
+
+    // The target waits by its source, which the start and the night go by
+    await request(() => releaseSelection.selectWaitingReleases());
+    expect(await queued('requests.selectRelease')).toEqual([
+      qualityProfileTarget(2),
+    ]);
+    await drain();
+    expect(await sourceOf(2)).toMatchObject({
+      release: { infoHash: EPISODE_2.infoHash },
+    });
   });
 
   it('has the quality profiles that wait for a target select again when a release of it appears in a feed', async () => {

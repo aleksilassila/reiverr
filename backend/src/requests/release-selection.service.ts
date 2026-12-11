@@ -20,6 +20,7 @@ import { ServerLogService } from '../server-log/server-log.service.js';
 import { QualityProfileRelease } from './quality-profile-release.entity.js';
 import { RequestSource } from './request-source.entity.js';
 import type { MediaRequest } from './request.entity.js';
+import { toQualityProfileReleaseLookup } from './request-source.utils.js';
 import { RequestsService } from './requests.service.js';
 
 /** A season, an episode or a movie as the server log names it */
@@ -83,32 +84,17 @@ export class ReleaseSelectionService implements OnModuleInit {
   }
 
   /**
-   * Has every quality profile release without a release looked at again,
-   * of one quality profile or of all: the indexers may have something new,
-   * or the quality profile may accept what it did not
+   * Has a release selected for every target that waits for one, of one
+   * quality profile or of all: the indexers may have something new, the
+   * quality profile may accept what it did not, or the search that was to
+   * select the first release never finished
    */
   selectWaitingReleases(qualityProfileId?: string): Promise<void> {
     return transactional(this.em, async (tx) => {
-      const waiting = await tx.find(
-        QualityProfileRelease,
-        { infoHash: null, ...(qualityProfileId && { qualityProfileId }) },
-        {
-          fields: [
-            'qualityProfileId',
-            'mediaType',
-            'tmdbId',
-            'season',
-            'episode',
-          ],
-        },
-      );
+      const waiting = await this.findWaitingTargets(tx, qualityProfileId);
 
-      for (const row of waiting) {
-        await this.jobs.enqueue(
-          tx,
-          'requests.selectRelease',
-          qualityProfileTargetOf(row),
-        );
+      for (const target of waiting) {
+        await this.jobs.enqueue(tx, 'requests.selectRelease', target);
       }
     });
   }
@@ -121,7 +107,7 @@ export class ReleaseSelectionService implements OnModuleInit {
    * is fetched while no request waits.
    */
   async syncFeeds(): Promise<void> {
-    const waiting = await this.findWaitingTargets();
+    const waiting = await this.findWaitingTargets(this.em);
     if (!waiting.length) return;
 
     // Each target once, whichever quality profiles wait for it
@@ -151,27 +137,41 @@ export class ReleaseSelectionService implements OnModuleInit {
     });
   }
 
-  /** The quality profiles with the targets they have selected no release for, while a request resolves through it */
-  private async findWaitingTargets(): Promise<QualityProfileTarget[]> {
-    const rows = await this.em.find(
-      QualityProfileRelease,
-      { infoHash: null },
-      {
-        fields: [
-          'qualityProfileId',
-          'mediaType',
-          'tmdbId',
-          'season',
-          'episode',
-        ],
-      },
+  /**
+   * The quality profiles with the targets that wait for a release, of one
+   * quality profile or of all: a target that a quality profile is the
+   * source of, for which it has selected no release, while a request
+   * resolves through it. By the sources, and not by the quality profile
+   * releases: the row of a target is made by its first search, which a
+   * restart can keep from ever finishing
+   */
+  private async findWaitingTargets(
+    em: EntityManager,
+    qualityProfileId?: string,
+  ): Promise<QualityProfileTarget[]> {
+    const ofQualityProfile = qualityProfileId ? { qualityProfileId } : {};
+    const sources = await em.find(RequestSource, {
+      kind: 'quality-profile',
+      ...ofQualityProfile,
+    });
+    const qualityProfileReleaseOf = toQualityProfileReleaseLookup(
+      await em.find(QualityProfileRelease, ofQualityProfile),
+    );
+    // A target once, however many users have the quality profile for it
+    const targets = new Map(
+      sources
+        .filter((source) => !qualityProfileReleaseOf(source)?.infoHash)
+        .map(qualityProfileTargetOf)
+        .map((target) => [
+          `${target.qualityProfileId}/${targetKey(target)}`,
+          target,
+        ]),
     );
     const waiting: QualityProfileTarget[] = [];
 
-    for (const row of rows) {
-      const target = qualityProfileTargetOf(row);
+    for (const target of targets.values()) {
       const requests = await this.requestsService.findRequestsResolvingThrough(
-        this.em,
+        em,
         target,
       );
       if (requests.length) waiting.push(target);
