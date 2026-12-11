@@ -30,6 +30,20 @@ export class IndexerSettingsDto {
   indexers: IndexerDto[];
 }
 
+export class SearchSettingsDto {
+  @ApiProperty({
+    description:
+      'Whether the searches a user selects a release from list only the releases of a series that are named after it',
+  })
+  strictManualSearches: boolean;
+
+  @ApiProperty({
+    description:
+      'Whether the quality profiles select only among the releases of a series that are named after it',
+  })
+  strictAutomaticSearches: boolean;
+}
+
 export class ReleaseDto {
   @ApiProperty()
   id: string;

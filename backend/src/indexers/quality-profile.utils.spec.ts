@@ -59,6 +59,7 @@ const release = (title: string, fields: Partial<Release> = {}): Release => ({
   peers: 0,
   seasons: [],
   episodes: [],
+  isNamedAfterTitle: true,
   size: 1.9 * GB,
   seeders: 100,
   indexer: 'EZTV',

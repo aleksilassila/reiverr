@@ -142,14 +142,15 @@ export class QualityProfilesService {
   }> {
     const qualityProfile = await this.getQualityProfile(qualityProfileId);
     const { mediaType, tmdbId, season, episode } = target;
-    const releases =
+    const releases = await this.filterReleases(
       mediaType === MediaType.Movie
         ? await this.indexersService.searchMovieReleases(tmdbId)
         : await this.indexersService.searchSeriesReleases(
             tmdbId,
             season,
             episode,
-          );
+          ),
+    );
     const episodesInSeason = await this.countEpisodesInSeason(target);
     const now = new Date();
     let candidates = releases.filter(
@@ -197,6 +198,7 @@ export class QualityProfilesService {
   ): Promise<Map<string, VerdictDto[]>> {
     const qualityProfiles = await this.getQualityProfiles();
     const episodesInSeason = await this.countEpisodesInSeason(target);
+    const filteredReleases = await this.filterReleases(releases);
     const now = new Date();
     const verdicts = new Map<string, VerdictDto[]>(
       releases.map((release) => [release.id, []]),
@@ -205,7 +207,7 @@ export class QualityProfilesService {
     for (const qualityProfile of qualityProfiles) {
       const selected = chooseRelease(
         qualityProfile,
-        releases,
+        filteredReleases,
         target,
         episodesInSeason,
         now,
@@ -213,13 +215,25 @@ export class QualityProfilesService {
       for (const release of releases) {
         verdicts.get(release.id).push({
           qualityProfileId: qualityProfile.id,
-          ...judgeRelease(qualityProfile, release, target, episodesInSeason),
+          ...(filteredReleases.includes(release)
+            ? judgeRelease(qualityProfile, release, target, episodesInSeason)
+            : { accepted: false, reason: 'Not named after the series' }),
           selected: release === selected,
         });
       }
     }
 
     return verdicts;
+  }
+
+  /** Filters the releases of a search for the quality profiles: with strict automatic searches, the ones named after the title are left */
+  private async filterReleases(releases: Release[]): Promise<Release[]> {
+    const { strictAutomaticSearches } =
+      await this.indexersService.getSearchSettings();
+
+    return strictAutomaticSearches
+      ? releases.filter((release) => release.isNamedAfterTitle)
+      : releases;
   }
 
   /** The episodes of the season of a target, as the cached document of its series lists them; none for a movie */

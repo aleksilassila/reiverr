@@ -17,7 +17,7 @@ import axios from 'axios';
 import { createHash, randomUUID } from 'node:crypto';
 import { MetadataService } from '../metadata/metadata.service.js';
 import { SettingsService } from '../settings/settings.service.js';
-import { IndexerDto } from './indexers.dto.js';
+import { IndexerDto, SearchSettingsDto } from './indexers.dto.js';
 import {
   isReleaseOfMovie,
   isReleaseOfSeries,
@@ -36,6 +36,11 @@ import {
 } from './torznab.utils.js';
 
 const SETTINGS_KEY = 'indexers';
+const SEARCH_SETTINGS_KEY = 'release-search';
+const DEFAULT_SEARCH_SETTINGS: SearchSettingsDto = {
+  strictManualSearches: false,
+  strictAutomaticSearches: true,
+};
 const REQUEST_TIMEOUT = 30_000;
 const RELEASE_TTL = 60 * 60 * 1000;
 const MAX_REDIRECTS = 5;
@@ -52,6 +57,13 @@ export interface Release extends TorznabItem {
   seasons: number[];
   /** Empty for a movie and for a season pack */
   episodes: number[];
+  /**
+   * Whether the name of the release is the title's (`isReleaseOfSeries`).
+   * An indexer answers a search by words, so a search for a series also
+   * finds the releases of series with a longer name; strict searches leave
+   * those out. A release of a movie always is: its search keeps no other
+   */
+  isNamedAfterTitle: boolean;
 }
 
 /** An item of an indexer, as the clients refer to it */
@@ -173,8 +185,42 @@ export class IndexersService {
   }
 
   /**
+   * Which searches of a series are strict, keeping only the releases named
+   * after it: the manual ones, which a user selects a release from, and the
+   * automatic ones, which a quality profile selects from
+   */
+  getSearchSettings(): Promise<SearchSettingsDto> {
+    return this.settingsService.getOrCreateValue(
+      SEARCH_SETTINGS_KEY,
+      DEFAULT_SEARCH_SETTINGS,
+    );
+  }
+
+  /** Takes effect with the next search: a quality profile that waits searches again at night, or when its feed has a release */
+  updateSearchSettings(
+    settings: SearchSettingsDto,
+  ): Promise<SearchSettingsDto> {
+    const { strictManualSearches, strictAutomaticSearches } = settings ?? {};
+    if (
+      typeof strictManualSearches !== 'boolean' ||
+      typeof strictAutomaticSearches !== 'boolean'
+    ) {
+      throw new BadRequestException(
+        'strictManualSearches and strictAutomaticSearches are booleans',
+      );
+    }
+
+    return this.settingsService.saveValue(SEARCH_SETTINGS_KEY, {
+      strictManualSearches,
+      strictAutomaticSearches,
+    });
+  }
+
+  /**
    * Releases of one episode, or the season packs of the season for episode
-   * 0, with the most seeded first.
+   * 0, with the most seeded first. Every release an indexer answers with
+   * that has the numbers, each saying whether it is named after the series:
+   * the caller leaves out the others when its search is strict.
    */
   async searchSeriesReleases(
     tmdbId: string,
@@ -195,6 +241,7 @@ export class IndexersService {
       season,
       episode,
     };
+    const names = titleNamesOfSeries(series);
     const items = await this.searchAll((indexer) =>
       this.searchSeriesItems(indexer, query),
     );
@@ -205,7 +252,14 @@ export class IndexersService {
         const { seasons, episodes } = numbering;
 
         return isOfSeason(numbering, season, episode)
-          ? [{ ...item, seasons, episodes }]
+          ? [
+              {
+                ...item,
+                seasons,
+                episodes,
+                isNamedAfterTitle: isReleaseOfSeries(item.title, names),
+              },
+            ]
           : [];
       }),
     );
@@ -231,7 +285,12 @@ export class IndexersService {
     return this.remember(
       items
         .filter((item) => isReleaseOfMovie(item.title, names))
-        .map((item): Release => ({ ...item, seasons: [], episodes: [] })),
+        .map((item): Release => ({
+          ...item,
+          seasons: [],
+          episodes: [],
+          isNamedAfterTitle: true,
+        })),
     );
   }
 

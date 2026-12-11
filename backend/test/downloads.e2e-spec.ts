@@ -23,7 +23,9 @@ import { TORRENT_ENGINE } from '../src/downloads/torrent-engine.js';
 import { TorrentItem } from '../src/downloads/torrent-item.entity.js';
 import { TorrentRuntime } from '../src/downloads/torrent-runtime.js';
 import { Torrent } from '../src/downloads/torrent.entity.js';
-import { ReleaseDto } from '../src/indexers/indexers.dto.js';
+import { MediaType } from '../src/common/common.dto.js';
+import { ReleaseDto, SearchSettingsDto } from '../src/indexers/indexers.dto.js';
+import { QualityProfilesService } from '../src/indexers/quality-profiles.service.js';
 import { TorrentWithItemsDto } from '../src/downloads/downloads.dto.js';
 import { JobsService } from '../src/jobs/jobs.service.js';
 import { DeletionService } from '../src/library/deletion.service.js';
@@ -2239,6 +2241,97 @@ describe('Series downloads (e2e)', () => {
       });
       expect(await fulfilmentOf(4)).toBe('downloading');
       expect(engine.running(QUALITY_EPISODE_4).wanted).toEqual([0]);
+    });
+
+    it('lists the releases of a series under another name unless manual searches are strict, and has no quality profile select them unless automatic searches are not', async () => {
+      const REUNION = 'Quality.Show.Reunion.S05E04.1080p.WEB-GRP';
+      const REUNION_HASH = String(4).repeat(40);
+      // Named after another series, and the most seeded of the episode
+      indexer.added.push(item(REUNION, qualityMagnet(4), 99));
+      const search = async (): Promise<ReleaseDto[]> =>
+        (
+          await api(
+            'get',
+            `/indexers/search/series/${QUALITY_ID}?season=5&episode=4`,
+            viewer,
+          ).expect(200)
+        ).body;
+      const verdictOf = (releases: ReleaseDto[], title: string) =>
+        releases
+          .find((release) => release.title === title)
+          ?.verdicts.find((verdict) => verdict.qualityProfileId === hd);
+      const setSearchSettings = (
+        settings: Partial<SearchSettingsDto>,
+        { user = admin, status = 200 } = {},
+      ) =>
+        api('put', '/indexers/search-settings', user)
+          .send(settings)
+          .expect(status);
+      /** The info hash of the release the quality profile selects for the episode now */
+      const selected = async () =>
+        (
+          await app.get(QualityProfilesService).findRelease(
+            hd,
+            {
+              mediaType: MediaType.Series,
+              tmdbId: QUALITY_ID,
+              season: 5,
+              episode: 4,
+            },
+            [],
+          )
+        ).release?.infoHash;
+
+      // A manual search lists what the indexers answer with, and the
+      // quality profiles go by the name
+      expect(
+        (await api('get', '/indexers/search-settings').expect(200)).body,
+      ).toEqual({ strictManualSearches: false, strictAutomaticSearches: true });
+      let releases = await search();
+      expect(releases.map((release) => release.title)).toEqual([
+        REUNION,
+        QUALITY_RELEASES.episode4,
+      ]);
+      expect(verdictOf(releases, REUNION)).toEqual({
+        qualityProfileId: hd,
+        accepted: false,
+        reason: 'Not named after the series',
+        selected: false,
+      });
+      expect(verdictOf(releases, QUALITY_RELEASES.episode4)).toMatchObject({
+        accepted: true,
+        selected: true,
+      });
+      expect(await selected()).toBe(QUALITY_EPISODE_4);
+
+      await setSearchSettings({ strictManualSearches: true }, { status: 400 });
+      const strict = {
+        strictManualSearches: true,
+        strictAutomaticSearches: true,
+      };
+      await setSearchSettings(strict, { user: viewer, status: 403 });
+      await setSearchSettings(strict);
+      expect((await search()).map((release) => release.title)).toEqual([
+        QUALITY_RELEASES.episode4,
+      ]);
+
+      // Without either, a release with the numbers is one of the series,
+      // and this one the best of them
+      await setSearchSettings({
+        strictManualSearches: false,
+        strictAutomaticSearches: false,
+      });
+      releases = await search();
+      expect(verdictOf(releases, REUNION)).toMatchObject({
+        accepted: true,
+        selected: true,
+      });
+      expect(await selected()).toBe(REUNION_HASH);
+
+      await setSearchSettings({
+        strictManualSearches: false,
+        strictAutomaticSearches: true,
+      });
     });
 
     it('deletes the sources of a quality profile with it', async () => {

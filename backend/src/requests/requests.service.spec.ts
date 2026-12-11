@@ -54,6 +54,7 @@ describe('RequestsService', () => {
     magnetUrl: `magnet:?xt=urn:btih:${infoHash}`,
     seasons: [1],
     episodes: [],
+    isNamedAfterTitle: true,
   });
   const releases = new Map([
     ['pack', release('pack', PACK)],

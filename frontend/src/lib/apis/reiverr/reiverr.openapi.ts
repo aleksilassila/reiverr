@@ -1548,6 +1548,13 @@ export interface IndexerSettingsDto {
   indexers: IndexerDto[];
 }
 
+export interface SearchSettingsDto {
+  /** Whether the searches a user selects a release from list only the releases of a series that are named after it */
+  strictManualSearches: boolean;
+  /** Whether the quality profiles select only among the releases of a series that are named after it */
+  strictAutomaticSearches: boolean;
+}
+
 export interface QualityProfileDto {
   id: string;
   name: string;
@@ -3214,6 +3221,41 @@ export class Api<
     updateIndexers: (data: IndexerSettingsDto, params: RequestParams = {}) =>
       this.request<IndexerSettingsDto, any>({
         path: `/api/indexers`,
+        method: "PUT",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags indexers
+     * @name GetSearchSettings
+     * @request GET:/api/indexers/search-settings
+     */
+    getSearchSettings: (params: RequestParams = {}) =>
+      this.request<SearchSettingsDto, any>({
+        path: `/api/indexers/search-settings`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags indexers
+     * @name UpdateSearchSettings
+     * @request PUT:/api/indexers/search-settings
+     */
+    updateSearchSettings: (
+      data: SearchSettingsDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<SearchSettingsDto, any>({
+        path: `/api/indexers/search-settings`,
         method: "PUT",
         body: data,
         type: ContentType.Json,

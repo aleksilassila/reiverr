@@ -1,8 +1,12 @@
 <script lang="ts">
 	import Container from '$components/Container.svelte';
-	import type { IndexerDto, QualityProfileDto } from '$lib/apis/reiverr/reiverr.openapi';
+	import type {
+		IndexerDto,
+		QualityProfileDto,
+		SearchSettingsDto
+	} from '$lib/apis/reiverr/reiverr.openapi';
 	import { downloadsQueries, updateDownloadSettings } from '$lib/queries/downloads.queries';
-	import { indexersQueries } from '$lib/queries/indexers.queries';
+	import { indexersQueries, updateSearchSettings } from '$lib/queries/indexers.queries';
 	import { usePageQuery } from '$lib/queries/page-query';
 	import { describeQualityProfile } from '$lib/quality-profile';
 	import { scrollIntoView } from '$lib/selectable';
@@ -17,6 +21,7 @@
 	import EditQualityProfileDialog from './EditQualityProfileDialog.SettingsPage.svelte';
 
 	const indexersQuery = usePageQuery(() => indexersQueries.list());
+	const searchSettingsQuery = usePageQuery(() => indexersQueries.searchSettings());
 	const qualityProfilesQuery = usePageQuery(() => indexersQueries.qualityProfiles());
 	const settingsQuery = usePageQuery(() => downloadsQueries.settings());
 
@@ -24,8 +29,10 @@
 	let seedRatioInput: string | undefined = $state();
 	let seedRatioError = $state('');
 	let subtitlesError = $state('');
+	let searchSettingsError = $state('');
 
 	let settings = $derived(settingsQuery.data);
+	let searchSettings = $derived(searchSettingsQuery.data);
 	let savedSeedRatio = $derived(settings ? String(settings.seedRatio) : '');
 	let seedRatio = $derived(seedRatioInput ?? savedSeedRatio);
 
@@ -46,6 +53,15 @@
 
 		await updateDownloadSettings({ ...settings, downloadSubtitles }).catch(
 			(e) => (subtitlesError = errorMessage(e))
+		);
+	}
+
+	async function saveSearchSettings(change: Partial<SearchSettingsDto>) {
+		if (!searchSettings) return;
+		searchSettingsError = '';
+
+		await updateSearchSettings({ ...searchSettings, ...change }).catch(
+			(e) => (searchSettingsError = errorMessage(e))
 		);
 	}
 
@@ -92,6 +108,30 @@
 		</Button>
 	{:else if indexersQuery.error}
 		<p class="error">{errorMessage(indexersQuery.error)}</p>
+	{/if}
+
+	{#if searchSettings}
+		<Container class="flex flex-col space-y-4 mt-8 max-w-sm">
+			<Toggle
+				label="Strict manual searches"
+				checked={searchSettings.strictManualSearches}
+				onChange={(strictManualSearches) => saveSearchSettings({ strictManualSearches })}
+			/>
+			<Toggle
+				label="Strict automatic searches"
+				checked={searchSettings.strictAutomaticSearches}
+				onChange={(strictAutomaticSearches) => saveSearchSettings({ strictAutomaticSearches })}
+			/>
+			{#if searchSettingsError}
+				<p class="error">{searchSettingsError}</p>
+			{/if}
+		</Container>
+		<p class="body mt-4 max-w-lg">
+			A strict search of a series keeps only the torrents named after it. Manual searches list the
+			torrents to select from, automatic searches are those of the quality profiles.
+		</p>
+	{:else if searchSettingsQuery.error}
+		<p class="error mt-8">{errorMessage(searchSettingsQuery.error)}</p>
 	{/if}
 
 	<div class="mt-8 mb-4">

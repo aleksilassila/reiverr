@@ -18,7 +18,11 @@ import {
 } from '@nestjs/swagger';
 import { AdminAccessControl, UserAccessControl } from '../auth/auth.guard.js';
 import { MediaType, Target } from '../common/common.dto.js';
-import { IndexerSettingsDto, ReleaseDto } from './indexers.dto.js';
+import {
+  IndexerSettingsDto,
+  ReleaseDto,
+  SearchSettingsDto,
+} from './indexers.dto.js';
 import { IndexersService, Release } from './indexers.service.js';
 import {
   QualityProfileDto,
@@ -53,6 +57,22 @@ export class IndexersController {
     return {
       indexers: await this.indexersService.updateIndexers(settings?.indexers),
     };
+  }
+
+  @Get('search-settings')
+  @UseGuards(AdminAccessControl)
+  @ApiOkResponse({ type: SearchSettingsDto })
+  getSearchSettings(): Promise<SearchSettingsDto> {
+    return this.indexersService.getSearchSettings();
+  }
+
+  @Put('search-settings')
+  @UseGuards(AdminAccessControl)
+  @ApiOkResponse({ type: SearchSettingsDto })
+  updateSearchSettings(
+    @Body() settings: SearchSettingsDto,
+  ): Promise<SearchSettingsDto> {
+    return this.indexersService.updateSearchSettings(settings);
   }
 
   @Get('quality-profiles')
@@ -107,13 +127,20 @@ export class IndexersController {
       season,
       episode: episode ?? 0,
     };
+    const { strictManualSearches } =
+      await this.indexersService.getSearchSettings();
     const releases = await this.indexersService.searchSeriesReleases(
       tmdbId,
       season,
       target.episode,
     );
 
-    return this.describeReleases(target, releases);
+    return this.describeReleases(
+      target,
+      strictManualSearches
+        ? releases.filter((release) => release.isNamedAfterTitle)
+        : releases,
+    );
   }
 
   @Get('search/movies/:tmdbId')

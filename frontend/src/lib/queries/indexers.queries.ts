@@ -1,11 +1,16 @@
-import type { IndexerDto, SaveQualityProfileDto } from '$lib/apis/reiverr/reiverr.openapi';
+import type {
+	IndexerDto,
+	SaveQualityProfileDto,
+	SearchSettingsDto
+} from '$lib/apis/reiverr/reiverr.openapi';
 import { reiverrApi } from '$lib/stores/user.store';
 import { queryOptions } from '@tanstack/svelte-query';
-import { invalidate } from './query-client';
+import { invalidate, queryClient } from './query-client';
 
 export const indexersKeys = {
 	all: ['indexers'] as const,
 	list: () => [...indexersKeys.all, 'list'] as const,
+	searchSettings: () => [...indexersKeys.all, 'search-settings'] as const,
 	qualityProfiles: () => [...indexersKeys.all, 'quality-profiles'] as const,
 	seriesReleases: (tmdbId: string, season: number, episode: number | undefined) =>
 		[...indexersKeys.all, 'releases', 'series', tmdbId, season, episode ?? null] as const,
@@ -17,6 +22,12 @@ export const indexersQueries = {
 		queryOptions({
 			queryKey: indexersKeys.list(),
 			queryFn: () => reiverrApi.indexers.getIndexers().then((r) => r.data.indexers)
+		}),
+	/** Which searches of a series keep only the releases named after it */
+	searchSettings: () =>
+		queryOptions({
+			queryKey: indexersKeys.searchSettings(),
+			queryFn: () => reiverrApi.indexers.getSearchSettings().then((r) => r.data)
 		}),
 	/** The quality profiles the admins made, which every user selects among */
 	qualityProfiles: () =>
@@ -44,6 +55,12 @@ export const indexersQueries = {
 export async function updateIndexers(indexers: IndexerDto[]) {
 	await reiverrApi.indexers.updateIndexers({ indexers });
 	await invalidate(indexersKeys.list());
+}
+
+export async function updateSearchSettings(settings: SearchSettingsDto) {
+	const saved = await reiverrApi.indexers.updateSearchSettings(settings).then((r) => r.data);
+	queryClient.setQueryData(indexersKeys.searchSettings(), saved);
+	return saved;
 }
 
 export async function createQualityProfile(qualityProfile: SaveQualityProfileDto) {

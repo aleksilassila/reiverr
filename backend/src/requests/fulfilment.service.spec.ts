@@ -111,6 +111,7 @@ const releases: Record<string, Release> = {
     magnetUrl: PACK_MAGNET,
     seasons: [1],
     episodes: [],
+    isNamedAfterTitle: true,
   },
   otherPack: {
     id: 'otherPack',
@@ -125,6 +126,7 @@ const releases: Record<string, Release> = {
     magnetUrl: OTHER_PACK_MAGNET,
     seasons: [1],
     episodes: [],
+    isNamedAfterTitle: true,
   },
   episode: {
     id: 'episode',
@@ -138,6 +140,7 @@ const releases: Record<string, Release> = {
     downloadUrl: 'http://indexer/dl/episode',
     seasons: [1],
     episodes: [1],
+    isNamedAfterTitle: true,
   },
   movie: {
     id: 'movie',
@@ -151,6 +154,7 @@ const releases: Record<string, Release> = {
     downloadUrl: 'http://indexer/dl/movie',
     seasons: [],
     episodes: [],
+    isNamedAfterTitle: true,
   },
 };
 const torrentFiles: Record<string, Buffer> = {

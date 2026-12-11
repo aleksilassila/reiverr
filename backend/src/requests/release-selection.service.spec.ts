@@ -70,6 +70,7 @@ describe('ReleaseSelectionService', () => {
     magnetUrl: `magnet:?xt=urn:btih:${infoHash}`,
     seasons: [1],
     episodes: [],
+    isNamedAfterTitle: true,
   });
   const PACK = release('Show.S01.1080p', hash(1));
   const EPISODE_2 = release('Show.S01E02.1080p', hash(2));
