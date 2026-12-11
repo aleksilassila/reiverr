@@ -137,7 +137,7 @@ export class CatalogService {
         sql`exists (select 1 ${FILES_OF_TITLE} and ${OF_NEXT_EPISODE}) as next_on_disk`,
         // Files, every one managed and not held: what the cleanup deletes
         sql`(exists (select 1 ${FILES_OF_TITLE}) and not exists (select 1 ${FILES_OF_TITLE}
-          and (not mf.managed or mf.unheld_since is null))) as unretained`,
+          and (not mf.managed or mf.unheld_since is null))) as all_unheld_managed`,
       ])
       .orderBy({ [sortKey]: direction, [sql`ts.id`]: 'asc' })
       .limit(itemsPerPage)
@@ -149,7 +149,7 @@ export class CatalogService {
           nextAirDate: Date | null;
           progress: number | null;
           next_on_disk: number;
-          unretained: number;
+          all_unheld_managed: number;
         })[]
       >();
 
@@ -161,7 +161,7 @@ export class CatalogService {
     const items: CatalogTitleDto[] = [];
     for (const row of rows) {
       const titleFiles = files.get(titleKey(row)) ?? [];
-      const cleanedUp = !!nextCleanup && !!row.unretained;
+      const cleanedUp = !!nextCleanup && !!row.all_unheld_managed;
       items.push({
         mediaType: row.mediaType,
         tmdbId: row.tmdbId,
@@ -391,7 +391,7 @@ export class CatalogService {
         'mf.tmdbId',
         sql`count(*) as file_count`,
         // Managed and not held: what the cleanup deletes
-        sql`sum(mf.managed and mf.unheld_since is not null) as unretained_count`,
+        sql`sum(mf.managed and mf.unheld_since is not null) as unheld_managed_count`,
         sql`sum(mf.size) as disk_bytes`,
         sql`max(mf.created_at) as newest_file_at`,
         sql`(select count(*) ${requestsOfTitle}) as request_count`,
@@ -419,7 +419,7 @@ export class CatalogService {
       .execute<
         (Title & {
           file_count: number;
-          unretained_count: number;
+          unheld_managed_count: number;
           disk_bytes: number;
           newest_file_at: number;
           request_count: number;
@@ -441,7 +441,7 @@ export class CatalogService {
         tmdbId: row.tmdbId,
         tmdbItem: tmdbItems.get(titleKey(row))!,
         files: row.file_count,
-        unretained: row.unretained_count,
+        unheldManaged: row.unheld_managed_count,
         diskBytes: row.disk_bytes,
         requests: row.request_count,
         fulfilled: row.fulfilled_count,

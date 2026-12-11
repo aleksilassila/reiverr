@@ -55,10 +55,10 @@
 		)
 	);
 
-	let selection = $derived(requests?.sources.get(episodeKey(season, episode ?? 0)));
+	let source = $derived(requests?.sources.get(episodeKey(season, episode ?? 0)));
 	// An episode without a source of its own goes by the source of its season
 	let seasonSource = $derived(
-		episode === undefined || selection ? undefined : requests?.sources.get(episodeKey(season, 0))
+		episode === undefined || source ? undefined : requests?.sources.get(episodeKey(season, 0))
 	);
 	let seasonQualityProfile = $derived(
 		qualityProfiles.data?.find(({ id }) => id === seasonSource?.qualityProfileId)
@@ -98,7 +98,7 @@
 	// The torrents that have the release already, which selecting downloads nothing anew from
 	let onServer = $derived(getOnServer(torrents.data, mediaFiles.data));
 
-	/** The requests that would download from the release: the episode's, or those of the season without a torrent of their own that do not keep their file */
+	/** The requests that would download from the release: the episode's, or those of the season without a source of their own that do not keep their file */
 	let affected = $derived(
 		requestList.filter(
 			(r) =>
@@ -205,7 +205,7 @@
 	>
 		<SourceList
 			target={episode === undefined ? 'season' : 'episode'}
-			{selection}
+			{source}
 			{seasonSource}
 			files={fileList}
 			{releases}

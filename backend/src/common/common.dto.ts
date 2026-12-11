@@ -88,16 +88,18 @@ export interface Pair extends Title {
   userId: string;
 }
 
+/** The pair of a row without its other fields, as a request's or a source's */
+export const pairOf = ({ userId, mediaType, tmdbId }: Pair): Pair => ({
+  userId,
+  mediaType,
+  tmdbId,
+});
+
 export const pairKey = ({ userId, mediaType, tmdbId }: Pair) =>
   `${userId}/${mediaType}/${tmdbId}`;
 
 export const uniquePairs = (pairs: Pair[]): Pair[] => [
-  ...new Map(
-    pairs.map(({ userId, mediaType, tmdbId }) => [
-      pairKey({ userId, mediaType, tmdbId }),
-      { userId, mediaType, tmdbId },
-    ]),
-  ).values(),
+  ...new Map(pairs.map((pair) => [pairKey(pair), pairOf(pair)])).values(),
 ];
 
 /**
@@ -144,6 +146,9 @@ export const qualityProfileTargetOf = ({
   season,
   episode,
 });
+
+/** A target with the user who selects its source */
+export interface SelectionTarget extends Pair, Target {}
 
 export enum OrderDirection {
   Asc = 'asc',

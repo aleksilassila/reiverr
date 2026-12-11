@@ -2,7 +2,7 @@ import { InjectRepository } from '@mikro-orm/nestjs';
 import { EntityManager, EntityRepository } from '@mikro-orm/sqlite';
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { MediaType } from '../common/common.dto.js';
+import { MediaType, Pair } from '../common/common.dto.js';
 import { Transaction, transactional } from '../common/transaction.utils.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { UpdatePlayStateDto } from './user-data.dto.js';
@@ -18,6 +18,14 @@ export class PlayStatesService {
     private readonly jobs: JobsService,
     private readonly titleStateService: TitleStateService,
   ) {}
+
+  /** The play states of a user for a title, read with the caller's entity manager */
+  findPlayStates(
+    em: EntityManager,
+    { userId, mediaType, tmdbId }: Pair,
+  ): Promise<PlayState[]> {
+    return em.find(PlayState, { userId, mediaType, tmdbId });
+  }
 
   async findMoviePlayState(userId: string, tmdbId: string) {
     return this.playStateRepository.findOne({

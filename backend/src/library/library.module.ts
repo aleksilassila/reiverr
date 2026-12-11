@@ -7,6 +7,7 @@ import { ServerLogModule } from '../server-log/server-log.module.js';
 import { SettingsModule } from '../settings/settings.module.js';
 import { DeletionService } from './deletion.service.js';
 import { ImportService } from './import.service.js';
+import { LibraryEntriesService } from './library-entries.service.js';
 import { LibraryController } from './library.controller.js';
 import { LibraryService } from './library.service.js';
 import { MediaFile } from './media-file.entity.js';
@@ -25,6 +26,7 @@ import { ScanService } from './scan.service.js';
   controllers: [LibraryController],
   providers: [
     LibraryService,
+    LibraryEntriesService,
     ScanService,
     PlaybackService,
     ImportService,
@@ -32,6 +34,7 @@ import { ScanService } from './scan.service.js';
   ],
   exports: [
     LibraryService,
+    LibraryEntriesService,
     ScanService,
     PlaybackService,
     ImportService,

@@ -13,6 +13,7 @@ import {
   MediaType,
   Pair,
   pairKey,
+  pairOf,
   QualityProfileTarget,
   qualityProfileTargetOf,
   uniquePairs,
@@ -23,8 +24,8 @@ import { QualityProfilesService } from '../indexers/quality-profiles.service.js'
 import { JobsService } from '../jobs/jobs.service.js';
 import { MetadataService } from '../metadata/metadata.service.js';
 import { hasEpisode } from '../metadata/metadata.utils.js';
-import { episodesInWatchOrder } from '../user-data/next-episode.js';
-import { PlayState } from '../user-data/play-state.entity.js';
+import { episodesInWatchOrder, isAfter } from '../user-data/next-episode.js';
+import { PlayStatesService } from '../user-data/play-states.service.js';
 import { QualityProfileRelease } from './quality-profile-release.entity.js';
 import { RequestSource } from './request-source.entity.js';
 import { RequestRule } from './request-rule.entity.js';
@@ -37,16 +38,14 @@ import {
   SeriesRequestsDto,
 } from './requests.dto.js';
 import {
-  findQualityProfileReleases,
+  findQualityProfileReleaseLookup,
   findSourceInEffect,
   isActive,
-  isAfter,
-  pairOf,
   ResolvedSource,
   toQualityProfileReleaseLookup,
   toResolvedSource,
   writeSource,
-} from './requests.utils.js';
+} from './request-source.utils.js';
 import {
   EpisodeRuleEffect,
   getRuleEffects,
@@ -67,7 +66,7 @@ export interface FileToRequest {
 }
 
 /** An episode or a movie to request, with the file it is to have */
-type FileRequest = EpisodeRefDto & { file: FileToRequest };
+type EpisodeWithFile = EpisodeRefDto & { file: FileToRequest };
 
 /** The rule of a user for a title as it is written, with nothing set when there is to be no row */
 type RuleRow = Pair &
@@ -157,6 +156,7 @@ export class RequestsService implements OnModuleInit {
     private readonly em: EntityManager,
     private readonly metadataService: MetadataService,
     private readonly qualityProfilesService: QualityProfilesService,
+    private readonly playStatesService: PlayStatesService,
     private readonly jobs: JobsService,
     private readonly events: EventsService,
   ) {}
@@ -345,7 +345,11 @@ export class RequestsService implements OnModuleInit {
     const requests = await tx.find(MediaRequest, { id: { $in: ids } });
     for (const pair of uniquePairs(requests)) {
       const sources = await this.findSources(tx, pair);
-      const releaseOf = await findQualityProfileReleases(tx, pair, sources);
+      const qualityProfileReleaseOf = await findQualityProfileReleaseLookup(
+        tx,
+        pair,
+        sources,
+      );
       const waiting = new Set(
         requests
           .filter((request) => pairKey(request) === pairKey(pair))
@@ -353,7 +357,7 @@ export class RequestsService implements OnModuleInit {
           .filter(
             (source) =>
               source?.kind === 'quality-profile' &&
-              !toResolvedSource(source, releaseOf(source)),
+              !toResolvedSource(source, qualityProfileReleaseOf(source)),
           ),
       );
 
@@ -483,7 +487,7 @@ export class RequestsService implements OnModuleInit {
       const key = pairKey(source);
       sourcesByPairKey.set(key, [...(sourcesByPairKey.get(key) ?? []), source]);
     }
-    const releaseOf = toQualityProfileReleaseLookup(
+    const qualityProfileReleaseOf = toQualityProfileReleaseLookup(
       await em.find(QualityProfileRelease, {}),
     );
 
@@ -493,7 +497,7 @@ export class RequestsService implements OnModuleInit {
           withSource(
             request,
             sourcesByPairKey.get(pairKey(request)) ?? [],
-            releaseOf,
+            qualityProfileReleaseOf,
           ),
         ),
       )
@@ -514,20 +518,25 @@ export class RequestsService implements OnModuleInit {
     requests: RequestWithSource[];
   }> {
     const pair = { userId, mediaType: MediaType.Movie, tmdbId };
-    const { requests, sources } = await this.readRequestDtos(pair);
+    const { requests, sources } = await this.findRequestsAndSources(pair);
     const [request] = requests;
     const [source] = sources;
     const rule = await this.findRule(pair);
-    const releaseOf = await findQualityProfileReleases(this.em, pair, sources);
+    const qualityProfileReleaseOf = await findQualityProfileReleaseLookup(
+      this.em,
+      pair,
+      sources,
+    );
 
     return {
       intent: {
         request,
         rule: { keepWatchedHours: rule?.keepWatchedHours ?? null },
-        source: source && toRequestSourceDto(source, releaseOf(source)),
+        source:
+          source && toRequestSourceDto(source, qualityProfileReleaseOf(source)),
       },
       requests: requests.map((request) =>
-        withSource(request, sources, releaseOf),
+        withSource(request, sources, qualityProfileReleaseOf),
       ),
     };
   }
@@ -547,9 +556,13 @@ export class RequestsService implements OnModuleInit {
     requests: RequestWithSource[];
   }> {
     const pair = { userId, mediaType: MediaType.Series, tmdbId };
-    const { requests, sources } = await this.readRequestDtos(pair);
+    const { requests, sources } = await this.findRequestsAndSources(pair);
     const rule = await this.findRule(pair);
-    const releaseOf = await findQualityProfileReleases(this.em, pair, sources);
+    const qualityProfileReleaseOf = await findQualityProfileReleaseLookup(
+      this.em,
+      pair,
+      sources,
+    );
 
     return {
       intent: {
@@ -570,11 +583,11 @@ export class RequestsService implements OnModuleInit {
         sources: sources.map((source) => ({
           season: source.season,
           episode: source.episode,
-          ...toRequestSourceDto(source, releaseOf(source)),
+          ...toRequestSourceDto(source, qualityProfileReleaseOf(source)),
         })),
       },
       requests: requests.map((request) =>
-        withSource(request, sources, releaseOf),
+        withSource(request, sources, qualityProfileReleaseOf),
       ),
     };
   }
@@ -744,12 +757,17 @@ export class RequestsService implements OnModuleInit {
 
     for (const titleFiles of byTitle.values()) {
       const { mediaType, tmdbId } = titleFiles[0];
-      const { fileRequests, skipped } = await this.getFileRequests(titleFiles);
+      const { episodesWithFiles, skipped } =
+        await this.findEpisodesWithFiles(titleFiles);
       result.skipped += skipped;
-      if (!fileRequests.length) continue;
+      if (!episodesWithFiles.length) continue;
 
       result.requests += await transactional(this.em, (tx) =>
-        this.writeFileRequests(tx, { userId, mediaType, tmdbId }, fileRequests),
+        this.requestEpisodesWithFiles(
+          tx,
+          { userId, mediaType, tmdbId },
+          episodesWithFiles,
+        ),
       );
     }
 
@@ -805,49 +823,52 @@ export class RequestsService implements OnModuleInit {
   }
 
   /** What the files of a title are to request, each with the first file of it, and how many of them the title does not have */
-  private async getFileRequests(
+  private async findEpisodesWithFiles(
     files: FileToRequest[],
-  ): Promise<{ fileRequests: FileRequest[]; skipped: number }> {
+  ): Promise<{ episodesWithFiles: EpisodeWithFile[]; skipped: number }> {
     const { mediaType, tmdbId } = files[0];
     if (mediaType === MediaType.Movie) {
       const movie = await this.metadataService.getMovieByTmdbId(tmdbId);
 
       return movie
         ? {
-            fileRequests: [{ season: 0, episode: 0, file: files[0] }],
+            episodesWithFiles: [{ season: 0, episode: 0, file: files[0] }],
             skipped: 0,
           }
-        : { fileRequests: [], skipped: 1 };
+        : { episodesWithFiles: [], skipped: 1 };
     }
 
     const series = await this.metadataService.getSeriesByTmdbId(tmdbId);
-    const fileRequests = new Map<string, FileRequest>();
+    const episodesWithFiles = new Map<string, EpisodeWithFile>();
     let skipped = 0;
     for (const file of files) {
       for (let episode = file.episode; episode <= file.lastEpisode; episode++) {
         const key = toEpisodeKey({ season: file.season, episode });
-        if (fileRequests.has(key)) continue;
+        if (episodesWithFiles.has(key)) continue;
         if (!series || !hasEpisode(series.tmdbSeries, file.season, episode)) {
           skipped++;
           continue;
         }
-        fileRequests.set(key, { season: file.season, episode, file });
+        episodesWithFiles.set(key, { season: file.season, episode, file });
       }
     }
 
-    return { fileRequests: [...fileRequests.values()], skipped };
+    return { episodesWithFiles: [...episodesWithFiles.values()], skipped };
   }
 
   /** Requests the episodes or the movie and makes the files what they have; how many requests that is */
-  private async writeFileRequests(
+  private async requestEpisodesWithFiles(
     tx: Transaction,
     pair: Pair,
-    fileRequests: FileRequest[],
+    episodesWithFiles: EpisodeWithFile[],
   ): Promise<number> {
-    await this.insertRequests(tx, pair, fileRequests);
+    await this.insertRequests(tx, pair, episodesWithFiles);
     const where = {
       ...pair,
-      $or: fileRequests.map(({ season, episode }) => ({ season, episode })),
+      $or: episodesWithFiles.map(({ season, episode }) => ({
+        season,
+        episode,
+      })),
     };
     // The ones that were requested before are approved as well
     await tx.nativeUpdate(
@@ -857,7 +878,7 @@ export class RequestsService implements OnModuleInit {
     );
     const requests = await tx.find(MediaRequest, where, { fields: ['id'] });
 
-    for (const { season, episode, file } of fileRequests) {
+    for (const { season, episode, file } of episodesWithFiles) {
       await writeSource(tx, {
         ...pair,
         season,
@@ -945,7 +966,7 @@ export class RequestsService implements OnModuleInit {
         : mediaType === MediaType.Movie
           ? [{ season: 0, episode: 0 }]
           : [],
-      playStates: await em.find(PlayState, ofTitle),
+      playStates: await this.playStatesService.findPlayStates(em, pair),
       sources: await this.findSources(em, pair),
       now: new Date(),
     });
@@ -1047,7 +1068,7 @@ export class RequestsService implements OnModuleInit {
   }
 
   /** The requests of a title as the clients get them, in episode order, with the sources they go by */
-  private async readRequestDtos(
+  private async findRequestsAndSources(
     pair: Pair,
   ): Promise<{ requests: MediaRequestDto[]; sources: RequestSource[] }> {
     const { userId, mediaType, tmdbId } = pair;

@@ -3,10 +3,10 @@ import {
   isReleaseOfSeries,
   parseMovieReleaseName,
   parseSeriesReleaseName,
-  parseReleaseTitle,
+  parseReleaseNumbering,
 } from './release-title.utils.js';
 
-describe('parseReleaseTitle', () => {
+describe('parseReleaseNumbering', () => {
   it.each([
     ['Show.Name.S01E02.1080p.WEB.h264-GRP', [1], [2]],
     ['Show Name S01E02E03 720p HDTV x264', [1], [2, 3]],
@@ -14,7 +14,7 @@ describe('parseReleaseTitle', () => {
     ['Show Name 1x02 HDTV', [1], [2]],
     ['Show.Name.2019.S10E01.1080p.BluRay.x265-GRP', [10], [1]],
   ])('reads %s as an episode release', (title, seasons, episodes) => {
-    expect(parseReleaseTitle(title)).toEqual({
+    expect(parseReleaseNumbering(title)).toEqual({
       kind: 'episode',
       seasons,
       episodes,
@@ -33,7 +33,7 @@ describe('parseReleaseTitle', () => {
     ['Show.Name.S01.S02.720p.WEB', [1, 2]],
     ['[Group] Show Name (Season 1) [1080p]', [1]],
   ])('reads %s as a season pack', (title, seasons) => {
-    expect(parseReleaseTitle(title)).toEqual({
+    expect(parseReleaseNumbering(title)).toEqual({
       kind: 'season-pack',
       seasons,
       episodes: [],
@@ -49,7 +49,7 @@ describe('parseReleaseTitle', () => {
     ['Show.Name.2019.1080p.WEB.x264'],
     ["It's 5 O'Clock Somewhere 1080p"],
   ])('does not read %s as an episode or a season pack', (title) => {
-    expect(parseReleaseTitle(title).kind).toBe('other');
+    expect(parseReleaseNumbering(title).kind).toBe('other');
   });
 });
 

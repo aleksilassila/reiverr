@@ -10,6 +10,7 @@ import { JobsService } from '../src/jobs/jobs.service.js';
 import { DeletionService } from '../src/library/deletion.service.js';
 import { ImportService, ImportTarget } from '../src/library/import.service.js';
 import { CleanupSchedule } from '../src/library/library.dto.js';
+import { LibraryEntriesService } from '../src/library/library-entries.service.js';
 import { LibraryService } from '../src/library/library.service.js';
 import { MediaFile } from '../src/library/media-file.entity.js';
 import { PlaybackService } from '../src/library/playback.service.js';
@@ -93,6 +94,7 @@ export async function createLibraryFixture() {
     orm.em,
     jobs as unknown as JobsService,
     libraryService,
+    new LibraryEntriesService(libraryService),
     serverLog,
   );
 

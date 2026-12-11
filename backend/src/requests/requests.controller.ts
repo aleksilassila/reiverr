@@ -13,7 +13,11 @@ import {
 } from '@nestjs/common';
 import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { GetAuthUser, UserAccessControl } from '../auth/auth.guard.js';
-import { MediaType, SuccessResponseDto } from '../common/common.dto.js';
+import {
+  MediaType,
+  SelectionTarget,
+  SuccessResponseDto,
+} from '../common/common.dto.js';
 import { User } from '../users/user.entity.js';
 import { ReleaseSelectionService } from './release-selection.service.js';
 import {
@@ -24,10 +28,7 @@ import {
   SetRequestSourceDto,
   UpdateSeriesRequestsDto,
 } from './requests.dto.js';
-import {
-  RequestSourcesService,
-  SelectionTarget,
-} from './request-sources.service.js';
+import { RequestSourcesService } from './request-sources.service.js';
 import { RequestsService } from './requests.service.js';
 import { StatusService } from './status.service.js';
 

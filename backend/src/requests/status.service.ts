@@ -4,7 +4,7 @@ import { FulfilmentStatus, FulfilmentStatusDto } from './fulfilment.dto.js';
 import { RequestBinding } from './request-binding.entity.js';
 import { MovieRequestsDto, SeriesRequestsDto } from './requests.dto.js';
 import { RequestsService, RequestWithSource } from './requests.service.js';
-import { isActive } from './requests.utils.js';
+import { isActive } from './request-source.utils.js';
 
 /**
  * The requests of a user for a title as its page reads them: what the user

@@ -7,6 +7,7 @@ import { JobsModule } from '../jobs/jobs.module.js';
 import { LibraryModule } from '../library/library.module.js';
 import { MetadataModule } from '../metadata/metadata.module.js';
 import { ServerLogModule } from '../server-log/server-log.module.js';
+import { UserDataModule } from '../user-data/user-data.module.js';
 import { UsersModule } from '../users/users.module.js';
 import { FulfilmentService } from './fulfilment.service.js';
 import { QualityProfileRelease } from './quality-profile-release.entity.js';
@@ -50,6 +51,7 @@ import { UserStorageController } from './user-storage.controller.js';
     IndexersModule,
     DownloadsModule,
     LibraryModule,
+    UserDataModule,
     UsersModule,
     ServerLogModule,
     JobsModule,

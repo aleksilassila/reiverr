@@ -1,7 +1,7 @@
 import { RequestContext } from '@mikro-orm/core';
 import { MikroORM } from '@mikro-orm/sqlite';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { MediaType } from '../common/common.dto.js';
+import { MediaType, SelectionTarget } from '../common/common.dto.js';
 import { transactional } from '../common/transaction.utils.js';
 import { IndexersService, Release } from '../indexers/indexers.service.js';
 import { QualityProfilesService } from '../indexers/quality-profiles.service.js';
@@ -15,10 +15,10 @@ import { User } from '../users/user.entity.js';
 import { RequestSource } from './request-source.entity.js';
 import { RequestRule } from './request-rule.entity.js';
 import { MediaRequest } from './request.entity.js';
-import {
-  RequestSourcesService,
-  SelectionTarget,
-} from './request-sources.service.js';
+import { RequestSourcesService } from './request-sources.service.js';
+import { PlayStatesService } from '../user-data/play-states.service.js';
+import { TitleState } from '../user-data/title-state.entity.js';
+import { TitleStateService } from '../user-data/title-state.service.js';
 import { RequestsService } from './requests.service.js';
 
 const SERIES = '100';
@@ -275,10 +275,21 @@ describe('RequestsService', () => {
     indexers.resolveRelease.mockClear();
     events = new EventsService();
     jobs = new JobsService(orm.em, events);
+    const playStates = new PlayStatesService(
+      orm.em.getRepository(PlayState),
+      orm.em,
+      jobs,
+      new TitleStateService(
+        orm.em.getRepository(TitleState),
+        orm.em,
+        metadata as unknown as MetadataService,
+      ),
+    );
     requests = new RequestsService(
       orm.em,
       metadata as unknown as MetadataService,
       indexers as unknown as QualityProfilesService,
+      playStates,
       jobs,
       events,
     );

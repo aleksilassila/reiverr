@@ -1,6 +1,7 @@
 import { MikroORM } from '@mikro-orm/sqlite';
 import { BadRequestException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { transactional } from '../common/transaction.utils.js';
 import mikroOrmConfig from '../mikro-orm.config.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { LogEntry, LogType } from './log-entry.entity.js';
@@ -53,11 +54,9 @@ describe('ServerLogService', () => {
         ),
     ).rejects.toThrow('inside a transaction');
 
-    await orm.em
-      .fork()
-      .transactional((tx) =>
-        serverLog.writeIn(tx, LogType.FileDeleted, 'Deleted a file'),
-      );
+    await transactional(orm.em.fork(), (tx) =>
+      serverLog.writeIn(tx, LogType.FileDeleted, 'Deleted a file'),
+    );
     expect(
       await orm.em.fork().count(LogEntry, { message: 'Deleted a file' }),
     ).toBe(1);

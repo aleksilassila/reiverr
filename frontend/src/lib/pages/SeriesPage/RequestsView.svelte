@@ -31,7 +31,7 @@
 	import classNames from 'classnames';
 	import { ChevronDown, Cross1 } from 'radix-icons-svelte';
 	import SeasonItem from './SeasonItem.svelte';
-	import TorrentsView from './TorrentsView.svelte';
+	import SourcesView from './SourcesView.svelte';
 
 	interface Props {
 		tmdbId: string;
@@ -326,8 +326,8 @@
 									e?.response?.data?.message ?? e?.message
 								)
 							)}
-						onTorrents={(e) =>
-							componentStack.push({ component: TorrentsView, props: { tmdbId, ...e } })}
+						onOpenSources={(e) =>
+							componentStack.push({ component: SourcesView, props: { tmdbId, ...e } })}
 					/>
 				{/each}
 				{#if ruleData && (qualityProfiles.data?.length || ruleData.upcomingQualityProfileId)}

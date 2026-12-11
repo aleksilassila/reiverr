@@ -13,7 +13,6 @@ import {
   CleanupPreviewDto,
   DeleteLibraryEntriesResultDto,
   ScanLibraryResultDto,
-  LibraryScanPreviewDto,
 } from '../library/library.dto.js';
 import { User } from '../users/user.entity.js';
 import {
@@ -24,6 +23,7 @@ import {
   RequestLibraryEntriesResultDto,
   ScanLibraryDto,
   ServerLibraryEntryDto,
+  ServerLibraryScanPreviewDto,
 } from './server.dto.js';
 import { ServerService } from './server.service.js';
 
@@ -58,12 +58,12 @@ export class ServerController {
 
   @Get('library/scan')
   @ApiOkResponse({
-    type: LibraryScanPreviewDto,
+    type: ServerLibraryScanPreviewDto,
     description: 'What a scan of a library folder would forget',
   })
   previewLibraryScan(
     @Query('folder') folder: string,
-  ): Promise<LibraryScanPreviewDto> {
+  ): Promise<ServerLibraryScanPreviewDto> {
     return this.serverService.previewLibraryScan(folder);
   }
 
@@ -77,7 +77,8 @@ export class ServerController {
   @Get('library/cleanup')
   @ApiOkResponse({
     type: CleanupPreviewDto,
-    description: 'What the cleanup of unretained files would delete now',
+    description:
+      'What the cleanup of the managed files that are not held would delete now',
   })
   previewCleanup(): Promise<CleanupPreviewDto> {
     return this.serverService.previewCleanup();
@@ -88,7 +89,7 @@ export class ServerController {
   @ApiOkResponse({
     type: CleanupPreviewDto,
     description:
-      'Queues the cleanup of unretained files, whatever its schedule. The deletions are logged',
+      'Queues the cleanup of the managed files that are not held, whatever its schedule. The deletions are logged',
   })
   runCleanup(): Promise<CleanupPreviewDto> {
     return this.serverService.runCleanup();

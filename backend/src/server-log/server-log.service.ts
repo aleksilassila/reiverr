@@ -1,7 +1,11 @@
 import { EntityManager } from '@mikro-orm/sqlite';
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { PaginatedResponseDto, PaginationDto } from '../common/common.dto.js';
-import { assertOutsideTransaction } from '../common/transaction.utils.js';
+import {
+  assertOutsideTransaction,
+  Transaction,
+  transactional,
+} from '../common/transaction.utils.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { LogEntry, LogType } from './log-entry.entity.js';
 import { ServerLogSettingsDto } from './server-log.dto.js';
@@ -80,12 +84,12 @@ export class ServerLogService {
     data?: Record<string, unknown>,
   ): Promise<void> {
     assertOutsideTransaction(`Writing "${type}" to the server log`);
-    await this.writeIn(this.em, type, message, data);
+    await transactional(this.em, (tx) => this.writeIn(tx, type, message, data));
   }
 
-  /** Like write, with the entity manager of a transaction of the caller */
+  /** Like write, in the caller's transaction */
   async writeIn(
-    em: EntityManager,
+    tx: Transaction,
     type: LogType,
     message: string,
     data?: Record<string, unknown>,
@@ -96,7 +100,7 @@ export class ServerLogService {
     entry.type = type;
     entry.message = message;
     entry.data = data;
-    await em.insert(LogEntry, { ...entry });
+    await tx.insert(LogEntry, { ...entry });
   }
 
   /** Deletes the entries that are older or more than the settings keep */

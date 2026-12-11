@@ -184,12 +184,6 @@ export class LibraryScanPreviewDto {
       'Indexed files that a scan would forget: all of them when the folder is not available',
   })
   missing: number;
-
-  @ApiProperty({
-    description:
-      'Requests that those files fulfil, which download them again when the files are forgotten',
-  })
-  requests: number;
 }
 
 export class CleanupPreviewDto {

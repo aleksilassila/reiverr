@@ -7,7 +7,7 @@
 		SelectedReleaseDto
 	} from '$lib/apis/reiverr/reiverr.openapi';
 	import ListRow from '$lib/components/ListRow.svelte';
-	import { describeQualityProfile, describeSelection } from '$lib/quality-profile';
+	import { describeQualityProfile, describeSelection, type TargetKind } from '$lib/quality-profile';
 	import { scrollIntoView } from '$lib/selectable';
 	import { errorMessage, formatSize } from '$lib/utils';
 	import classNames from 'classnames';
@@ -15,9 +15,9 @@
 
 	interface Props {
 		/** What the sources are of. A season is searched for its season packs */
-		target: 'season' | 'episode' | 'movie';
+		target: TargetKind;
 		/** The source that is selected for the target itself */
-		selection: RequestSourceDto | undefined;
+		source: RequestSourceDto | undefined;
 		/** For an episode without a source of its own: the source of its season, which its requests go by */
 		seasonSource?: RequestSourceDto | undefined;
 		/** The files of the episode or the movie in the library, which a request can have in place of a torrent */
@@ -41,7 +41,7 @@
 
 	let {
 		target,
-		selection,
+		source,
 		seasonSource = undefined,
 		files,
 		releases,
@@ -57,10 +57,10 @@
 	}: Props = $props();
 
 	let releaseList = $derived(releases.data ?? []);
-	let selectedFile = $derived(files.find((file) => file.id === selection?.mediaFileId));
+	let selectedFile = $derived(files.find((file) => file.id === source?.mediaFileId));
 	let selectedRelease = $derived(
 		releaseList.find(
-			(release) => !!release.infoHash && release.infoHash === selection?.release?.infoHash
+			(release) => !!release.infoHash && release.infoHash === source?.release?.infoHash
 		)
 	);
 	let otherFiles = $derived(files.filter((file) => file !== selectedFile));
@@ -68,18 +68,18 @@
 
 	const qualityProfileOf = (source: RequestSourceDto | undefined) =>
 		qualityProfiles.find(({ id }) => id === source?.qualityProfileId);
-	let selectedQualityProfile = $derived(qualityProfileOf(selection));
+	let selectedQualityProfile = $derived(qualityProfileOf(source));
 	let otherQualityProfiles = $derived(
 		qualityProfiles.filter((qualityProfile) => qualityProfile !== selectedQualityProfile)
 	);
 	// What the selected quality profile selected for the target, which every user of it there shares
-	let qualityProfileRelease = $derived(selection?.qualityProfileRelease?.release);
+	let releaseSelectedByQualityProfile = $derived(source?.qualityProfileRelease?.release);
 	// The quality profile the requests go by, whose verdicts the torrents show
-	let qualityProfileInEffect = $derived(qualityProfileOf(selection ?? seasonSource));
-	let rejectedInfoHashes = $derived(selection?.qualityProfileRelease?.rejectedInfoHashes ?? []);
+	let qualityProfileInEffect = $derived(qualityProfileOf(source ?? seasonSource));
+	let rejectedInfoHashes = $derived(source?.qualityProfileRelease?.rejectedInfoHashes ?? []);
 	// The first section that has rows, whose first row takes the focus
 	let firstSection = $derived(
-		selection
+		source
 			? 'selected'
 			: otherQualityProfiles.length
 				? 'quality-profiles'
@@ -102,15 +102,15 @@
 	};
 	// A selected file that is gone says so, and so does a quality profile that was deleted a moment ago
 	let selectedTitle = $derived(
-		selection?.qualityProfileId
+		source?.qualityProfileId
 			? (selectedQualityProfile?.name ?? 'Quality profile that was deleted')
-			: (selection?.release?.title ?? selectedFile?.fileName ?? 'File not in the library')
+			: (source?.release?.title ?? selectedFile?.fileName ?? 'File not in the library')
 	);
 	let selectedDetails = $derived(
 		selectedQualityProfile
 			? describeQualityProfile(selectedQualityProfile)
-			: selection?.release
-				? selectedReleaseDetails(selection.release)
+			: source?.release
+				? selectedReleaseDetails(source.release)
 				: selectedFile
 					? fileDetails(selectedFile)
 					: ''
@@ -198,7 +198,7 @@
 	</ListRow>
 {/snippet}
 
-{#if selection}
+{#if source}
 	<div class="text-lg font-semibold text-secondary-400 mb-4">Selected</div>
 	<div class="mb-8">
 		{@render sourceRow({
@@ -211,14 +211,14 @@
 		})}
 	</div>
 {/if}
-{#if qualityProfileRelease}
+{#if releaseSelectedByQualityProfile}
 	<div class="text-lg font-semibold text-secondary-400 mb-4">
 		Selected by {selectedQualityProfile?.name ?? 'the quality profile'}
 	</div>
 	<div class="mb-8">
 		{@render sourceRow({
-			title: qualityProfileRelease.title,
-			details: selectedReleaseDetails(qualityProfileRelease),
+			title: releaseSelectedByQualityProfile.title,
+			details: selectedReleaseDetails(releaseSelectedByQualityProfile),
 			action: 'Try another release',
 			onSelect: onRejectRelease
 		})}
@@ -255,7 +255,7 @@
 		{/each}
 	</div>
 {/if}
-{#if selection || otherQualityProfiles.length || otherFiles.length}
+{#if source || otherQualityProfiles.length || otherFiles.length}
 	<div class="text-lg font-semibold text-secondary-400 mb-4">
 		{target === 'season' ? 'Season packs' : 'Torrents'}
 	</div>

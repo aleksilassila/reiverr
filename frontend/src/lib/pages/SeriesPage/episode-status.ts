@@ -72,8 +72,8 @@ export function getEpisodeRequestStatus(
 		(file) => file.season === season && file.episodes.includes(episode)
 	);
 	const own = data.requests?.sources.get(key);
-	const seasonPack = data.requests?.sources.get(episodeKey(season, 0));
-	const selected = own ?? seasonPack;
+	const seasonSource = data.requests?.sources.get(episodeKey(season, 0));
+	const selected = own ?? seasonSource;
 	const infoHash = torrentHashOf(fulfilment, data.mediaFiles, selected);
 	const torrent = infoHash ? data.torrents?.get(infoHash) : undefined;
 	const release = releaseOf(selected)?.infoHash === infoHash ? releaseOf(selected) : undefined;
@@ -89,7 +89,7 @@ export function getEpisodeRequestStatus(
 	// Download ahead requests the unwatched episodes that have a source as the user gets to them
 	const automatic = !request && !watched && data.requests?.rule.keepNext != null && !!selected;
 	const sourceName = torrent?.title ?? release?.title ?? file?.fileName;
-	const isSeasonPack = !own && !!infoHash && infoHash === releaseOf(seasonPack)?.infoHash;
+	const isSeasonPack = !own && !!infoHash && infoHash === releaseOf(seasonSource)?.infoHash;
 
 	return {
 		requested: !!request,

@@ -24,7 +24,7 @@ export const requestsKeys = {
 
 export const episodeKey = (season: number, episode: number) => `${season}-${episode}`;
 
-/** The requests document, keyed by {@link episodeKey}; a season pack selection has episode 0 */
+/** The requests document, keyed by {@link episodeKey}; the source of a season has episode 0 */
 export type SeriesRequests = {
 	requests: Map<string, MediaRequestDto>;
 	rule: RequestRuleDto;

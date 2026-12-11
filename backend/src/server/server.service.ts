@@ -6,10 +6,10 @@ import {
   measureDisk,
   readDirectory,
 } from '../library/disk.utils.js';
+import { LibraryEntriesService } from '../library/library-entries.service.js';
 import {
   CleanupPreviewDto,
   DeleteLibraryEntriesResultDto,
-  LibraryScanPreviewDto,
   ScanLibraryResultDto,
 } from '../library/library.dto.js';
 import { LibraryService } from '../library/library.service.js';
@@ -24,6 +24,7 @@ import {
   ManageLibraryEntriesResultDto,
   RequestLibraryEntriesResultDto,
   ServerLibraryEntryDto,
+  ServerLibraryScanPreviewDto,
 } from './server.dto.js';
 
 /** What the server page shows admins of the server and lets them do to it */
@@ -31,6 +32,7 @@ import {
 export class ServerService {
   constructor(
     private readonly libraryService: LibraryService,
+    private readonly libraryEntriesService: LibraryEntriesService,
     private readonly scanService: ScanService,
     private readonly deletionService: DeletionService,
     private readonly fulfilmentService: FulfilmentService,
@@ -38,7 +40,7 @@ export class ServerService {
   ) {}
 
   async getLibraryEntries(folder: string): Promise<ServerLibraryEntryDto[]> {
-    const entries = await this.libraryService.getLibraryEntries(folder);
+    const entries = await this.libraryEntriesService.getLibraryEntries(folder);
     const requests = await this.fulfilmentService.countByMediaFile();
 
     return entries.map((entry) => ({
@@ -80,7 +82,9 @@ export class ServerService {
     };
   }
 
-  async previewLibraryScan(folder: string): Promise<LibraryScanPreviewDto> {
+  async previewLibraryScan(
+    folder: string,
+  ): Promise<ServerLibraryScanPreviewDto> {
     const { available, reason, missing } =
       await this.scanService.previewScan(folder);
     const requests = await this.fulfilmentService.countByMediaFile();
@@ -124,7 +128,7 @@ export class ServerService {
     folder: string,
     paths: string[],
   ): Promise<RequestLibraryEntriesResultDto> {
-    const files = await this.libraryService.findLibraryEntryFiles(
+    const files = await this.libraryEntriesService.findLibraryEntryFiles(
       folder,
       paths,
     );
@@ -136,11 +140,12 @@ export class ServerService {
     folder: string,
     paths: string[],
   ): Promise<ManageLibraryEntriesResultDto> {
-    const { changed } = await this.libraryService.setLibraryEntriesManaged(
-      folder,
-      paths,
-      true,
-    );
+    const { changed } =
+      await this.libraryEntriesService.setLibraryEntriesManaged(
+        folder,
+        paths,
+        true,
+      );
 
     return { files: changed };
   }
@@ -149,11 +154,12 @@ export class ServerService {
     folder: string,
     paths: string[],
   ): Promise<ManageLibraryEntriesResultDto> {
-    const { changed } = await this.libraryService.setLibraryEntriesManaged(
-      folder,
-      paths,
-      false,
-    );
+    const { changed } =
+      await this.libraryEntriesService.setLibraryEntriesManaged(
+        folder,
+        paths,
+        false,
+      );
 
     return { files: changed };
   }

@@ -1,6 +1,6 @@
 import { EntityManager } from '@mikro-orm/sqlite';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { MediaType, Pair, targetOf } from '../common/common.dto.js';
+import { MediaType, Pair, pairOf, targetOf } from '../common/common.dto.js';
 import { parseEpisodeNumbers } from '../common/file-name.utils.js';
 import { Transaction, transactional } from '../common/transaction.utils.js';
 import { DownloadsService } from '../downloads/downloads.service.js';
@@ -17,7 +17,7 @@ import { MetadataService } from '../metadata/metadata.service.js';
 import { FulfilmentError, RequestBinding } from './request-binding.entity.js';
 import { expectedBytes } from './request-binding.utils.js';
 import { RequestsService, RequestWithSource } from './requests.service.js';
-import { isActive, pairOf, ResolvedSource } from './requests.utils.js';
+import { isActive, ResolvedSource } from './request-source.utils.js';
 import { StorageService } from './storage.service.js';
 
 /** What a binding is to say, in the columns that change */

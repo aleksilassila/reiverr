@@ -4,6 +4,9 @@ import { formatSize } from '$lib/utils';
 /** The resolutions a quality profile can accept, the highest first */
 export const RESOLUTIONS = [2160, 1080, 720, 480];
 
+/** The kind of target a source and the search for its releases are for. A season is searched for its season packs */
+export type TargetKind = 'season' | 'episode' | 'movie';
+
 /**
  * What a quality profile accepts, in a line
  *
@@ -34,7 +37,7 @@ export function describeQualityProfile(qualityProfile: QualityProfileDto): strin
 export function describeSelection(
 	qualityProfile: QualityProfileDto,
 	releases: ReleaseDto[],
-	target: 'season' | 'episode' | 'movie',
+	target: TargetKind,
 	notAired: boolean
 ): string {
 	const verdictOf = (release: ReleaseDto) =>

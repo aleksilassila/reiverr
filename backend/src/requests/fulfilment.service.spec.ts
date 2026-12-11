@@ -26,6 +26,7 @@ import { JobsService } from '../jobs/jobs.service.js';
 import { DeletionService } from '../library/deletion.service.js';
 import { ImportService } from '../library/import.service.js';
 import { CleanupSchedule } from '../library/library.dto.js';
+import { LibraryEntriesService } from '../library/library-entries.service.js';
 import { LibraryService } from '../library/library.service.js';
 import { MediaFile } from '../library/media-file.entity.js';
 import { PlaybackService } from '../library/playback.service.js';
@@ -41,6 +42,10 @@ import { FulfilmentService } from './fulfilment.service.js';
 import { RequestBinding } from './request-binding.entity.js';
 import { RequestSourcesService } from './request-sources.service.js';
 import { MediaRequest } from './request.entity.js';
+import { PlayState } from '../user-data/play-state.entity.js';
+import { PlayStatesService } from '../user-data/play-states.service.js';
+import { TitleState } from '../user-data/title-state.entity.js';
+import { TitleStateService } from '../user-data/title-state.service.js';
 import { RequestsService } from './requests.service.js';
 import { StatusService } from './status.service.js';
 import { StorageService } from './storage.service.js';
@@ -221,10 +226,21 @@ async function createHub() {
     },
   };
 
+  const playStates = new PlayStatesService(
+    orm.em.getRepository(PlayState),
+    orm.em,
+    jobs,
+    new TitleStateService(
+      orm.em.getRepository(TitleState),
+      orm.em,
+      metadata as unknown as MetadataService,
+    ),
+  );
   const requests = new RequestsService(
     orm.em,
     metadata as unknown as MetadataService,
     indexers as unknown as QualityProfilesService,
+    playStates,
     jobs,
     events,
   );
@@ -267,7 +283,13 @@ async function createHub() {
   );
   const playback = new PlaybackService(libraryService, scan);
   const importService = new ImportService(orm.em, libraryService);
-  const deletion = new DeletionService(orm.em, jobs, libraryService, serverLog);
+  const deletion = new DeletionService(
+    orm.em,
+    jobs,
+    libraryService,
+    new LibraryEntriesService(libraryService),
+    serverLog,
+  );
   const storage = new StorageService(orm.em, users, libraryService);
   const fulfilment = new FulfilmentService(
     orm.em,

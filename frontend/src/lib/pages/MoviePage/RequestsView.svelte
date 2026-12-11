@@ -263,7 +263,7 @@
 	>
 		<SourceList
 			target="movie"
-			selection={source}
+			{source}
 			files={fileList}
 			{releases}
 			qualityProfiles={qualityProfiles.data ?? []}

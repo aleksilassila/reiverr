@@ -1,12 +1,19 @@
-import { MediaType, toEpisodeKey } from '../common/common.dto.js';
+import {
+  EpisodeRefDto,
+  MediaType,
+  toEpisodeKey,
+} from '../common/common.dto.js';
 import { TmdbMovieFull, TmdbSeriesFull } from '../metadata/tmdb/tmdb.dto.js';
 
-/** What a user would watch next of a title, with when it aired or airs (null: not yet) */
-export type NextEpisode = {
+/** An episode of a series in watch order, or a movie as episode 0 of season 0, with when it aired or airs (null: not yet) */
+export type WatchOrderEpisode = {
   season: number;
   episode: number;
   airDate: Date | null;
 };
+
+/** What a user would watch next of a title */
+export type NextEpisode = WatchOrderEpisode;
 
 /** The cached document of a title */
 export type TitleDocument =
@@ -36,7 +43,9 @@ export function nextOf(
  * The episodes of a series in watch order: the seasons from 1 up in season
  * and episode order. Specials are outside it
  */
-export function episodesInWatchOrder(series: TmdbSeriesFull): NextEpisode[] {
+export function episodesInWatchOrder(
+  series: TmdbSeriesFull,
+): WatchOrderEpisode[] {
   return (series.seasons ?? [])
     .flatMap((season) =>
       (season.episodes ?? []).map((episode) => ({
@@ -48,6 +57,14 @@ export function episodesInWatchOrder(series: TmdbSeriesFull): NextEpisode[] {
     .filter((episode) => episode.season >= 1)
     .sort((a, b) => a.season - b.season || a.episode - b.episode);
 }
+
+/** Whether an episode comes after another in watch order, where the seasons follow each other */
+export const isAfter = (
+  episode: EpisodeRefDto,
+  other: EpisodeRefDto,
+): boolean =>
+  episode.season > other.season ||
+  (episode.season === other.season && episode.episode > other.episode);
 
 /**
  * The next episode: the first of the episodes, which are in watch order,

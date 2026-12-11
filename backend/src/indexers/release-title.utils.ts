@@ -1,9 +1,9 @@
 import { parseEpisodeNumbers } from '../common/file-name.utils.js';
 import { normalizeTitle, type TitleNames } from '../common/title.utils.js';
 
-export type ReleaseKind = 'episode' | 'season-pack' | 'other';
+type ReleaseKind = 'episode' | 'season-pack' | 'other';
 
-export interface ParsedReleaseTitle {
+export interface ReleaseNumbering {
   kind: ReleaseKind;
   seasons: number[];
   episodes: number[];
@@ -54,7 +54,7 @@ const SEASON_EXTRAS_PATTERN = new RegExp(
   'i',
 );
 
-export function parseReleaseTitle(title: string): ParsedReleaseTitle {
+export function parseReleaseNumbering(title: string): ReleaseNumbering {
   const simpleTitle = title.replace(QUALITY_PATTERN, ' ');
 
   const episode = parseEpisodeNumbers(simpleTitle);
@@ -156,7 +156,7 @@ export function isReleaseOfMovie(
   movie: TitleNames,
 ): boolean {
   return (
-    parseReleaseTitle(releaseTitle).kind === 'other' &&
+    parseReleaseNumbering(releaseTitle).kind === 'other' &&
     isNamed(parseMovieReleaseName(releaseTitle), movie)
   );
 }
@@ -191,14 +191,14 @@ export function parseSeriesReleaseName(title: string): ParsedReleaseName {
 /**
  * Whether a release is of a series, by its title: an episode or a season
  * pack whose name and year are the series' (`isNamed`). Which season and
- * episodes it has is `parseReleaseTitle`'s to say.
+ * episodes it has is `parseReleaseNumbering`'s to say.
  */
 export function isReleaseOfSeries(
   releaseTitle: string,
   series: TitleNames,
 ): boolean {
   return (
-    parseReleaseTitle(releaseTitle).kind !== 'other' &&
+    parseReleaseNumbering(releaseTitle).kind !== 'other' &&
     isNamed(parseSeriesReleaseName(releaseTitle), series)
   );
 }

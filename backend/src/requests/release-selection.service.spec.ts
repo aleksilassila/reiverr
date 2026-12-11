@@ -5,6 +5,7 @@ import {
   MediaType,
   QualityProfileTarget,
   Target,
+  SelectionTarget,
 } from '../common/common.dto.js';
 import { EventsService } from '../events/events.service.js';
 import { IndexersService, Release } from '../indexers/indexers.service.js';
@@ -20,11 +21,12 @@ import { User } from '../users/user.entity.js';
 import { QualityProfileRelease } from './quality-profile-release.entity.js';
 import { ReleaseSelectionService } from './release-selection.service.js';
 import { RequestSource } from './request-source.entity.js';
-import {
-  RequestSourcesService,
-  SelectionTarget,
-} from './request-sources.service.js';
+import { RequestSourcesService } from './request-sources.service.js';
 import { MediaRequest } from './request.entity.js';
+import { PlayState } from '../user-data/play-state.entity.js';
+import { PlayStatesService } from '../user-data/play-states.service.js';
+import { TitleState } from '../user-data/title-state.entity.js';
+import { TitleStateService } from '../user-data/title-state.service.js';
 import { RequestsService } from './requests.service.js';
 
 const SERIES = '100';
@@ -281,10 +283,21 @@ describe('ReleaseSelectionService', () => {
     };
     events = new EventsService();
     jobs = new JobsService(orm.em, events);
+    const playStates = new PlayStatesService(
+      orm.em.getRepository(PlayState),
+      orm.em,
+      jobs,
+      new TitleStateService(
+        orm.em.getRepository(TitleState),
+        orm.em,
+        metadata as unknown as MetadataService,
+      ),
+    );
     requests = new RequestsService(
       orm.em,
       metadata as unknown as MetadataService,
       indexers as unknown as QualityProfilesService,
+      playStates,
       jobs,
       events,
     );

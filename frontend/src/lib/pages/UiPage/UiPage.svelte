@@ -1013,7 +1013,7 @@
 			<Container>
 				<SourceList
 					target="episode"
-					selection={sourceSelection === 'torrent'
+					source={sourceSelection === 'torrent'
 						? {
 								release: {
 									infoHash: 'selected',

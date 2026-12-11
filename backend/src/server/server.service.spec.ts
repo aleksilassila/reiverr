@@ -9,6 +9,7 @@ import {
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { DeletionService } from '../library/deletion.service.js';
+import { LibraryEntriesService } from '../library/library-entries.service.js';
 import { LibraryService } from '../library/library.service.js';
 import { ScanService } from '../library/scan.service.js';
 import { FulfilmentService } from '../requests/fulfilment.service.js';
@@ -20,6 +21,7 @@ describe('ServerService', () => {
   const service = () =>
     new ServerService(
       {} as LibraryService,
+      {} as LibraryEntriesService,
       {} as ScanService,
       {} as DeletionService,
       {} as FulfilmentService,

@@ -4,6 +4,7 @@ import {
   MediaType,
   QualityProfileTarget,
   qualityProfileTargetOf,
+  SelectionTarget,
   Target,
   targetKey,
   targetOf,
@@ -18,7 +19,6 @@ import { LogType } from '../server-log/log-entry.entity.js';
 import { ServerLogService } from '../server-log/server-log.service.js';
 import { QualityProfileRelease } from './quality-profile-release.entity.js';
 import { RequestSource } from './request-source.entity.js';
-import type { SelectionTarget } from './request-sources.service.js';
 import type { MediaRequest } from './request.entity.js';
 import { RequestsService } from './requests.service.js';
 

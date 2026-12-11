@@ -12,7 +12,6 @@ import type { ResolvedRelease } from '../common/torrent-source.utils.js';
 import { Transaction } from '../common/transaction.utils.js';
 import { QualityProfileRelease } from './quality-profile-release.entity.js';
 import { RequestSource } from './request-source.entity.js';
-import type { MediaRequest } from './request.entity.js';
 
 /**
  * Where the request of a user for an episode or a movie gets its file: the
@@ -96,14 +95,6 @@ export const findSourceInEffect = (
   sources.find((s) => s.season === season && s.episode === episode) ??
   sources.find((s) => s.season === season && s.episode === 0);
 
-/** Whether an episode comes after another in watch order, where the seasons follow each other */
-export const isAfter = (
-  episode: EpisodeRefDto,
-  other: EpisodeRefDto,
-): boolean =>
-  episode.season > other.season ||
-  (episode.season === other.season && episode.episode > other.episode);
-
 const qualityProfileTargetKey = (target: QualityProfileTarget) =>
   `${target.qualityProfileId}/${targetKey(target)}`;
 
@@ -126,7 +117,7 @@ export function toQualityProfileReleaseLookup(
  * title resolve through, without their .torrent files, and gives the one of
  * a source
  */
-export async function findQualityProfileReleases(
+export async function findQualityProfileReleaseLookup(
   em: EntityManager,
   { mediaType, tmdbId }: Pick<Pair, 'mediaType' | 'tmdbId'>,
   sources: RequestSource[],
@@ -170,13 +161,3 @@ export async function writeSource(
     createdAt: new Date(),
   });
 }
-
-export const pairOf = ({
-  userId,
-  mediaType,
-  tmdbId,
-}: Pick<MediaRequest, 'userId' | 'mediaType' | 'tmdbId'>): Pair => ({
-  userId,
-  mediaType,
-  tmdbId,
-});

@@ -135,12 +135,15 @@ function getWaitingTag({
 	isSeasonSource,
 	airDate
 }: StatusTagsInput): StatusTag {
-	const selection = source?.qualityProfileRelease;
-	if (!selection?.searchedAt)
+	const qualityProfileRelease = source?.qualityProfileRelease;
+	if (!qualityProfileRelease?.searchedAt)
 		return { label: 'Searching', icon: MagnifyingGlass, type: 'progress' };
 
-	if (selection.waitUntil && new Date(selection.waitUntil).getTime() > Date.now()) {
-		const until = formatTimeUntil(selection.waitUntil);
+	if (
+		qualityProfileRelease.waitUntil &&
+		new Date(qualityProfileRelease.waitUntil).getTime() > Date.now()
+	) {
+		const until = formatTimeUntil(qualityProfileRelease.waitUntil);
 
 		return {
 			label: qualityProfile

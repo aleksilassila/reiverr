@@ -1767,7 +1767,7 @@ export interface ServerLibraryEntryDto {
   requests?: number;
 }
 
-export interface LibraryScanPreviewDto {
+export interface ServerLibraryScanPreviewDto {
   /** Whether the folder reads as mounted: it can be read, and it has something in it when files are indexed in it */
   available: boolean;
   /** Why it is not available */
@@ -1924,7 +1924,7 @@ export interface CatalogTitleOnDiskDto {
   /** The files of the title in the library */
   files: number;
   /** Of the files, the managed ones that no request of anyone holds: what the next cleanup deletes */
-  unretained: number;
+  unheldManaged: number;
   /** Bytes of every file of the title in the library, held by anyone or by nobody */
   diskBytes: number;
   /** The requests of the user for the title */
@@ -3053,7 +3053,7 @@ export class Api<
       },
       params: RequestParams = {},
     ) =>
-      this.request<LibraryScanPreviewDto, any>({
+      this.request<ServerLibraryScanPreviewDto, any>({
         path: `/api/server/library/scan`,
         method: "GET",
         query: query,

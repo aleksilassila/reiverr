@@ -15,6 +15,7 @@ import { LogType } from '../server-log/log-entry.entity.js';
 import { ServerLogService } from '../server-log/server-log.service.js';
 import { isCleanupDay } from './cleanup.utils.js';
 import { entryExists, readDirectory } from './disk.utils.js';
+import { LibraryEntriesService } from './library-entries.service.js';
 import { DeleteLibraryEntriesResultDto } from './library.dto.js';
 import { LibraryService } from './library.service.js';
 import {
@@ -47,6 +48,7 @@ export class DeletionService implements OnModuleInit {
     private readonly em: EntityManager,
     private readonly jobs: JobsService,
     private readonly libraryService: LibraryService,
+    private readonly libraryEntriesService: LibraryEntriesService,
     private readonly serverLog: ServerLogService,
   ) {}
 
@@ -86,7 +88,7 @@ export class DeletionService implements OnModuleInit {
     reason: string,
     filesGone: (tx: Transaction, mediaFileIds: string[]) => Promise<void>,
   ): Promise<DeleteLibraryEntriesResultDto> {
-    const entries = await this.libraryService.validateLibraryEntries(
+    const entries = await this.libraryEntriesService.validateLibraryEntries(
       folder,
       paths,
     );

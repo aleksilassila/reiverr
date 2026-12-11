@@ -292,7 +292,7 @@
 	let isLoading = $derived(settings.isLoading || entries.isLoading);
 	let loadError = $derived(settings.error ?? entries.error);
 	let error = $derived(loadError ? errorMessage(loadError) : '');
-	let unretained = $derived(cleanup.data?.files ?? 0);
+	let unheldManaged = $derived(cleanup.data?.files ?? 0);
 	let rows = $derived(getRows(tree.roots, expanded, order));
 	let orderLabel = $derived(ORDERS.find((o) => o.value === order)?.label);
 	let partiallyChecked = $derived(getPartiallyChecked(checked));
@@ -337,7 +337,7 @@
 					onClickOrSelect={confirmCleanup}
 					onEnter={scrollIntoView({ horizontal: 64 })}
 				>
-					Delete unretained{unretained ? ` (${unretained})` : ''}
+					Delete unretained{unheldManaged ? ` (${unheldManaged})` : ''}
 				</Button>
 			</Container>
 			<Container direction="horizontal" class="flex-shrink-0 flex items-center space-x-4">

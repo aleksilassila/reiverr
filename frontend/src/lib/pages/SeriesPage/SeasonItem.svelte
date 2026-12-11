@@ -19,7 +19,7 @@
 			requested: boolean;
 			pinned?: boolean;
 		}) => void;
-		onTorrents?: (detail: { season: number; episode?: number; name: string }) => void;
+		onOpenSources?: (detail: { season: number; episode?: number; name: string }) => void;
 		season: TmdbSeason;
 		data?: SeriesData;
 		/** The episodes of the series the user has watched, by `episodeKey` */
@@ -35,7 +35,7 @@
 		openAtHeading = false,
 		onEnter,
 		onRequest,
-		onTorrents
+		onOpenSources
 	}: Props = $props();
 
 	let heading: Selectable | undefined = $state();
@@ -105,7 +105,7 @@
 				episodes: episodes.map(({ season, episode }) => ({ season, episode })),
 				requested: !allRequested
 			})}
-		onOpen={() => onTorrents?.({ season: seasonNumber, name: seasonName })}
+		onOpen={() => onOpenSources?.({ season: seasonNumber, name: seasonName })}
 		onEnter={(e) => {
 			scrollIntoView({ vertical: 96 })(e);
 			onEnter?.(e);
@@ -128,7 +128,7 @@
 			onToggle={() => onRequest?.(getEpisodeToggle(data.requests, episode.season, episode.episode))}
 			onPin={() => onRequest?.({ episodes, requested: true, pinned: !request?.pinned })}
 			onOpen={() =>
-				onTorrents?.({
+				onOpenSources?.({
 					season: episode.season,
 					episode: episode.episode,
 					name: `S${episode.season}E${episode.episode} - ${episode.name}`

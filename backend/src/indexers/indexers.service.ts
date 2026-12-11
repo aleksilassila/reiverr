@@ -21,8 +21,8 @@ import { IndexerDto } from './indexers.dto.js';
 import {
   isReleaseOfMovie,
   isReleaseOfSeries,
-  ParsedReleaseTitle,
-  parseReleaseTitle,
+  ReleaseNumbering,
+  parseReleaseNumbering,
 } from './release-title.utils.js';
 import {
   parseTorrentSource,
@@ -92,7 +92,7 @@ const searchable = (name: string) => name.replace(/['’:]/g, '');
 
 /** Whether a release is a season pack of the season for episode 0, else a release of the episode */
 const isOfSeason = (
-  { kind, seasons, episodes }: ParsedReleaseTitle,
+  { kind, seasons, episodes }: ReleaseNumbering,
   season: number,
   episode: number,
 ): boolean =>
@@ -201,10 +201,10 @@ export class IndexersService {
 
     return this.remember(
       items.flatMap((item): Release[] => {
-        const parsed = parseReleaseTitle(item.title);
-        const { seasons, episodes } = parsed;
+        const numbering = parseReleaseNumbering(item.title);
+        const { seasons, episodes } = numbering;
 
-        return isOfSeason(parsed, season, episode)
+        return isOfSeason(numbering, season, episode)
           ? [{ ...item, seasons, episodes }]
           : [];
       }),
@@ -260,7 +260,7 @@ export class IndexersService {
     }
 
     return items.flatMap((item) => {
-      const parsed = parseReleaseTitle(item.title);
+      const numbering = parseReleaseNumbering(item.title);
 
       return targets
         .filter((target) => {
@@ -270,7 +270,7 @@ export class IndexersService {
 
           return mediaType === MediaType.Movie
             ? isReleaseOfMovie(item.title, namesOfTitle)
-            : isOfSeason(parsed, season, episode) &&
+            : isOfSeason(numbering, season, episode) &&
                 isReleaseOfSeries(item.title, namesOfTitle);
         })
         .map((target) => ({

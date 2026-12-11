@@ -104,7 +104,7 @@ export class CatalogTitleOnDiskDto extends CatalogItemDto {
     description:
       'Of the files, the managed ones that no request of anyone holds: what the next cleanup deletes',
   })
-  unretained: number;
+  unheldManaged: number;
 
   @ApiProperty({
     description:

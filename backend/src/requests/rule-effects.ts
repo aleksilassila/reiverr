@@ -3,7 +3,7 @@ import { findNextEpisode } from '../user-data/next-episode.js';
 import type { PlayState } from '../user-data/play-state.entity.js';
 import type { RequestRule } from './request-rule.entity.js';
 import type { RequestSource } from './request-source.entity.js';
-import { findSourceInEffect } from './requests.utils.js';
+import { findSourceInEffect } from './request-source.utils.js';
 
 const HOUR = 60 * 60 * 1000;
 

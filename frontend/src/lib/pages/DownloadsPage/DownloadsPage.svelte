@@ -97,9 +97,9 @@
 	const sizeOf = (title: CatalogTitleOnDiskDto, requested: boolean) =>
 		requested ? title.heldBytes : title.diskBytes;
 	// The user's requests and their rule with the filter on; without it, the files of the title that stay, and those the cleanup deletes
-	const retainedOf = ({ files, unretained }: CatalogTitleOnDiskDto) => {
-		const retained = files - unretained;
-		return `${retained} ${retained === 1 ? 'file' : 'files'}`;
+	const stayingOf = ({ files, unheldManaged }: CatalogTitleOnDiskDto) => {
+		const staying = files - unheldManaged;
+		return `${staying} ${staying === 1 ? 'file' : 'files'}`;
 	};
 	const detailsOf = (title: CatalogTitleOnDiskDto, requested: boolean) =>
 		(requested
@@ -109,7 +109,7 @@
 					title.rule?.keepWatched != null ? `Keep last ${title.rule.keepWatched}` : '',
 					title.rule?.keepWatchedHours != null ? `Keep for ${title.rule.keepWatchedHours}h` : ''
 				]
-			: [retainedOf(title), title.unretained ? `${title.unretained} unretained` : '']
+			: [stayingOf(title), title.unheldManaged ? `${title.unheldManaged} unretained` : '']
 		)
 			.filter(Boolean)
 			.join(' · ');
@@ -226,7 +226,7 @@
 				class="flex-1 min-h-0 overflow-y-auto overflow-x-hidden scrollbar-hide pb-16 space-y-4"
 				style="backface-visibility: hidden;"
 			>
-				<!-- The sections are titled only while something downloads, as the torrents view titles its -->
+				<!-- The sections are titled only while something downloads, as the sources view titles its -->
 				{#if downloadList.length}
 					<div class="text-lg font-semibold text-secondary-400">Downloads</div>
 				{/if}

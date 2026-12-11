@@ -1,5 +1,9 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { DiskUsageDto, LibraryEntryDto } from '../library/library.dto.js';
+import {
+  DiskUsageDto,
+  LibraryEntryDto,
+  LibraryScanPreviewDto,
+} from '../library/library.dto.js';
 
 export class DirectoryEntryDto {
   @ApiProperty()
@@ -45,6 +49,14 @@ export class ServerLibraryEntryDto extends LibraryEntryDto {
       'For an indexed file, how many requests it fulfils. They are deleted with the file',
   })
   requests?: number;
+}
+
+export class ServerLibraryScanPreviewDto extends LibraryScanPreviewDto {
+  @ApiProperty({
+    description:
+      'Requests that those files fulfil, which download them again when the files are forgotten',
+  })
+  requests: number;
 }
 
 export class ScanLibraryDto {
