@@ -20,11 +20,7 @@ import {
   SaveQualityProfileDto,
   VerdictDto,
 } from './quality-profile.dto.js';
-import {
-  chooseRelease,
-  JudgedTarget,
-  judgeRelease,
-} from './quality-profile.utils.js';
+import { chooseRelease, judgeRelease } from './quality-profile.utils.js';
 
 const QUALITY_PROFILES_KEY = 'quality-profiles';
 
@@ -154,7 +150,7 @@ export class QualityProfilesService {
             season,
             episode,
           );
-    const judgedTarget = await this.toJudgedTarget(target);
+    const episodesInSeason = await this.countEpisodesInSeason(target);
     const now = new Date();
     let candidates = releases.filter(
       (release) => !rejectedInfoHashes.includes(release.infoHash),
@@ -162,14 +158,16 @@ export class QualityProfilesService {
     const found = releases.length;
     const accepted = candidates.filter(
       (candidate) =>
-        judgeRelease(qualityProfile, candidate, judgedTarget).accepted,
+        judgeRelease(qualityProfile, candidate, target, episodesInSeason)
+          .accepted,
     ).length;
 
     for (;;) {
       const choice = chooseRelease(
         qualityProfile,
         candidates,
-        judgedTarget,
+        target,
+        episodesInSeason,
         now,
       );
       if (!choice.release) {
@@ -198,7 +196,7 @@ export class QualityProfilesService {
     releases: Release[],
   ): Promise<Map<string, VerdictDto[]>> {
     const qualityProfiles = await this.getQualityProfiles();
-    const judgedTarget = await this.toJudgedTarget(target);
+    const episodesInSeason = await this.countEpisodesInSeason(target);
     const now = new Date();
     const verdicts = new Map<string, VerdictDto[]>(
       releases.map((release) => [release.id, []]),
@@ -208,13 +206,14 @@ export class QualityProfilesService {
       const selected = chooseRelease(
         qualityProfile,
         releases,
-        judgedTarget,
+        target,
+        episodesInSeason,
         now,
       ).release;
       for (const release of releases) {
         verdicts.get(release.id).push({
           qualityProfileId: qualityProfile.id,
-          ...judgeRelease(qualityProfile, release, judgedTarget),
+          ...judgeRelease(qualityProfile, release, target, episodesInSeason),
           selected: release === selected,
         });
       }
@@ -223,23 +222,20 @@ export class QualityProfilesService {
     return verdicts;
   }
 
-  /** How the releases of a target are measured: a season pack by the episodes of its season */
-  private async toJudgedTarget(target: Target): Promise<JudgedTarget> {
-    const { mediaType, tmdbId, season, episode } = target;
-    if (mediaType === MediaType.Movie || episode !== 0) {
-      return { mediaType, episode };
-    }
+  /** The episodes of the season of a target, as the cached document of its series lists them; none for a movie */
+  private async countEpisodesInSeason({
+    mediaType,
+    tmdbId,
+    season,
+  }: Target): Promise<number | undefined> {
+    if (mediaType === MediaType.Movie) return undefined;
 
-    const metadata = await this.metadataService.getSeriesByTmdbId(tmdbId);
-    if (!metadata) throw new NotFoundException('Series not found');
+    const episodeCounts = await this.metadataService.getEpisodeCounts(
+      this.em,
+      tmdbId,
+    );
 
-    return {
-      mediaType,
-      episode,
-      episodesInSeason:
-        metadata.tmdbSeries.seasons?.find((s) => s.season_number === season)
-          ?.episodes?.length ?? 0,
-    };
+    return episodeCounts.get(season);
   }
 }
 

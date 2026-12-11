@@ -1,4 +1,5 @@
-import { MediaType } from '../common/common.dto.js';
+import { MediaType, Target } from '../common/common.dto.js';
+import type { Release } from './indexers.service.js';
 import {
   QualityProfileCodec,
   QualityProfileDto,
@@ -13,36 +14,6 @@ const CODEC_NAMES: Record<ReleaseCodec, string> = {
   hevc: 'HEVC',
   av1: 'AV1',
 };
-
-/** What a quality profile judges of a release */
-export interface JudgedRelease {
-  title: string;
-  /** Bytes, 0 when the indexer does not say */
-  size: number;
-  seeders: number;
-  /** The indexer or tracker by its name, as the user reads it */
-  indexer: string;
-  /** The indexers of the settings that list the release */
-  indexerIds: string[];
-  publishedAt?: Date;
-}
-
-/**
- * What the releases are of, which says how their size is measured
- *
- * @example
- * { mediaType: 'movie', episode: 0 }
- * { mediaType: 'series', episode: 3 }
- * // A season pack of a season of 6 episodes
- * { mediaType: 'series', episode: 0, episodesInSeason: 6 }
- */
-export interface JudgedTarget {
-  mediaType: MediaType;
-  /** 0 for a season pack and for a movie, as the source rows are keyed */
-  episode: number;
-  /** For a season pack: the episodes of its season, which its size is divided by */
-  episodesInSeason?: number;
-}
 
 /** What a quality profile says of a release: accepted, or the reason it is rejected */
 export type Verdict = { accepted: true } | { accepted: false; reason: string };
@@ -65,14 +36,18 @@ const wordsOf = (title: string): string[] =>
   title.toLowerCase().split(/[^\p{L}\p{N}]+/u);
 
 /**
- * The verdict of a quality profile on a release. The first check that fails
- * gives the reason: a rejected word, the resolution, the codec, HDR, the
- * indexer, the seeders, the size.
+ * The verdict of a quality profile on a release of a target. The first
+ * check that fails gives the reason: a rejected word, the resolution, the
+ * codec, HDR, the indexer, the seeders, the size. A movie is measured
+ * against the movie limit and an episode against the episode limit, as a
+ * season pack is by its size per episode: its size divided by
+ * `episodesInSeason`, and whole when that is not known.
  */
 export function judgeRelease(
   qualityProfile: QualityProfileDto,
-  release: JudgedRelease,
-  target: JudgedTarget,
+  release: Release,
+  target: Target,
+  episodesInSeason: number | undefined,
 ): Verdict {
   const words = wordsOf(release.title);
   const rejectedWord = qualityProfile.rejectedWords.find((word) =>
@@ -118,7 +93,7 @@ export function judgeRelease(
 
   const isSeasonPack = !isMovie && target.episode === 0;
   const bytes = isSeasonPack
-    ? release.size / Math.max(1, target.episodesInSeason ?? 1)
+    ? release.size / (episodesInSeason || 1)
     : release.size;
   if (maxBytes !== null && bytes > maxBytes) {
     return reject(
@@ -132,11 +107,10 @@ export function judgeRelease(
 /** Orders accepted releases, the one the quality profile prefers first */
 export function compareReleases(
   qualityProfile: QualityProfileDto,
-): (a: JudgedRelease, b: JudgedRelease) => number {
-  const resolutionOf = (release: JudgedRelease) =>
+): (a: Release, b: Release) => number {
+  const resolutionOf = (release: Release) =>
     parseReleaseQuality(release.title).resolution ?? 0;
-  const bySeeders = (a: JudgedRelease, b: JudgedRelease) =>
-    b.seeders - a.seeders;
+  const bySeeders = (a: Release, b: Release) => b.seeders - a.seeders;
 
   switch (qualityProfile.prefer) {
     case QualityProfilePreference.Resolution:
@@ -156,14 +130,19 @@ export function compareReleases(
  * is when the wait ends. A release that does not say when it came out counts
  * as out long ago. Neither when nothing is accepted.
  */
-export function chooseRelease<R extends JudgedRelease>(
+export function chooseRelease(
   qualityProfile: QualityProfileDto,
-  releases: R[],
-  target: JudgedTarget,
+  releases: Release[],
+  target: Target,
+  episodesInSeason: number | undefined,
   now: Date,
-): { release?: R; waitUntil?: Date } {
+): { release?: Release; waitUntil?: Date } {
   const accepted = releases
-    .filter((release) => judgeRelease(qualityProfile, release, target).accepted)
+    .filter(
+      (release) =>
+        judgeRelease(qualityProfile, release, target, episodesInSeason)
+          .accepted,
+    )
     .sort(compareReleases(qualityProfile));
   const best = accepted[0];
   if (!best) return {};

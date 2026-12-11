@@ -1,4 +1,5 @@
-import { MediaType } from '../common/common.dto.js';
+import { MediaType, Target } from '../common/common.dto.js';
+import type { Release } from './indexers.service.js';
 import {
   QualityProfileCodec,
   QualityProfileDto,
@@ -7,8 +8,6 @@ import {
 import {
   chooseRelease,
   compareReleases,
-  JudgedRelease,
-  JudgedTarget,
   judgeRelease,
 } from './quality-profile.utils.js';
 
@@ -17,13 +16,15 @@ const HOUR = 60 * 60 * 1000;
 const NOW = new Date('2026-12-06T12:00:00Z');
 const hoursAgo = (hours: number) => new Date(NOW.getTime() - hours * HOUR);
 
-const EPISODE: JudgedTarget = { mediaType: MediaType.Series, episode: 3 };
-const MOVIE: JudgedTarget = { mediaType: MediaType.Movie, episode: 0 };
-const seasonPackOf = (episodesInSeason: number): JudgedTarget => ({
-  mediaType: MediaType.Series,
+const SERIES = { mediaType: MediaType.Series, tmdbId: '100', season: 2 };
+const EPISODE: Target = { ...SERIES, episode: 3 };
+const SEASON_PACK: Target = { ...SERIES, episode: 0 };
+const MOVIE: Target = {
+  mediaType: MediaType.Movie,
+  tmdbId: '200',
+  season: 0,
   episode: 0,
-  episodesInSeason,
-});
+};
 
 const HD: QualityProfileDto = {
   id: 'hd',
@@ -51,11 +52,13 @@ const COMPACT: QualityProfileDto = {
   waitHours: 0,
 };
 
-const release = (
-  title: string,
-  fields: Partial<JudgedRelease> = {},
-): JudgedRelease => ({
+const release = (title: string, fields: Partial<Release> = {}): Release => ({
+  id: title,
+  guid: title,
   title,
+  peers: 0,
+  seasons: [],
+  episodes: [],
   size: 1.9 * GB,
   seeders: 100,
   indexer: 'EZTV',
@@ -66,7 +69,12 @@ const release = (
 describe('judgeRelease', () => {
   it('accepts a release within every limit', () => {
     expect(
-      judgeRelease(HD, release('Show.S02E03.1080p.WEB.h264-KITE'), EPISODE),
+      judgeRelease(
+        HD,
+        release('Show.S02E03.1080p.WEB.h264-KITE'),
+        EPISODE,
+        undefined,
+      ),
     ).toEqual({ accepted: true });
   });
 
@@ -76,28 +84,49 @@ describe('judgeRelease', () => {
         HD,
         release('The.Long.Winter.2026.1080p.HDCAM.x264-NOGRP'),
         MOVIE,
+        undefined,
       ),
     ).toEqual({ accepted: false, reason: 'Has the rejected word HDCAM' });
     expect(
-      judgeRelease(HD, release('The.Long.Winter.2026.CAM.x264'), MOVIE),
+      judgeRelease(
+        HD,
+        release('The.Long.Winter.2026.CAM.x264'),
+        MOVIE,
+        undefined,
+      ),
     ).toEqual({ accepted: false, reason: 'Has the rejected word CAM' });
   });
 
   it('matches a rejected word against whole words only', () => {
     expect(
-      judgeRelease(HD, release('Camelot.S02E03.1080p.WEB.h264'), EPISODE),
+      judgeRelease(
+        HD,
+        release('Camelot.S02E03.1080p.WEB.h264'),
+        EPISODE,
+        undefined,
+      ),
     ).toEqual({ accepted: true });
   });
 
   it('rejects a resolution that is not accepted', () => {
     expect(
-      judgeRelease(HD, release('Show.S02E03.2160p.WEB.h264-KITE'), EPISODE),
+      judgeRelease(
+        HD,
+        release('Show.S02E03.2160p.WEB.h264-KITE'),
+        EPISODE,
+        undefined,
+      ),
     ).toEqual({ accepted: false, reason: '2160p is not accepted' });
   });
 
   it('rejects a release whose name has no resolution', () => {
     expect(
-      judgeRelease(HD, release('Show.S02E03.WEB.h264-KITE'), EPISODE),
+      judgeRelease(
+        HD,
+        release('Show.S02E03.WEB.h264-KITE'),
+        EPISODE,
+        undefined,
+      ),
     ).toEqual({ accepted: false, reason: 'No resolution in the name' });
   });
 
@@ -107,6 +136,7 @@ describe('judgeRelease', () => {
         COMPACT,
         release('Show.S02E03.720p.WEB.H265-MINX', { size: 0.5 * GB }),
         EPISODE,
+        undefined,
       ),
     ).toEqual({ accepted: false, reason: 'HEVC is not accepted' });
     expect(
@@ -114,21 +144,29 @@ describe('judgeRelease', () => {
         COMPACT,
         release('Show S02E03 720p WEB', { size: 0.5 * GB }),
         EPISODE,
+        undefined,
       ),
     ).toEqual({ accepted: true });
     expect(
-      judgeRelease(HD, release('Show.S02E03.1080p.WEB.H265-MINX'), EPISODE),
+      judgeRelease(
+        HD,
+        release('Show.S02E03.1080p.WEB.H265-MINX'),
+        EPISODE,
+        undefined,
+      ),
     ).toEqual({ accepted: true });
   });
 
   it('rejects HDR unless it is accepted', () => {
     const hdr = release('Show.S02E03.1080p.WEB.DV.HDR.H265-FLUX');
 
-    expect(judgeRelease(HD, hdr, EPISODE)).toEqual({
+    expect(judgeRelease(HD, hdr, EPISODE, undefined)).toEqual({
       accepted: false,
       reason: 'HDR is not accepted',
     });
-    expect(judgeRelease({ ...HD, acceptsHdr: true }, hdr, EPISODE)).toEqual({
+    expect(
+      judgeRelease({ ...HD, acceptsHdr: true }, hdr, EPISODE, undefined),
+    ).toEqual({
       accepted: true,
     });
   });
@@ -137,7 +175,9 @@ describe('judgeRelease', () => {
     const qualityProfile = { ...HD, indexerIds: ['1337x'] };
     const title = 'Show.S02E03.1080p.WEB.h264-KITE';
 
-    expect(judgeRelease(qualityProfile, release(title), EPISODE)).toEqual({
+    expect(
+      judgeRelease(qualityProfile, release(title), EPISODE, undefined),
+    ).toEqual({
       accepted: false,
       reason: 'EZTV is not used',
     });
@@ -146,6 +186,7 @@ describe('judgeRelease', () => {
         qualityProfile,
         release(title, { indexerIds: ['eztv', '1337x'] }),
         EPISODE,
+        undefined,
       ),
     ).toEqual({ accepted: true });
   });
@@ -153,15 +194,21 @@ describe('judgeRelease', () => {
   it('rejects too few seeders', () => {
     const title = 'Show.S02E03.1080p.WEB.h264-KITE';
 
-    expect(judgeRelease(HD, release(title, { seeders: 4 }), EPISODE)).toEqual({
+    expect(
+      judgeRelease(HD, release(title, { seeders: 4 }), EPISODE, undefined),
+    ).toEqual({
       accepted: false,
       reason: '4 seeders, fewer than 5',
     });
-    expect(judgeRelease(HD, release(title, { seeders: 1 }), EPISODE)).toEqual({
+    expect(
+      judgeRelease(HD, release(title, { seeders: 1 }), EPISODE, undefined),
+    ).toEqual({
       accepted: false,
       reason: '1 seeder, fewer than 5',
     });
-    expect(judgeRelease(HD, release(title, { seeders: 5 }), EPISODE)).toEqual({
+    expect(
+      judgeRelease(HD, release(title, { seeders: 5 }), EPISODE, undefined),
+    ).toEqual({
       accepted: true,
     });
   });
@@ -172,6 +219,7 @@ describe('judgeRelease', () => {
         HD,
         release('Show.S02E03.1080p.BluRay.REMUX', { size: 6.2 * GB }),
         EPISODE,
+        undefined,
       ),
     ).toEqual({ accepted: false, reason: '6.2 GB an episode, over 4 GB' });
     expect(
@@ -181,6 +229,7 @@ describe('judgeRelease', () => {
           size: 9.8 * GB,
         }),
         MOVIE,
+        undefined,
       ),
     ).toEqual({ accepted: true });
     expect(
@@ -188,6 +237,7 @@ describe('judgeRelease', () => {
         HD,
         release('Paper.Kites.2019.1080p.BluRay.REMUX', { size: 22 * GB }),
         MOVIE,
+        undefined,
       ),
     ).toEqual({ accepted: false, reason: '22 GB, over 15 GB' });
     expect(
@@ -195,6 +245,7 @@ describe('judgeRelease', () => {
         { ...HD, maxMovieBytes: null },
         release('Paper.Kites.2019.1080p.BluRay.REMUX', { size: 22 * GB }),
         MOVIE,
+        undefined,
       ),
     ).toEqual({ accepted: true });
   });
@@ -204,13 +255,13 @@ describe('judgeRelease', () => {
       size: 14.4 * GB,
     });
 
-    expect(judgeRelease(HD, pack, seasonPackOf(6))).toEqual({ accepted: true });
-    expect(judgeRelease(HD, pack, seasonPackOf(3))).toEqual({
+    expect(judgeRelease(HD, pack, SEASON_PACK, 6)).toEqual({ accepted: true });
+    expect(judgeRelease(HD, pack, SEASON_PACK, 3)).toEqual({
       accepted: false,
       reason: '4.8 GB an episode, over 4 GB',
     });
     // A season without episodes is measured whole
-    expect(judgeRelease(HD, pack, seasonPackOf(0))).toEqual({
+    expect(judgeRelease(HD, pack, SEASON_PACK, 0)).toEqual({
       accepted: false,
       reason: '14.4 GB an episode, over 4 GB',
     });
@@ -219,12 +270,17 @@ describe('judgeRelease', () => {
   it('rejects a release without a size when the size is measured', () => {
     const sizeless = release('Show.S02E03.1080p.WEB.h264-KITE', { size: 0 });
 
-    expect(judgeRelease(HD, sizeless, EPISODE)).toEqual({
+    expect(judgeRelease(HD, sizeless, EPISODE, undefined)).toEqual({
       accepted: false,
       reason: 'The size is not known',
     });
     expect(
-      judgeRelease({ ...HD, maxEpisodeBytes: null }, sizeless, EPISODE),
+      judgeRelease(
+        { ...HD, maxEpisodeBytes: null },
+        sizeless,
+        EPISODE,
+        undefined,
+      ),
     ).toEqual({ accepted: true });
     expect(
       judgeRelease(
@@ -235,6 +291,7 @@ describe('judgeRelease', () => {
         },
         sizeless,
         EPISODE,
+        undefined,
       ),
     ).toEqual({ accepted: false, reason: 'The size is not known' });
   });
@@ -300,22 +357,22 @@ describe('chooseRelease', () => {
   });
 
   it('selects nothing when nothing is accepted', () => {
-    expect(chooseRelease(HD, [cam], MOVIE, NOW)).toEqual({});
-    expect(chooseRelease(HD, [], MOVIE, NOW)).toEqual({});
+    expect(chooseRelease(HD, [cam], MOVIE, undefined, NOW)).toEqual({});
+    expect(chooseRelease(HD, [], MOVIE, undefined, NOW)).toEqual({});
   });
 
   it('selects a release of the first resolution at once', () => {
     const best = hd1080(hoursAgo(0));
 
     expect(
-      chooseRelease(HD, [cam, hd720(hoursAgo(2)), best], MOVIE, NOW),
+      chooseRelease(HD, [cam, hd720(hoursAgo(2)), best], MOVIE, undefined, NOW),
     ).toEqual({ release: best });
   });
 
   it('waits for the first resolution while a lesser release has been out for less than the wait time', () => {
     const lesser = hd720(hoursAgo(2));
 
-    expect(chooseRelease(HD, [cam, lesser], MOVIE, NOW)).toEqual({
+    expect(chooseRelease(HD, [cam, lesser], MOVIE, undefined, NOW)).toEqual({
       waitUntil: new Date(NOW.getTime() + 4 * HOUR),
     });
   });
@@ -323,7 +380,7 @@ describe('chooseRelease', () => {
   it('selects a lesser release once the earliest accepted one has been out for the wait time', () => {
     const lesser = hd720(hoursAgo(6));
 
-    expect(chooseRelease(HD, [cam, lesser], MOVIE, NOW)).toEqual({
+    expect(chooseRelease(HD, [cam, lesser], MOVIE, undefined, NOW)).toEqual({
       release: lesser,
     });
   });
@@ -335,14 +392,18 @@ describe('chooseRelease', () => {
     const withBoth = { ...HD, resolutions: [1080, 720, 480] };
     const lesser = hd720(hoursAgo(1));
 
-    expect(chooseRelease(withBoth, [lesser, early480], MOVIE, NOW)).toEqual({
+    expect(
+      chooseRelease(withBoth, [lesser, early480], MOVIE, undefined, NOW),
+    ).toEqual({
       release: lesser,
     });
     // The 480p release is not accepted, so it does not start the wait
-    expect(chooseRelease(HD, [lesser, early480], MOVIE, NOW)).toEqual({
+    expect(
+      chooseRelease(HD, [lesser, early480], MOVIE, undefined, NOW),
+    ).toEqual({
       waitUntil: new Date(NOW.getTime() + 5 * HOUR),
     });
-    expect(chooseRelease(HD, [hd720()], MOVIE, NOW)).toEqual({
+    expect(chooseRelease(HD, [hd720()], MOVIE, undefined, NOW)).toEqual({
       release: hd720(),
     });
   });
@@ -351,13 +412,14 @@ describe('chooseRelease', () => {
     const lesser = hd720(hoursAgo(1));
 
     expect(
-      chooseRelease({ ...HD, waitHours: 0 }, [lesser], MOVIE, NOW),
+      chooseRelease({ ...HD, waitHours: 0 }, [lesser], MOVIE, undefined, NOW),
     ).toEqual({ release: lesser });
     expect(
       chooseRelease(
         { ...HD, prefer: QualityProfilePreference.Seeders },
         [lesser],
         MOVIE,
+        undefined,
         NOW,
       ),
     ).toEqual({ release: lesser });
@@ -370,8 +432,8 @@ describe('chooseRelease', () => {
     });
     const hevc = release('Show.S02E03.720p.WEB.H265-MINX', { size: 0.1 * GB });
 
-    expect(chooseRelease(COMPACT, [larger, hevc, small], EPISODE, NOW)).toEqual(
-      { release: small },
-    );
+    expect(
+      chooseRelease(COMPACT, [larger, hevc, small], EPISODE, undefined, NOW),
+    ).toEqual({ release: small });
   });
 });
