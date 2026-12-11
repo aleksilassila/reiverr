@@ -8,7 +8,7 @@ import type {
 import { getStatusTags, type MediaStatusTags } from '$lib/components/status-tags';
 import type { TitleTorrents } from '$lib/queries/downloads.queries';
 import { episodeKey, type SeriesRequests } from '$lib/queries/requests.queries';
-import { findDownload, heldFileOf, releaseOf, torrentItemOf } from '$lib/request-status';
+import { findDownload, releaseOf, torrentHashOf, torrentItemOf } from '$lib/request-status';
 
 /** The documents of a series the request views read, each as far as it has loaded */
 export type SeriesData = {
@@ -74,9 +74,7 @@ export function getEpisodeRequestStatus(
 	const own = data.requests?.sources.get(key);
 	const seasonPack = data.requests?.sources.get(episodeKey(season, 0));
 	const selected = own ?? seasonPack;
-	// A request that has its file keeps its torrent when another one is selected
-	const infoHash =
-		heldFileOf(fulfilment, data.mediaFiles)?.infoHash ?? releaseOf(selected)?.infoHash;
+	const infoHash = torrentHashOf(fulfilment, data.mediaFiles, selected);
 	const torrent = infoHash ? data.torrents?.get(infoHash) : undefined;
 	const release = releaseOf(selected)?.infoHash === infoHash ? releaseOf(selected) : undefined;
 	const qualityProfile = data.qualityProfiles?.find(({ id }) => id === selected?.qualityProfileId);

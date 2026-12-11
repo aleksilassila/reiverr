@@ -449,3 +449,7 @@ export type Letter = NonNullable<
 	NonNullable<Parameters<typeof reiverrApi.catalog.getMyList>[0]>['letter']
 >;
 export const LETTERS = '#ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('') as Letter[];
+
+/** The message of an error: the one the server answered with, else the error's own */
+export const errorMessage = (e: any): string =>
+	e?.response?.data?.message ?? e?.message ?? String(e);

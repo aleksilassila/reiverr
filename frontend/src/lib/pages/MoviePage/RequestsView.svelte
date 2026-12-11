@@ -32,7 +32,8 @@
 	} from '$lib/queries/requests.queries';
 	import { storageQueries } from '$lib/queries/storage.queries';
 	import { confirmQuota } from '$lib/quota';
-	import { getOnServer, heldFileOf, releaseOf } from '$lib/request-status';
+	import { getOnServer, keptFileOf, releaseOf } from '$lib/request-status';
+	import { errorMessage } from '$lib/utils';
 	import classNames from 'classnames';
 	import { ChevronDown, Cross1 } from 'radix-icons-svelte';
 	import { getMovieRequestStatus } from './movie-status';
@@ -83,13 +84,12 @@
 	);
 
 	// A torrent picked for the movie replaces the file the request has
-	let heldFile = $derived(heldFileOf(requests.data?.fulfilment, mediaFiles.data));
-	let kept = $derived(!!heldFile && heldFile.infoHash !== releaseOf(source)?.infoHash);
+	let keptFile = $derived(keptFileOf(requests.data?.fulfilment, mediaFiles.data, source));
 	let keptTorrent = $derived(
-		kept && heldFile?.infoHash ? torrents.data?.get(heldFile.infoHash) : undefined
+		keptFile?.infoHash ? torrents.data?.get(keptFile.infoHash) : undefined
 	);
 	let keptHint = $derived(
-		!kept
+		!keptFile
 			? ''
 			: keptTorrent
 				? `On disk from: ${keptTorrent.title}. Select a torrent or a file to replace it.`
@@ -101,8 +101,6 @@
 	let fileList = $derived(mediaFiles.data ?? []);
 	// The torrents that have the release already, which selecting downloads nothing anew from
 	let onServer = $derived(getOnServer(torrents.data, mediaFiles.data));
-
-	const errorMessage = (e: any): string => e?.response?.data?.message ?? e?.message ?? String(e);
 
 	function selectKeepOption() {
 		if (!ruleData) return;
@@ -148,51 +146,29 @@
 		);
 	}
 
+	/** Clears the error and shows the one the action fails with. The quota is asked for the bytes first */
+	async function run(action: () => Promise<unknown>, quotaBytes = 0) {
+		error = '';
+
+		try {
+			if (!(await confirmQuota(quotaBytes))) return;
+
+			await action();
+		} catch (e) {
+			error = errorMessage(e);
+		}
+	}
+
 	/** Selecting a source requests the movie: the quota is asked for all it is to get, also before there is a request */
-	async function selectRelease(release: ReleaseDto) {
-		error = '';
-
-		try {
-			if (!(await confirmQuota(release.size))) return;
-
-			await setMovieSource(tmdbId, { releaseId: release.id });
-		} catch (e) {
-			error = errorMessage(e);
-		}
-	}
-
-	async function selectFile(file: MediaFileDto) {
-		error = '';
-
-		try {
-			if (!(await confirmQuota(file.size))) return;
-
-			await setMovieSource(tmdbId, { mediaFileId: file.id });
-		} catch (e) {
-			error = errorMessage(e);
-		}
-	}
-
+	const selectRelease = (release: ReleaseDto) =>
+		run(() => setMovieSource(tmdbId, { releaseId: release.id }), release.size);
+	const selectFile = (file: MediaFileDto) =>
+		run(() => setMovieSource(tmdbId, { mediaFileId: file.id }), file.size);
 	/** Nothing is asked of the quota: what the quality profile selects is known when it has */
-	async function selectQualityProfile(qualityProfile: QualityProfileDto) {
-		error = '';
-
-		await setMovieSource(tmdbId, { qualityProfileId: qualityProfile.id }).catch(
-			(e) => (error = errorMessage(e))
-		);
-	}
-
-	async function rejectRelease() {
-		error = '';
-
-		await rejectMovieRelease(tmdbId).catch((e) => (error = errorMessage(e)));
-	}
-
-	async function clear() {
-		error = '';
-
-		await clearMovieSource(tmdbId).catch((e) => (error = errorMessage(e)));
-	}
+	const selectQualityProfile = (qualityProfile: QualityProfileDto) =>
+		run(() => setMovieSource(tmdbId, { qualityProfileId: qualityProfile.id }));
+	const rejectRelease = () => run(() => rejectMovieRelease(tmdbId));
+	const clear = () => run(() => clearMovieSource(tmdbId));
 </script>
 
 <div class="fixed inset-0 scale-110 z-[-1]">

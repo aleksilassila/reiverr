@@ -63,7 +63,7 @@ export const releaseOf = (source: RequestSourceDto | undefined): SelectedRelease
 	source?.release ?? source?.qualityProfileRelease?.release;
 
 /** The file a request has */
-export function heldFileOf(
+function heldFileOf(
 	fulfilment: FulfilmentStatusDto | undefined,
 	files: MediaFileDto[] | undefined
 ): MediaFileDto | undefined {
@@ -71,3 +71,21 @@ export function heldFileOf(
 		? files?.find((file) => file.id === fulfilment.mediaFileId)
 		: undefined;
 }
+
+/** The file a request keeps from another release than the one its source gives, which selecting a torrent or a file replaces */
+export function keptFileOf(
+	fulfilment: FulfilmentStatusDto | undefined,
+	files: MediaFileDto[] | undefined,
+	source: RequestSourceDto | undefined
+): MediaFileDto | undefined {
+	const file = heldFileOf(fulfilment, files);
+
+	return file && file.infoHash !== releaseOf(source)?.infoHash ? file : undefined;
+}
+
+/** The torrent of a request: that of the file it has, which it keeps when another release is selected, else that of the release of its source */
+export const torrentHashOf = (
+	fulfilment: FulfilmentStatusDto | undefined,
+	files: MediaFileDto[] | undefined,
+	source: RequestSourceDto | undefined
+): string | undefined => heldFileOf(fulfilment, files)?.infoHash ?? releaseOf(source)?.infoHash;

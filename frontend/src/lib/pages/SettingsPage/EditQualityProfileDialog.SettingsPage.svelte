@@ -12,7 +12,7 @@
 	} from '$lib/queries/indexers.queries';
 	import { RESOLUTIONS } from '$lib/quality-profile';
 	import { scrollIntoView } from '$lib/selectable';
-	import { formatSize, GIGABYTE } from '$lib/utils';
+	import { errorMessage, formatSize, GIGABYTE } from '$lib/utils';
 	import classNames from 'classnames';
 	import { ChevronDown, Pencil1, Trash } from 'radix-icons-svelte';
 	import Button from '../../components/Button/Button.svelte';
@@ -145,8 +145,6 @@
 	/** The rejected words as they are typed, separated by commas */
 	let rejectedWords = $state(draft.rejectedWords.join(', '));
 	let error = $state('');
-
-	const errorMessage = (e: any): string => e?.response?.data?.message ?? e?.message ?? String(e);
 
 	function labelOf<K extends SelectKey>(key: K): string {
 		const select: SelectOptions<K> = SELECTS[key];

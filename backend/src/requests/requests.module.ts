@@ -10,7 +10,6 @@ import { ServerLogModule } from '../server-log/server-log.module.js';
 import { UsersModule } from '../users/users.module.js';
 import { FulfilmentService } from './fulfilment.service.js';
 import { QualityProfileRelease } from './quality-profile-release.entity.js';
-import { ReleaseSelectionController } from './release-selection.controller.js';
 import { ReleaseSelectionService } from './release-selection.service.js';
 import { RequestBinding } from './request-binding.entity.js';
 import { RequestRule } from './request-rule.entity.js';
@@ -56,11 +55,7 @@ import { UserStorageController } from './user-storage.controller.js';
     JobsModule,
     EventsModule,
   ],
-  controllers: [
-    RequestsController,
-    ReleaseSelectionController,
-    UserStorageController,
-  ],
+  controllers: [RequestsController, UserStorageController],
   providers: [
     RequestsService,
     RequestSourcesService,

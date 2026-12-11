@@ -12,6 +12,7 @@ import {
 import { transactional } from '../common/transaction.utils.js';
 import { EventsService } from '../events/events.service.js';
 import { IndexersService } from '../indexers/indexers.service.js';
+import { QualityProfilesService } from '../indexers/quality-profiles.service.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { LogType } from '../server-log/log-entry.entity.js';
 import { ServerLogService } from '../server-log/server-log.service.js';
@@ -20,7 +21,6 @@ import { RequestSource } from './request-source.entity.js';
 import type { SelectionTarget } from './request-sources.service.js';
 import type { MediaRequest } from './request.entity.js';
 import { RequestsService } from './requests.service.js';
-import { pairOf } from './requests.utils.js';
 
 /** A season, an episode or a movie as the server log names it */
 const describeTarget = ({
@@ -60,6 +60,7 @@ export class ReleaseSelectionService implements OnModuleInit {
     private readonly jobs: JobsService,
     private readonly requestsService: RequestsService,
     private readonly indexersService: IndexersService,
+    private readonly qualityProfilesService: QualityProfilesService,
     private readonly serverLog: ServerLogService,
     private readonly events: EventsService,
   ) {}
@@ -263,7 +264,7 @@ export class ReleaseSelectionService implements OnModuleInit {
     // file of the release is fetched
     const { qualityProfileId, ...releaseTarget } = target;
     const { release, waitUntil, found, accepted } =
-      await this.indexersService.findRelease(
+      await this.qualityProfilesService.findRelease(
         qualityProfileId,
         releaseTarget,
         row?.rejectedInfoHashes ?? [],
@@ -328,9 +329,7 @@ export class ReleaseSelectionService implements OnModuleInit {
   private tellUsersOf(
     requests: Pick<MediaRequest, 'userId' | 'mediaType' | 'tmdbId'>[],
   ): void {
-    for (const { userId, mediaType, tmdbId } of uniquePairs(
-      requests.map(pairOf),
-    )) {
+    for (const { userId, mediaType, tmdbId } of uniquePairs(requests)) {
       this.events.emit({
         type: 'requests',
         userId,

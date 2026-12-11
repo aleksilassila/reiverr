@@ -3,7 +3,7 @@
 	import { usePageQuery } from '$lib/queries/page-query';
 	import { serverQueries } from '$lib/queries/server.queries';
 	import { scrollIntoView } from '$lib/selectable';
-	import { formatSize } from '$lib/utils';
+	import { errorMessage, formatSize } from '$lib/utils';
 	import classNames from 'classnames';
 	import { ChevronRight, Link2 } from 'radix-icons-svelte';
 	import Button from '../Button/Button.svelte';
@@ -35,8 +35,6 @@
 	// The folder shown stays until the one entered is loaded, and when it cannot be
 	let listing: DirectoryListingDto | undefined = $state(undefined);
 	let pickError = $state('');
-
-	const errorMessage = (e: any): string => e?.response?.data?.message ?? e?.message ?? String(e);
 
 	function load(next: string) {
 		pickError = '';

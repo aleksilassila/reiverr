@@ -19,7 +19,7 @@ import {
 } from '../common/common.dto.js';
 import { Transaction, transactional } from '../common/transaction.utils.js';
 import { EventsService } from '../events/events.service.js';
-import { IndexersService } from '../indexers/indexers.service.js';
+import { QualityProfilesService } from '../indexers/quality-profiles.service.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { MetadataService } from '../metadata/metadata.service.js';
 import { hasEpisode } from '../metadata/metadata.utils.js';
@@ -111,20 +111,21 @@ const toRequestSourceDto = (
   };
 };
 
-/** The requests of a title, each with what its source in effect gives it, of the sources of the title */
-const withSources = (
-  requests: MediaRequest[],
+/** A request with what its source in effect gives it, of the sources of its pair */
+const withSource = (
+  request: MediaRequest,
   sources: RequestSource[],
-  releaseOf: (source: RequestSource) => QualityProfileRelease | undefined,
-): RequestWithSource[] =>
-  requests.map((request) => {
-    const source = findSourceInEffect(sources, request);
+  qualityProfileReleaseOf: (
+    source: RequestSource,
+  ) => QualityProfileRelease | undefined,
+): RequestWithSource => {
+  const source = findSourceInEffect(sources, request);
 
-    return {
-      ...request,
-      source: source && toResolvedSource(source, releaseOf(source)),
-    };
-  });
+  return {
+    ...request,
+    source: source && toResolvedSource(source, qualityProfileReleaseOf(source)),
+  };
+};
 
 /**
  * What users want on disk. A request is made by its user, or by the rule of
@@ -155,7 +156,7 @@ export class RequestsService implements OnModuleInit {
   constructor(
     private readonly em: EntityManager,
     private readonly metadataService: MetadataService,
-    private readonly indexersService: IndexersService,
+    private readonly qualityProfilesService: QualityProfilesService,
     private readonly jobs: JobsService,
     private readonly events: EventsService,
   ) {}
@@ -342,24 +343,26 @@ export class RequestsService implements OnModuleInit {
     if (!ids.length) return;
 
     const requests = await tx.find(MediaRequest, { id: { $in: ids } });
-    for (const pair of uniquePairs(requests.map(pairOf))) {
+    for (const pair of uniquePairs(requests)) {
       const sources = await this.findSources(tx, pair);
       const releaseOf = await findQualityProfileReleases(tx, pair, sources);
+      const waiting = new Set(
+        requests
+          .filter((request) => pairKey(request) === pairKey(pair))
+          .map((request) => findSourceInEffect(sources, request))
+          .filter(
+            (source) =>
+              source?.kind === 'quality-profile' &&
+              !toResolvedSource(source, releaseOf(source)),
+          ),
+      );
 
-      for (const request of requests) {
-        if (pairKey(request) !== pairKey(pair)) continue;
-
-        const source = findSourceInEffect(sources, request);
-        const isWaiting =
-          source?.kind === 'quality-profile' &&
-          !toResolvedSource(source, releaseOf(source));
-        if (isWaiting) {
-          await this.jobs.enqueue(
-            tx,
-            'requests.selectRelease',
-            qualityProfileTargetOf(source),
-          );
-        }
+      for (const source of waiting) {
+        await this.jobs.enqueue(
+          tx,
+          'requests.selectRelease',
+          qualityProfileTargetOf(source),
+        );
       }
     }
   }
@@ -450,19 +453,6 @@ export class RequestsService implements OnModuleInit {
     );
   }
 
-  /** The pairs of requests, each once: for telling the users of the requests that something of theirs changed */
-  async findPairsOfRequests(em: EntityManager, ids: string[]): Promise<Pair[]> {
-    if (!ids.length) return [];
-
-    const requests = await em.find(
-      MediaRequest,
-      { id: { $in: ids } },
-      { fields: ['userId', 'mediaType', 'tmdbId'] },
-    );
-
-    return uniquePairs(requests.map(pairOf));
-  }
-
   /**
    * The ids of the active ones among the requests given, in user, title and
    * episode order: for the sweep of the fulfilment, which has the active
@@ -498,17 +488,15 @@ export class RequestsService implements OnModuleInit {
     );
 
     return requests
-      .filter((request) => {
-        const source = findSourceInEffect(
-          sourcesByPairKey.get(pairKey(request)) ?? [],
-          request,
-        );
-
-        return isActive({
-          approved: request.approved,
-          source: source && toResolvedSource(source, releaseOf(source)),
-        });
-      })
+      .filter((request) =>
+        isActive(
+          withSource(
+            request,
+            sourcesByPairKey.get(pairKey(request)) ?? [],
+            releaseOf,
+          ),
+        ),
+      )
       .map((request) => request.id);
   }
 
@@ -538,7 +526,9 @@ export class RequestsService implements OnModuleInit {
         rule: { keepWatchedHours: rule?.keepWatchedHours ?? null },
         source: source && toRequestSourceDto(source, releaseOf(source)),
       },
-      requests: withSources(requests, sources, releaseOf),
+      requests: requests.map((request) =>
+        withSource(request, sources, releaseOf),
+      ),
     };
   }
 
@@ -583,14 +573,13 @@ export class RequestsService implements OnModuleInit {
           ...toRequestSourceDto(source, releaseOf(source)),
         })),
       },
-      requests: withSources(requests, sources, releaseOf),
+      requests: requests.map((request) =>
+        withSource(request, sources, releaseOf),
+      ),
     };
   }
 
-  async createMovieRequest(
-    userId: string,
-    tmdbId: string,
-  ): Promise<MediaRequestDto> {
+  async createMovieRequest(userId: string, tmdbId: string): Promise<void> {
     await this.assertMovieExists(tmdbId);
     const pair = { userId, mediaType: MediaType.Movie, tmdbId };
 
@@ -598,12 +587,6 @@ export class RequestsService implements OnModuleInit {
       await this.insertRequests(tx, pair, [{ season: 0, episode: 0 }]);
       await this.reconcileRequests(tx, pair);
     });
-
-    const {
-      requests: [request],
-    } = await this.readRequestDtos(pair);
-
-    return request;
   }
 
   /**
@@ -634,7 +617,7 @@ export class RequestsService implements OnModuleInit {
     episodes: EpisodeRefDto[];
     requested: boolean;
     pinned?: boolean;
-  }): Promise<MediaRequestDto[]> {
+  }): Promise<void> {
     const { userId, tmdbId, episodes, requested, pinned } = options;
     const pair = { userId, mediaType: MediaType.Series, tmdbId };
 
@@ -649,31 +632,27 @@ export class RequestsService implements OnModuleInit {
       );
     }
 
-    if (episodes.length) {
-      const ofEpisodes = {
-        ...pair,
-        $or: episodes.map(({ season, episode }) => ({ season, episode })),
-      };
-      await transactional(this.em, async (tx) => {
-        if (requested) {
-          await this.insertRequests(tx, pair, episodes);
-          if (pinned !== undefined) {
-            await tx.nativeUpdate(
-              MediaRequest,
-              { ...ofEpisodes, pinned: !pinned },
-              { pinned, updatedAt: new Date() },
-            );
-          }
-          await this.reconcileRequests(tx, pair);
-        } else {
-          await this.deleteWhere(tx, ofEpisodes);
+    if (!episodes.length) return;
+
+    const ofEpisodes = {
+      ...pair,
+      $or: episodes.map(({ season, episode }) => ({ season, episode })),
+    };
+    await transactional(this.em, async (tx) => {
+      if (requested) {
+        await this.insertRequests(tx, pair, episodes);
+        if (pinned !== undefined) {
+          await tx.nativeUpdate(
+            MediaRequest,
+            { ...ofEpisodes, pinned: !pinned },
+            { pinned, updatedAt: new Date() },
+          );
         }
-      });
-    }
-
-    const { requests } = await this.readRequestDtos(pair);
-
-    return requests;
+        await this.reconcileRequests(tx, pair);
+      } else {
+        await this.deleteWhere(tx, ofEpisodes);
+      }
+    });
   }
 
   /**
@@ -693,7 +672,9 @@ export class RequestsService implements OnModuleInit {
       );
     }
     if (upcomingQualityProfileId !== null) {
-      await this.indexersService.getQualityProfile(upcomingQualityProfileId);
+      await this.qualityProfilesService.getQualityProfile(
+        upcomingQualityProfileId,
+      );
     }
 
     const series = isSeries
@@ -709,9 +690,16 @@ export class RequestsService implements OnModuleInit {
         mediaType,
         tmdbId,
       });
-      const keepsMarker =
-        upcomingQualityProfileId !== null &&
-        current?.upcomingQualityProfileId != null;
+      const hasMarker = current?.upcomingQualityProfileId != null;
+      const marker =
+        upcomingQualityProfileId === null
+          ? null
+          : hasMarker
+            ? {
+                season: current.upcomingAfterSeason,
+                episode: current.upcomingAfterEpisode,
+              }
+            : (lastEpisode ?? { season: 0, episode: 0 });
 
       await this.writeRule(tx, {
         userId,
@@ -721,18 +709,8 @@ export class RequestsService implements OnModuleInit {
         keepWatched,
         keepWatchedHours,
         upcomingQualityProfileId,
-        upcomingAfterSeason:
-          upcomingQualityProfileId === null
-            ? null
-            : keepsMarker
-              ? current.upcomingAfterSeason
-              : (lastEpisode?.season ?? 0),
-        upcomingAfterEpisode:
-          upcomingQualityProfileId === null
-            ? null
-            : keepsMarker
-              ? current.upcomingAfterEpisode
-              : (lastEpisode?.episode ?? 0),
+        upcomingAfterSeason: marker?.season ?? null,
+        upcomingAfterEpisode: marker?.episode ?? null,
       });
       await this.reconcileRequests(tx, pair);
     });
@@ -804,7 +782,7 @@ export class RequestsService implements OnModuleInit {
     await tx.nativeDelete(RequestSource, ofQualityProfile);
     await this.clearUpcomingQualityProfile(tx, qualityProfileId);
 
-    for (const pair of uniquePairs(sources.map(pairOf))) {
+    for (const pair of uniquePairs(sources)) {
       await this.reconcileRequests(tx, pair);
       const requests = await tx.find(MediaRequest, pair, { fields: ['id'] });
       await this.reconcileBindingsLater(
@@ -989,7 +967,7 @@ export class RequestsService implements OnModuleInit {
     const ids = requests.map((request) => request.id);
     await tx.nativeDelete(MediaRequest, { id: { $in: ids } });
     await this.reconcileBindingsLater(tx, ids);
-    for (const pair of uniquePairs(requests.map(pairOf))) {
+    for (const pair of uniquePairs(requests)) {
       await this.reconcileRequests(tx, pair);
     }
 

@@ -7,7 +7,6 @@ import {
 } from '@nestjs/common';
 import { Dirent, promises as fs } from 'fs';
 import * as path from 'path';
-import { MediaType } from '../common/common.dto.js';
 import { Transaction, transactional } from '../common/transaction.utils.js';
 import { isSubtitleFile } from '../common/file-name.utils.js';
 import { JobPayloads } from '../jobs/job-types.js';
@@ -248,52 +247,32 @@ export class DeletionService implements OnModuleInit {
       .map((entry) => path.join(directory, entry.name));
   }
 
-  /**
-   * The cleanup of every title that has managed files, a job per title, or
-   * with dryRun the files those jobs would delete, looked at now
-   */
-  async cleanUpLibrary(dryRun = false): Promise<MediaFile[]> {
-    const titles: JobPayloads['library.cleanUpTitle'][] = [];
-    for (const mediaType of [MediaType.Movie, MediaType.Series]) {
-      for (const tmdbId of await this.libraryService.findTitlesWithManagedFiles(
-        mediaType,
-      )) {
-        titles.push({ mediaType, tmdbId });
-      }
-    }
-
-    if (dryRun) {
-      const unheld: MediaFile[] = [];
-      for (const title of titles) {
-        unheld.push(...(await this.cleanUpTitle(title, true)));
-      }
-      return unheld;
-    }
+  /** The cleanup of every title that has managed files that no request holds, a job per title */
+  async cleanUpLibrary(): Promise<void> {
+    const titles =
+      await this.libraryService.findTitlesWithManagedFilesNotHeld();
 
     await transactional(this.em, async (tx) => {
       for (const title of titles) {
         await this.jobs.enqueue(tx, 'library.cleanUpTitle', title);
       }
     });
-    return [];
   }
 
   /**
-   * Deletes the managed files of a title that no request holds, or with
-   * dryRun only tells which they are. A file that cannot be deleted is left
-   * for the next cleanup.
+   * Deletes the managed files of a title that no request holds. A file that
+   * cannot be deleted is left for the next cleanup.
    */
-  private async cleanUpTitle(
-    { mediaType, tmdbId }: JobPayloads['library.cleanUpTitle'],
-    dryRun = false,
-  ): Promise<MediaFile[]> {
+  private async cleanUpTitle({
+    mediaType,
+    tmdbId,
+  }: JobPayloads['library.cleanUpTitle']): Promise<void> {
     const unheld = await this.em.find(MediaFile, {
       mediaType,
       tmdbId,
       managed: true,
       unheldSince: { $ne: null },
     });
-    if (dryRun) return unheld;
 
     let failed = 0;
     for (const file of unheld) {
@@ -315,7 +294,6 @@ export class DeletionService implements OnModuleInit {
     if (failed) {
       throw new Error(`${failed} of ${unheld.length} files were not deleted`);
     }
-    return unheld;
   }
 
   /**

@@ -15,6 +15,7 @@ import {
   createLibraryFixture,
   INFO_HASH,
   LibraryFixture,
+  MOVIE_ID,
   TMDB_ID,
 } from '../../test/library-fixture.js';
 import { MediaType } from '../common/common.dto.js';
@@ -46,7 +47,10 @@ describe('DeletionService', () => {
 
       const library = {
         getSettings: async () => ({ cleanup }),
-        findTitlesWithManagedFiles: async () => ['1', '2'],
+        findTitlesWithManagedFilesNotHeld: async () => [
+          { mediaType: MediaType.Movie, tmdbId: '1' },
+          { mediaType: MediaType.Series, tmdbId: '2' },
+        ],
       };
       const events = new EventsService();
       deletionService = new DeletionService(
@@ -71,8 +75,6 @@ describe('DeletionService', () => {
 
       expect(await queued()).toEqual([
         ['library.cleanUpTitle', { mediaType: MediaType.Movie, tmdbId: '1' }],
-        ['library.cleanUpTitle', { mediaType: MediaType.Movie, tmdbId: '2' }],
-        ['library.cleanUpTitle', { mediaType: MediaType.Series, tmdbId: '1' }],
         ['library.cleanUpTitle', { mediaType: MediaType.Series, tmdbId: '2' }],
       ]);
     });
@@ -90,6 +92,8 @@ describe('DeletionService', () => {
     let write: LibraryFixture['write'];
     let indexed: LibraryFixture['indexed'];
     let importEpisode: LibraryFixture['importEpisode'];
+    let importMovie: LibraryFixture['importMovie'];
+    let libraryService: LibraryFixture['libraryService'];
     let scanSeries: LibraryFixture['scanSeries'];
     let saveFoldersAround: LibraryFixture['saveFoldersAround'];
     let hold: LibraryFixture['hold'];
@@ -112,6 +116,8 @@ describe('DeletionService', () => {
         write,
         indexed,
         importEpisode,
+        importMovie,
+        libraryService,
         scanSeries,
         saveFoldersAround,
         hold,
@@ -119,6 +125,34 @@ describe('DeletionService', () => {
     });
 
     afterEach(() => fixture.close());
+
+    describe('the cleanup', () => {
+      it('is of the managed files that no request holds, a job per title of them', async () => {
+        const held = await importEpisode(write('downloads/S01E01.mkv'), [1]);
+        await hold(await idOf(held));
+        write(
+          'tv/Test Show (2020) [tmdbid-100]/Season 2/Test Show - S02E01.mkv',
+        );
+        await scanSeries();
+        const unheld = await importMovie(
+          write('downloads/Test.Movie.2021.mkv'),
+        );
+
+        expect(
+          (await request(() => libraryService.findManagedFilesNotHeld())).map(
+            (file) => file.path,
+          ),
+        ).toEqual([unheld]);
+
+        await request(() => deletion.cleanUpLibrary());
+        // The series has a held file and an external one, and gets no job
+        expect(
+          jobs.enqueue.mock.calls
+            .filter(([, type]) => type === 'library.cleanUpTitle')
+            .map(([, , payload]) => payload),
+        ).toEqual([{ mediaType: MediaType.Movie, tmdbId: MOVIE_ID }]);
+      });
+    });
 
     describe('deleting a managed file', () => {
       const deleteFile = (id: string) =>

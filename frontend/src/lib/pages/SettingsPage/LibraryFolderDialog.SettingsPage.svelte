@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Container from '$components/Container.svelte';
+	import { errorMessage } from '$lib/utils';
 	import { Check, Trash } from 'radix-icons-svelte';
 	import Button from '../../components/Button/Button.svelte';
 	import ConfirmDialog from '../../components/Dialog/ConfirmDialog.svelte';
@@ -23,8 +24,6 @@
 	const { close } = useComponentStack();
 
 	let error = $state('');
-
-	const errorMessage = (e: any): string => e?.response?.data?.message ?? e?.message ?? String(e);
 
 	const makePrimary = () =>
 		onMakePrimary().then(

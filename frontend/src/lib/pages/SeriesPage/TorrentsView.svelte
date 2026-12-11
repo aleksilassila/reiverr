@@ -24,7 +24,8 @@
 		setSeriesSource
 	} from '$lib/queries/requests.queries';
 	import { confirmQuota, expectedBytes } from '$lib/quota';
-	import { getOnServer, heldFileOf, releaseOf } from '$lib/request-status';
+	import { getOnServer, keptFileOf, releaseOf } from '$lib/request-status';
+	import { errorMessage } from '$lib/utils';
 	import classNames from 'classnames';
 	import { Cross1 } from 'radix-icons-svelte';
 
@@ -68,12 +69,12 @@
 	// A request that has its file keeps it when another torrent is selected for the season
 	let kept = $derived(
 		requestList.flatMap((r) => {
-			const file = heldFileOf(requests?.fulfilments.get(r.id), mediaFiles.data);
 			const selected =
 				requests?.sources.get(episodeKey(r.season, r.episode)) ??
 				requests?.sources.get(episodeKey(r.season, 0));
+			const file = keptFileOf(requests?.fulfilments.get(r.id), mediaFiles.data, selected);
 
-			return file && file.infoHash !== releaseOf(selected)?.infoHash ? [file] : [];
+			return file ? [file] : [];
 		})
 	);
 	let keptTorrent = $derived(kept[0]?.infoHash ? torrents.data?.get(kept[0].infoHash) : undefined);
@@ -96,8 +97,6 @@
 	);
 	// The torrents that have the release already, which selecting downloads nothing anew from
 	let onServer = $derived(getOnServer(torrents.data, mediaFiles.data));
-
-	const errorMessage = (e: any): string => e?.response?.data?.message ?? e?.message ?? String(e);
 
 	/** The requests that would download from the release: the episode's, or those of the season without a torrent of their own that do not keep their file */
 	let affected = $derived(
@@ -122,58 +121,35 @@
 		)
 	);
 
-	async function select(release: ReleaseDto) {
+	/** Clears the error and closes the page when the action is done, else shows the one it fails with. The quota is asked for the bytes first */
+	async function run(action: () => Promise<unknown>, quotaBytes = 0) {
 		error = '';
 
 		try {
-			const bytes =
-				affected.length * expectedBytes(release.size, episode !== undefined, episodesInSeason);
-			if (!(await confirmQuota(bytes))) return;
+			if (!(await confirmQuota(quotaBytes))) return;
 
-			await setSeriesSource(tmdbId, season, episode, { releaseId: release.id });
+			await action();
 			componentStack.close();
 		} catch (e) {
 			error = errorMessage(e);
 		}
 	}
 
-	async function selectFile(file: MediaFileDto) {
-		error = '';
-
-		try {
-			if (!(await confirmQuota(affected.length * file.size))) return;
-
-			await setSeriesSource(tmdbId, season, episode, { mediaFileId: file.id });
-			componentStack.close();
-		} catch (e) {
-			error = errorMessage(e);
-		}
-	}
-
+	const select = (release: ReleaseDto) =>
+		run(
+			() => setSeriesSource(tmdbId, season, episode, { releaseId: release.id }),
+			affected.length * expectedBytes(release.size, episode !== undefined, episodesInSeason)
+		);
+	const selectFile = (file: MediaFileDto) =>
+		run(
+			() => setSeriesSource(tmdbId, season, episode, { mediaFileId: file.id }),
+			affected.length * file.size
+		);
 	/** Nothing is asked of the quota: what the quality profile selects is known when it has */
-	async function selectQualityProfile(qualityProfile: QualityProfileDto) {
-		error = '';
-
-		await setSeriesSource(tmdbId, season, episode, { qualityProfileId: qualityProfile.id })
-			.then(() => componentStack.close())
-			.catch((e) => (error = errorMessage(e)));
-	}
-
-	async function rejectRelease() {
-		error = '';
-
-		await rejectSeriesRelease(tmdbId, season, episode)
-			.then(() => componentStack.close())
-			.catch((e) => (error = errorMessage(e)));
-	}
-
-	async function clear() {
-		error = '';
-
-		await clearSeriesSource(tmdbId, season, episode)
-			.then(() => componentStack.close())
-			.catch((e) => (error = errorMessage(e)));
-	}
+	const selectQualityProfile = (qualityProfile: QualityProfileDto) =>
+		run(() => setSeriesSource(tmdbId, season, episode, { qualityProfileId: qualityProfile.id }));
+	const rejectRelease = () => run(() => rejectSeriesRelease(tmdbId, season, episode));
+	const clear = () => run(() => clearSeriesSource(tmdbId, season, episode));
 </script>
 
 <div class="fixed inset-0 scale-110 z-[-1]">

@@ -9,7 +9,7 @@
 	import ListRow from '$lib/components/ListRow.svelte';
 	import { describeQualityProfile, describeSelection } from '$lib/quality-profile';
 	import { scrollIntoView } from '$lib/selectable';
-	import { formatSize } from '$lib/utils';
+	import { errorMessage, formatSize } from '$lib/utils';
 	import classNames from 'classnames';
 	import { Check, Cross2 } from 'radix-icons-svelte';
 
@@ -77,6 +77,18 @@
 	// The quality profile the requests go by, whose verdicts the torrents show
 	let qualityProfileInEffect = $derived(qualityProfileOf(selection ?? seasonSource));
 	let rejectedInfoHashes = $derived(selection?.qualityProfileRelease?.rejectedInfoHashes ?? []);
+	// The first section that has rows, whose first row takes the focus
+	let firstSection = $derived(
+		selection
+			? 'selected'
+			: otherQualityProfiles.length
+				? 'quality-profiles'
+				: otherFiles.length
+					? 'files'
+					: otherReleases.length
+						? 'releases'
+						: undefined
+	);
 
 	const releaseDetails = (release: ReleaseDto) =>
 		`${release.seeders} seeders · ${release.peers} peers · ${formatSize(release.size)} · ${release.indexer}`;
@@ -118,8 +130,6 @@
 
 		return verdict ? { note: `Accepted by ${qualityProfileInEffect?.name}` } : {};
 	}
-
-	const errorMessage = (e: any): string => e?.response?.data?.message ?? e?.message ?? String(e);
 </script>
 
 {#snippet sourceRow(row: {
@@ -196,7 +206,7 @@
 			details: selectedDetails,
 			selected: true,
 			action: 'Unselect',
-			focusOnMount,
+			focusOnMount: focusOnMount && firstSection === 'selected',
 			onSelect: onClear
 		})}
 	</div>
@@ -225,7 +235,7 @@
 					? describeSelection(qualityProfile, releases.data, target, notAired)
 					: undefined,
 				action: 'Select',
-				focusOnMount: focusOnMount && index === 0 && !selection,
+				focusOnMount: focusOnMount && index === 0 && firstSection === 'quality-profiles',
 				onSelect: () => onSelectQualityProfile(qualityProfile)
 			})}
 		{/each}
@@ -239,7 +249,7 @@
 				title: file.fileName,
 				details: fileDetails(file),
 				action: 'Select',
-				focusOnMount: focusOnMount && index === 0 && !selection && !otherQualityProfiles.length,
+				focusOnMount: focusOnMount && index === 0 && firstSection === 'files',
 				onSelect: () => onSelectFile(file)
 			})}
 		{/each}
@@ -262,12 +272,7 @@
 				details: releaseDetails(release),
 				...verdictNote(release),
 				action: 'Select',
-				focusOnMount:
-					focusOnMount &&
-					index === 0 &&
-					!files.length &&
-					!selection &&
-					!otherQualityProfiles.length,
+				focusOnMount: focusOnMount && index === 0 && firstSection === 'releases',
 				onSelect: () => onSelectRelease(release)
 			})}
 		{/each}

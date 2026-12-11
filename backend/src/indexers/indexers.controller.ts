@@ -25,13 +25,17 @@ import {
   SaveQualityProfileDto,
   VerdictDto,
 } from './quality-profile.dto.js';
+import { QualityProfilesService } from './quality-profiles.service.js';
 import { parseReleaseQuality } from './release-quality.utils.js';
 
 @ApiTags('indexers')
 @Controller('indexers')
 @UseGuards(UserAccessControl)
 export class IndexersController {
-  constructor(private readonly indexersService: IndexersService) {}
+  constructor(
+    private readonly indexersService: IndexersService,
+    private readonly qualityProfilesService: QualityProfilesService,
+  ) {}
 
   @Get()
   @UseGuards(AdminAccessControl)
@@ -54,7 +58,7 @@ export class IndexersController {
   @Get('quality-profiles')
   @ApiOkResponse({ type: [QualityProfileDto] })
   getQualityProfiles(): Promise<QualityProfileDto[]> {
-    return this.indexersService.getQualityProfiles();
+    return this.qualityProfilesService.getQualityProfiles();
   }
 
   @Post('quality-profiles')
@@ -63,7 +67,7 @@ export class IndexersController {
   createQualityProfile(
     @Body() qualityProfile: SaveQualityProfileDto,
   ): Promise<QualityProfileDto> {
-    return this.indexersService.createQualityProfile(qualityProfile);
+    return this.qualityProfilesService.createQualityProfile(qualityProfile);
   }
 
   @Put('quality-profiles/:id')
@@ -73,14 +77,14 @@ export class IndexersController {
     @Param('id') id: string,
     @Body() qualityProfile: SaveQualityProfileDto,
   ): Promise<QualityProfileDto> {
-    return this.indexersService.updateQualityProfile(id, qualityProfile);
+    return this.qualityProfilesService.updateQualityProfile(id, qualityProfile);
   }
 
   @Delete('quality-profiles/:id')
   @UseGuards(AdminAccessControl)
   @ApiOkResponse()
   deleteQualityProfile(@Param('id') id: string): Promise<void> {
-    return this.indexersService.deleteQualityProfile(id);
+    return this.qualityProfilesService.deleteQualityProfile(id);
   }
 
   @Get('search/series/:tmdbId')
@@ -97,16 +101,19 @@ export class IndexersController {
     @Query('season', ParseIntPipe) season: number,
     @Query('episode', new ParseIntPipe({ optional: true })) episode?: number,
   ): Promise<ReleaseDto[]> {
+    const target: Target = {
+      mediaType: MediaType.Series,
+      tmdbId,
+      season,
+      episode: episode ?? 0,
+    };
     const releases = await this.indexersService.searchSeriesReleases(
       tmdbId,
       season,
-      episode,
+      target.episode,
     );
 
-    return this.describeReleases(
-      { mediaType: MediaType.Series, tmdbId, season, episode: episode ?? 0 },
-      releases,
-    );
+    return this.describeReleases(target, releases);
   }
 
   @Get('search/movies/:tmdbId')
@@ -127,7 +134,10 @@ export class IndexersController {
     target: Target,
     releases: Release[],
   ): Promise<ReleaseDto[]> {
-    const verdicts = await this.indexersService.judgeReleases(target, releases);
+    const verdicts = await this.qualityProfilesService.judgeReleases(
+      target,
+      releases,
+    );
 
     return releases.map((release) =>
       toReleaseDto(release, verdicts.get(release.id)),

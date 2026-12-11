@@ -3,6 +3,7 @@ import { findNextEpisode } from '../user-data/next-episode.js';
 import type { PlayState } from '../user-data/play-state.entity.js';
 import type { RequestRule } from './request-rule.entity.js';
 import type { RequestSource } from './request-source.entity.js';
+import { findSourceInEffect } from './requests.utils.js';
 
 const HOUR = 60 * 60 * 1000;
 
@@ -32,7 +33,7 @@ export type EpisodeRuleEffect = EpisodeRefDto & { effect: RuleEffect };
  * that precede the next one, so of watched episodes only, and leave the ones
  * watched within `keepWatchedHours`.
  *
- * @param episodes of the title in watch order; a movie is the one episode 0 of season 0
+ * @param options.episodeRefs of the title in watch order; a movie is the one episode 0 of season 0
  */
 export function getRuleEffects(options: {
   rule: Pick<RequestRule, 'keepNext' | 'keepWatched' | 'keepWatchedHours'>;
@@ -45,9 +46,6 @@ export function getRuleEffects(options: {
   const { keepNext, keepWatched, keepWatchedHours } = rule;
   const playStatesByEpisodeKey = new Map(
     playStates.map((state) => [toEpisodeKey(state), state]),
-  );
-  const sourcesByEpisodeKey = new Map(
-    sources.map((source) => [toEpisodeKey(source), source]),
   );
   const watchedAtOf = (episodeRef: EpisodeRefDto) => {
     const playState = playStatesByEpisodeKey.get(toEpisodeKey(episodeRef));
@@ -81,15 +79,10 @@ export function getRuleEffects(options: {
       next,
       next + keepNext,
     )) {
-      const episodeKey = toEpisodeKey({ season, episode });
-      const seasonKey = toEpisodeKey({ season, episode: 0 });
-
       const isWatched =
-        playStatesByEpisodeKey.get(episodeKey)?.watched ?? false;
-      const source =
-        sourcesByEpisodeKey.get(episodeKey) ??
-        sourcesByEpisodeKey.get(seasonKey);
-      if (!isWatched && source) {
+        playStatesByEpisodeKey.get(toEpisodeKey({ season, episode }))
+          ?.watched ?? false;
+      if (!isWatched && findSourceInEffect(sources, { season, episode })) {
         effects.push({ season, episode, effect: RuleEffect.Requested });
       }
     }

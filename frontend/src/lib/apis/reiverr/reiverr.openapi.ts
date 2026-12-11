@@ -2508,7 +2508,7 @@ export class Api<
      * @request PUT:/api/me/requests/movies/{tmdbId}
      */
     createMovieRequest: (tmdbId: string, params: RequestParams = {}) =>
-      this.request<MediaRequestDto, any>({
+      this.request<SuccessResponseDto, any>({
         path: `/api/me/requests/movies/${tmdbId}`,
         method: "PUT",
         format: "json",
@@ -2591,6 +2591,21 @@ export class Api<
      * No description
      *
      * @tags requests
+     * @name RejectMovieRelease
+     * @request POST:/api/me/requests/movies/{tmdbId}/source/reject-release
+     */
+    rejectMovieRelease: (tmdbId: string, params: RequestParams = {}) =>
+      this.request<SuccessResponseDto, any>({
+        path: `/api/me/requests/movies/${tmdbId}/source/reject-release`,
+        method: "POST",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags requests
      * @name GetSeriesRequests
      * @request GET:/api/me/requests/series/{tmdbId}
      */
@@ -2614,7 +2629,7 @@ export class Api<
       data: UpdateSeriesRequestsDto,
       params: RequestParams = {},
     ) =>
-      this.request<MediaRequestDto[], any>({
+      this.request<SuccessResponseDto, any>({
         path: `/api/me/requests/series/${tmdbId}`,
         method: "PUT",
         body: data,
@@ -2689,6 +2704,25 @@ export class Api<
      * No description
      *
      * @tags requests
+     * @name RejectSeasonRelease
+     * @request POST:/api/me/requests/series/{tmdbId}/sources/seasons/{season}/reject-release
+     */
+    rejectSeasonRelease: (
+      tmdbId: string,
+      season: number,
+      params: RequestParams = {},
+    ) =>
+      this.request<SuccessResponseDto, any>({
+        path: `/api/me/requests/series/${tmdbId}/sources/seasons/${season}/reject-release`,
+        method: "POST",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags requests
      * @name SetEpisodeSource
      * @request PUT:/api/me/requests/series/{tmdbId}/sources/seasons/{season}/episodes/{episode}
      */
@@ -2724,40 +2758,6 @@ export class Api<
       this.request<SuccessResponseDto, any>({
         path: `/api/me/requests/series/${tmdbId}/sources/seasons/${season}/episodes/${episode}`,
         method: "DELETE",
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags requests
-     * @name RejectMovieRelease
-     * @request POST:/api/me/requests/movies/{tmdbId}/source/reject-release
-     */
-    rejectMovieRelease: (tmdbId: string, params: RequestParams = {}) =>
-      this.request<SuccessResponseDto, any>({
-        path: `/api/me/requests/movies/${tmdbId}/source/reject-release`,
-        method: "POST",
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags requests
-     * @name RejectSeasonRelease
-     * @request POST:/api/me/requests/series/{tmdbId}/sources/seasons/{season}/reject-release
-     */
-    rejectSeasonRelease: (
-      tmdbId: string,
-      season: number,
-      params: RequestParams = {},
-    ) =>
-      this.request<SuccessResponseDto, any>({
-        path: `/api/me/requests/series/${tmdbId}/sources/seasons/${season}/reject-release`,
-        method: "POST",
         format: "json",
         ...params,
       }),

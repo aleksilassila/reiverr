@@ -20,6 +20,7 @@ import { TorrentItem } from '../downloads/torrent-item.entity.js';
 import { TorrentRuntime } from '../downloads/torrent-runtime.js';
 import { EventsService } from '../events/events.service.js';
 import { IndexersService, Release } from '../indexers/indexers.service.js';
+import { QualityProfilesService } from '../indexers/quality-profiles.service.js';
 import { Job, JobStatus } from '../jobs/job.entity.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { DeletionService } from '../library/deletion.service.js';
@@ -223,7 +224,7 @@ async function createHub() {
   const requests = new RequestsService(
     orm.em,
     metadata as unknown as MetadataService,
-    indexers as unknown as IndexersService,
+    indexers as unknown as QualityProfilesService,
     jobs,
     events,
   );
@@ -231,6 +232,7 @@ async function createHub() {
     orm.em,
     metadata as unknown as MetadataService,
     indexers as unknown as IndexersService,
+    indexers as unknown as QualityProfilesService,
     requests,
   );
   const users = new UsersService(
@@ -1196,8 +1198,8 @@ describe('FulfilmentService', () => {
       cleanupAt: expect.any(Date),
     });
     expect(
-      (await request(() => hub.deletion.cleanUpLibrary(true))).map((file) =>
-        path.relative(dirs.movies, file.path),
+      (await request(() => hub.libraryService.findManagedFilesNotHeld())).map(
+        (file) => path.relative(dirs.movies, file.path),
       ),
     ).toEqual([movieFile(MOVIE)]);
     await request(() => hub.deletion.cleanUpLibrary());

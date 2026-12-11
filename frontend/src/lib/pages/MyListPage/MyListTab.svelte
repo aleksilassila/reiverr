@@ -4,7 +4,7 @@
 	import FloatingHeader from '$lib/components/FloatingHeader.svelte';
 	import Pill from '$lib/components/Pill.svelte';
 	import QuickNav from '$lib/components/QuickNav.svelte';
-	import { LETTERS, type Letter } from '$lib/utils';
+	import { errorMessage, LETTERS, type Letter } from '$lib/utils';
 	import TitleText from '$lib/components/TitleText.svelte';
 	import {
 		catalogQueries,
@@ -83,8 +83,6 @@
 	);
 
 	let items = $derived(titles.data ?? []);
-
-	const errorMessage = (e: any): string => e?.response?.data?.message ?? e?.message ?? String(e);
 
 	// Selecting the category that is shown shows both again
 	function filter(selected: Category) {

@@ -17,7 +17,7 @@
 	import { loadMore, usePageInfiniteQuery, usePageQuery } from '$lib/queries/page-query';
 	import { storageQueries } from '$lib/queries/storage.queries';
 	import { scrollIntoView } from '$lib/selectable';
-	import { formatSize, LETTERS, type Letter } from '$lib/utils';
+	import { errorMessage, formatSize, LETTERS, type Letter } from '$lib/utils';
 	import classNames from 'classnames';
 	import { ArrowDown, ArrowUp } from 'radix-icons-svelte';
 
@@ -72,8 +72,6 @@
 	let titleList = $derived(titles.data ?? []);
 	let listed = $derived(requestedOnly ? 'requested' : 'on disk');
 	let error = $derived(downloads.error ?? titles.error);
-
-	const errorMessage = (e: any): string => e?.response?.data?.message ?? e?.message ?? String(e);
 
 	// Selecting the type that is shown shows both again
 	function filter(selected: MediaType) {

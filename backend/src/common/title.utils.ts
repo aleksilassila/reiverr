@@ -35,3 +35,19 @@ export const titleNamesOf = (names: string[], date?: string): TitleNames => ({
   titles: names.filter(Boolean).map(normalizeTitle),
   year: yearOf(date),
 });
+
+/** The names of a movie, from its TMDB document */
+export const titleNamesOfMovie = (movie: {
+  title?: string;
+  original_title?: string;
+  release_date?: string;
+}): TitleNames =>
+  titleNamesOf([movie.title, movie.original_title], movie.release_date);
+
+/** The names of a series, from its TMDB document */
+export const titleNamesOfSeries = (series: {
+  name?: string;
+  original_name?: string;
+  first_air_date?: string;
+}): TitleNames =>
+  titleNamesOf([series.name, series.original_name], series.first_air_date);

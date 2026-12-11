@@ -25,7 +25,7 @@
 		unmanageLibraryEntries
 	} from '$lib/queries/server.queries';
 	import { scrollIntoView, Selectable } from '$lib/selectable';
-	import { formatSize, useInteractionObserver } from '$lib/utils';
+	import { errorMessage, formatSize, useInteractionObserver } from '$lib/utils';
 	import classNames from 'classnames';
 	import { Archive, Bookmark, ChevronDown, Cross2, Reload, Trash } from 'radix-icons-svelte';
 	import { tick } from 'svelte';
@@ -67,7 +67,6 @@
 	let isScanning = $state(false);
 	const header = new Selectable();
 
-	const errorMessage = (e: any): string => e?.response?.data?.message ?? e?.message ?? String(e);
 	const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 	// The primary folder first, as the server orders them
 	const folderPaths = (folders: Record<string, LibraryFolderDto>) => [

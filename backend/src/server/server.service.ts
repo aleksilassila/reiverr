@@ -102,9 +102,9 @@ export class ServerService {
     });
   }
 
-  /** A dry run of the cleanup of unretained files */
+  /** What the cleanup would delete now */
   async previewCleanup(): Promise<CleanupPreviewDto> {
-    const files = await this.deletionService.cleanUpLibrary(true);
+    const files = await this.libraryService.findManagedFilesNotHeld();
 
     return {
       files: files.length,

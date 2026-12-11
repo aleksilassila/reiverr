@@ -8,6 +8,7 @@ import {
 } from '../common/common.dto.js';
 import { EventsService } from '../events/events.service.js';
 import { IndexersService, Release } from '../indexers/indexers.service.js';
+import { QualityProfilesService } from '../indexers/quality-profiles.service.js';
 import { Job, JobStatus } from '../jobs/job.entity.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { MetadataService } from '../metadata/metadata.service.js';
@@ -283,7 +284,7 @@ describe('ReleaseSelectionService', () => {
     requests = new RequestsService(
       orm.em,
       metadata as unknown as MetadataService,
-      indexers as unknown as IndexersService,
+      indexers as unknown as QualityProfilesService,
       jobs,
       events,
     );
@@ -291,6 +292,7 @@ describe('ReleaseSelectionService', () => {
       orm.em,
       metadata as unknown as MetadataService,
       indexers as unknown as IndexersService,
+      indexers as unknown as QualityProfilesService,
       requests,
     );
     releaseSelection = new ReleaseSelectionService(
@@ -298,6 +300,7 @@ describe('ReleaseSelectionService', () => {
       jobs,
       requests,
       indexers as unknown as IndexersService,
+      indexers as unknown as QualityProfilesService,
       new ServerLogService(orm.em, new SettingsService(orm.em)),
       events,
     );

@@ -19,8 +19,6 @@ import { LibraryService } from '../library/library.service.js';
 import { countEpisodes } from '../library/library.utils.js';
 import { MediaFile } from '../library/media-file.entity.js';
 import { MetadataService } from '../metadata/metadata.service.js';
-import { RequestBinding } from '../requests/request-binding.entity.js';
-import { MediaRequest } from '../requests/request.entity.js';
 import { TitleState } from '../user-data/title-state.entity.js';
 import {
   CatalogDownloadDto,
@@ -305,23 +303,15 @@ export class CatalogService {
 
   /** The ids of the torrent items that the requests of the user wait for */
   private async findWaitedTorrentItems(userId: string): Promise<Set<string>> {
-    const requests = await this.em.find(
-      MediaRequest,
-      { userId },
-      { fields: ['id'] },
-    );
-    if (!requests.length) return new Set();
-
-    const bindings = await this.em.find(
-      RequestBinding,
-      {
-        requestId: { $in: requests.map((request) => request.id) },
-        torrentItemId: { $ne: null },
-      },
-      { fields: ['torrentItemId'] },
+    const bindings: { torrentItemId: string }[] = await this.em.execute(
+      `select b.torrent_item_id as torrentItemId
+       from request_binding b
+       join request r on r.id = b.request_id
+       where r.user_id = ? and b.torrent_item_id is not null`,
+      [userId],
     );
 
-    return new Set(bindings.flatMap((binding) => binding.torrentItemId ?? []));
+    return new Set(bindings.map((binding) => binding.torrentItemId));
   }
 
   /**

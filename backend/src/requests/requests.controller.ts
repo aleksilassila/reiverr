@@ -4,8 +4,10 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Param,
   ParseIntPipe,
+  Post,
   Put,
   UseGuards,
 } from '@nestjs/common';
@@ -13,8 +15,8 @@ import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { GetAuthUser, UserAccessControl } from '../auth/auth.guard.js';
 import { MediaType, SuccessResponseDto } from '../common/common.dto.js';
 import { User } from '../users/user.entity.js';
+import { ReleaseSelectionService } from './release-selection.service.js';
 import {
-  MediaRequestDto,
   MovieRequestRuleDto,
   MovieRequestsDto,
   RequestRuleDto,
@@ -36,7 +38,8 @@ const isLimit = (value: unknown) =>
 /**
  * The requests of the user of the session: the documents of the title
  * pages, their requests with how each is fulfilled, and what the user does
- * to their requests, rules and sources
+ * to their requests, rules and sources, and to what their quality profiles
+ * selected
  */
 @ApiTags('requests')
 @Controller('me/requests')
@@ -45,6 +48,7 @@ export class RequestsController {
   constructor(
     private readonly requestsService: RequestsService,
     private readonly requestSourcesService: RequestSourcesService,
+    private readonly releaseSelectionService: ReleaseSelectionService,
     private readonly statusService: StatusService,
   ) {}
 
@@ -62,12 +66,14 @@ export class RequestsController {
   }
 
   @Put('movies/:tmdbId')
-  @ApiOkResponse({ type: MediaRequestDto })
+  @ApiOkResponse({ type: SuccessResponseDto })
   async createMovieRequest(
     @GetAuthUser() user: User,
     @Param('tmdbId') tmdbId: string,
-  ): Promise<MediaRequestDto> {
-    return this.requestsService.createMovieRequest(user.id, tmdbId);
+  ): Promise<SuccessResponseDto> {
+    await this.requestsService.createMovieRequest(user.id, tmdbId);
+
+    return { success: true };
   }
 
   @Delete('movies/:tmdbId')
@@ -143,6 +149,24 @@ export class RequestsController {
     return { success };
   }
 
+  @Post('movies/:tmdbId/source/reject-release')
+  @HttpCode(200)
+  @ApiOkResponse({
+    type: SuccessResponseDto,
+    description:
+      'Rejects the release that the quality profile of the user selected for the movie, for everyone who has the quality profile there: the quality profile selects another release',
+  })
+  async rejectMovieRelease(
+    @GetAuthUser() user: User,
+    @Param('tmdbId') tmdbId: string,
+  ): Promise<SuccessResponseDto> {
+    await this.releaseSelectionService.rejectRelease(
+      movieTarget(user.id, tmdbId),
+    );
+
+    return { success: true };
+  }
+
   @Get('series/:tmdbId')
   @ApiOkResponse({
     type: SeriesRequestsDto,
@@ -157,12 +181,12 @@ export class RequestsController {
   }
 
   @Put('series/:tmdbId')
-  @ApiOkResponse({ type: [MediaRequestDto] })
+  @ApiOkResponse({ type: SuccessResponseDto })
   async setSeriesRequests(
     @GetAuthUser() user: User,
     @Param('tmdbId') tmdbId: string,
     @Body() body: UpdateSeriesRequestsDto,
-  ): Promise<MediaRequestDto[]> {
+  ): Promise<SuccessResponseDto> {
     const isValid =
       typeof body?.requested === 'boolean' &&
       Array.isArray(body.episodes) &&
@@ -177,13 +201,15 @@ export class RequestsController {
       );
     }
 
-    return this.requestsService.setEpisodeRequests({
+    await this.requestsService.setEpisodeRequests({
       userId: user.id,
       tmdbId,
       episodes: body.episodes,
       requested: body.requested,
       pinned: body.pinned,
     });
+
+    return { success: true };
   }
 
   @Put('series/:tmdbId/rule')
@@ -253,6 +279,25 @@ export class RequestsController {
     return { success };
   }
 
+  @Post('series/:tmdbId/sources/seasons/:season/reject-release')
+  @HttpCode(200)
+  @ApiOkResponse({
+    type: SuccessResponseDto,
+    description:
+      'Rejects the season pack that the quality profile of the user selected for the season, for everyone who has the quality profile there: the quality profile selects another release',
+  })
+  async rejectSeasonRelease(
+    @GetAuthUser() user: User,
+    @Param('tmdbId') tmdbId: string,
+    @Param('season', ParseIntPipe) season: number,
+  ): Promise<SuccessResponseDto> {
+    await this.releaseSelectionService.rejectRelease(
+      seriesTarget(user.id, tmdbId, season, 0),
+    );
+
+    return { success: true };
+  }
+
   @Put('series/:tmdbId/sources/seasons/:season/episodes/:episode')
   @ApiOkResponse({
     type: SuccessResponseDto,
@@ -293,6 +338,29 @@ export class RequestsController {
     );
 
     return { success };
+  }
+
+  @Post(
+    'series/:tmdbId/sources/seasons/:season/episodes/:episode/reject-release',
+  )
+  @HttpCode(200)
+  @ApiOkResponse({
+    type: SuccessResponseDto,
+    description:
+      'Rejects the release that the quality profile of the user selected for the episode, for everyone who has the quality profile there: the quality profile selects another release',
+  })
+  async rejectEpisodeRelease(
+    @GetAuthUser() user: User,
+    @Param('tmdbId') tmdbId: string,
+    @Param('season', ParseIntPipe) season: number,
+    @Param('episode', ParseIntPipe) episode: number,
+  ): Promise<SuccessResponseDto> {
+    if (episode < 1) throw new BadRequestException('Invalid episode');
+    await this.releaseSelectionService.rejectRelease(
+      seriesTarget(user.id, tmdbId, season, episode),
+    );
+
+    return { success: true };
   }
 
   /** Selects the one source the body names for the target */

@@ -4,11 +4,12 @@ import { MetadataModule } from '../metadata/metadata.module.js';
 import { SettingsModule } from '../settings/settings.module.js';
 import { IndexersController } from './indexers.controller.js';
 import { IndexersService } from './indexers.service.js';
+import { QualityProfilesService } from './quality-profiles.service.js';
 
 @Module({
   imports: [SettingsModule, MetadataModule, JobsModule],
   controllers: [IndexersController],
-  providers: [IndexersService],
-  exports: [IndexersService],
+  providers: [IndexersService, QualityProfilesService],
+  exports: [IndexersService, QualityProfilesService],
 })
 export class IndexersModule {}

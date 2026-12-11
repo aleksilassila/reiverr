@@ -4,7 +4,6 @@ import { MediaType, Pair, targetOf } from '../common/common.dto.js';
 import { parseEpisodeNumbers } from '../common/file-name.utils.js';
 import { Transaction, transactional } from '../common/transaction.utils.js';
 import { DownloadsService } from '../downloads/downloads.service.js';
-import type { TorrentItem } from '../downloads/torrent-item.entity.js';
 import { EventsService } from '../events/events.service.js';
 import { JobPayloads } from '../jobs/job-types.js';
 import { JobsService } from '../jobs/jobs.service.js';
@@ -16,9 +15,9 @@ import { coversMedia } from '../library/library.utils.js';
 import type { MediaFile } from '../library/media-file.entity.js';
 import { MetadataService } from '../metadata/metadata.service.js';
 import { FulfilmentError, RequestBinding } from './request-binding.entity.js';
-import { expectedBytes, findHeldFileIds } from './request-binding.utils.js';
-import { RequestsService } from './requests.service.js';
-import { isActive, pairOf } from './requests.utils.js';
+import { expectedBytes } from './request-binding.utils.js';
+import { RequestsService, RequestWithSource } from './requests.service.js';
+import { isActive, pairOf, ResolvedSource } from './requests.utils.js';
 import { StorageService } from './storage.service.js';
 
 /** What a binding is to say, in the columns that change */
@@ -235,11 +234,12 @@ export class FulfilmentService implements OnModuleInit {
    * Brings the binding of a request in line with the request and its source.
    *
    * 1. Clear binding if request does not exist
-   * 2. Clear torrent if request is not active
-   * 3. If requests a file
-   *      - record error and clear binding if file does not exist
+   * 2. Release the torrent item if request is not active
+   * 3. If requests a file (`bindFileSource`)
+   *      - record error and clear binding if file is not in the library or
+   *        not of the episode or the movie
    *      - else bind if user has quota for the file, else record why
-   * 4. If requests a torrent
+   * 4. If requests a torrent (`bindTorrentSource`)
    *      - keep the bound file if it is from the torrent, or any bound file
    *        if the torrent is for the whole season
    *      - else bind the torrent's file in the library if user has quota for
@@ -259,156 +259,168 @@ export class FulfilmentService implements OnModuleInit {
       );
       const binding =
         (await tx.findOne(RequestBinding, { requestId })) ?? undefined;
-      // The user of a request that is gone was told when it went
-      const pair = request ? pairOf(request) : undefined;
-      const write = (change: BindingChange) =>
-        this.writeBinding(tx, requestId, binding, change, pair);
 
-      if (!request) {
-        await this.releaseTorrentItemOf(tx, binding);
-        await write(NOTHING);
-        return;
-      }
-
-      const { source } = request;
-      if (!isActive(request)) {
-        await this.releaseTorrentItemOf(tx, binding);
-        // The file it has stays its own, unless the library forgot it
-        const held = await this.heldFile(tx, binding);
-        await write({
-          torrentItemId: null,
-          mediaFileId: held?.id ?? null,
-          error: null,
-        });
-        return;
-      }
-      // The movie or the episode the request is for, as the files are keyed
-      const media = targetOf(request);
-
-      if (source.kind === 'file') {
-        const [file] = await this.libraryService.findFiles(tx, [
-          source.mediaFileId,
-        ]);
-        await this.releaseTorrentItemOf(tx, binding);
-        if (!file || !coversMedia(file, media)) {
-          await write({
-            torrentItemId: null,
-            mediaFileId: null,
-            error: file
-              ? FulfilmentError.FileNotOfMedia
-              : FulfilmentError.FileNotInLibrary,
-            errorMessage: !file
-              ? 'The file is not in the library'
-              : media.mediaType === MediaType.Movie
-                ? 'The file is not of this movie'
-                : 'The file is not of this episode',
-          });
-          return;
-        }
-        if (
-          binding?.mediaFileId !== file.id &&
-          !(await this.storage.fitsQuota(tx, request, file.size))
-        ) {
-          await write(OVER_QUOTA);
-          return;
-        }
-        await write({ torrentItemId: null, mediaFileId: file.id, error: null });
-        return;
-      }
-
-      // A file it has from this torrent is what it wants; a season's torrent
-      // picked later replaces nothing that is on disk, an episode's or a
-      // movie's does
-      const { release } = source;
-      const { infoHash } = release;
-      const held = await this.heldFile(tx, binding);
-      const keepsHeld =
-        !!held &&
-        coversMedia(held, media) &&
-        (held.infoHash === infoHash || !source.forEpisode);
-      if (keepsHeld) {
-        await this.releaseTorrentItemOf(tx, binding);
-        await write({
-          torrentItemId: null,
-          error: null,
-        });
-        return;
-      }
-
-      // A version from the torrent that is in the library already
-      const version = await this.libraryService.findVersion(
+      await this.writeBinding(
         tx,
-        infoHash,
-        media,
+        requestId,
+        binding,
+        await this.decideBinding(tx, request, binding, diskFull),
+        // The user of a request that is gone was told when it went
+        request ? pairOf(request) : undefined,
       );
-      if (version) {
-        await this.releaseTorrentItemOf(tx, binding);
-        if (!(await this.storage.fitsQuota(tx, request, version.size))) {
-          await write(OVER_QUOTA);
-          return;
-        }
-        await write({
-          torrentItemId: null,
-          mediaFileId: version.id,
-          error: null,
-        });
-        return;
-      }
-
-      // The torrent item of its source that it waits for is kept; a torrent
-      // item it is to get is a download, gated by what the download is
-      // expected to take
-      const [waited] = binding?.torrentItemId
-        ? await this.downloadsService.findTorrentItems(tx, [
-            binding.torrentItemId,
-          ])
-        : [];
-      const keepsTorrentItem =
-        !!waited && waited.torrentHash === infoHash && !waited.releasedAt;
-      let pendingBytes = binding?.pendingBytes ?? null;
-      if (!keepsTorrentItem) {
-        // A season's torrent is shared by its episodes
-        const counts = source.forEpisode
-          ? undefined
-          : await this.metadataService.getEpisodeCounts(tx, media.tmdbId);
-        const bytes = expectedBytes(
-          release.size,
-          source.forEpisode,
-          counts?.get(media.season),
-        );
-        if (!(await this.storage.fitsQuota(tx, request, bytes))) {
-          await this.releaseTorrentItemOf(tx, binding);
-          await write(OVER_QUOTA);
-          return;
-        }
-        if (diskFull) {
-          await this.releaseTorrentItemOf(tx, binding);
-          await write(DISK_FULL);
-          return;
-        }
-        pendingBytes = bytes;
-      }
-
-      await this.downloadsService.getOrCreateTorrent(tx, release);
-      const torrentItem = await this.downloadsService.requestTorrentItem(
-        tx,
-        infoHash,
-        {
-          ...media,
-          onlyVideo: source.forEpisode,
-        },
-      );
-      await this.releaseTorrentItemOf(tx, binding, torrentItem.id);
-      await write({
-        torrentItemId: torrentItem.id,
-        pendingBytes,
-        mediaFileId: null,
-        // An import that failed is tried again by the torrent, not here
-        ...(binding?.torrentItemId === torrentItem.id
-          ? { error: binding.error ?? null, errorMessage: binding.errorMessage }
-          : { error: null }),
-      });
     });
+  }
+
+  /** What the binding of a request is to say, by the request and its source */
+  private async decideBinding(
+    tx: Transaction,
+    request: RequestWithSource | undefined,
+    binding: RequestBinding | undefined,
+    diskFull: boolean,
+  ): Promise<BindingChange> {
+    if (!request) return NOTHING;
+
+    if (!isActive(request)) {
+      // The file it has stays its own, unless the library forgot it
+      const held = await this.heldFile(tx, binding);
+
+      return {
+        torrentItemId: null,
+        mediaFileId: held?.id ?? null,
+        error: null,
+      };
+    }
+
+    const { source } = request;
+
+    return source.kind === 'file'
+      ? this.bindFileSource(tx, request, source, binding)
+      : this.bindTorrentSource(tx, request, source, binding, diskFull);
+  }
+
+  /**
+   * The selected file, when it is in the library, of the episode or the
+   * movie, and fits the quota of the user
+   */
+  private async bindFileSource(
+    tx: Transaction,
+    request: RequestWithSource,
+    source: Extract<ResolvedSource, { kind: 'file' }>,
+    binding: RequestBinding | undefined,
+  ): Promise<BindingChange> {
+    // The movie or the episode the request is for, as the files are keyed
+    const media = targetOf(request);
+    const [file] = await this.libraryService.findFiles(tx, [
+      source.mediaFileId,
+    ]);
+
+    if (!file) {
+      return {
+        torrentItemId: null,
+        mediaFileId: null,
+        error: FulfilmentError.FileNotInLibrary,
+        errorMessage: 'The file is not in the library',
+      };
+    }
+    if (!coversMedia(file, media)) {
+      return {
+        torrentItemId: null,
+        mediaFileId: null,
+        error: FulfilmentError.FileNotOfMedia,
+        errorMessage:
+          media.mediaType === MediaType.Movie
+            ? 'The file is not of this movie'
+            : 'The file is not of this episode',
+      };
+    }
+
+    const isHeld = binding?.mediaFileId === file.id;
+    if (!isHeld && !(await this.storage.fitsQuota(tx, request, file.size))) {
+      return OVER_QUOTA;
+    }
+
+    return { torrentItemId: null, mediaFileId: file.id, error: null };
+  }
+
+  /**
+   * The file of the selected release: the one the request has, the version
+   * in the library, or the torrent item it waits for, which is requested of
+   * downloads here
+   */
+  private async bindTorrentSource(
+    tx: Transaction,
+    request: RequestWithSource,
+    source: Extract<ResolvedSource, { kind: 'torrent' }>,
+    binding: RequestBinding | undefined,
+    diskFull: boolean,
+  ): Promise<BindingChange> {
+    // The movie or the episode the request is for, as the files are keyed
+    const media = targetOf(request);
+    const { release, forEpisode } = source;
+    const { infoHash } = release;
+
+    // A file it has from this torrent is what it wants; a season's torrent
+    // picked later replaces nothing that is on disk, an episode's or a
+    // movie's does
+    const held = await this.heldFile(tx, binding);
+    const keepsHeld =
+      !!held &&
+      coversMedia(held, media) &&
+      (held.infoHash === infoHash || !forEpisode);
+    if (keepsHeld) return { torrentItemId: null, error: null };
+
+    // A version from the torrent that is in the library already
+    const version = await this.libraryService.findVersion(tx, infoHash, media);
+    if (version) {
+      return (await this.storage.fitsQuota(tx, request, version.size))
+        ? { torrentItemId: null, mediaFileId: version.id, error: null }
+        : OVER_QUOTA;
+    }
+
+    // The torrent item of its source that it waits for is kept; a torrent
+    // item it is to get is a download, gated by what the download is
+    // expected to take
+    const [waited] = binding?.torrentItemId
+      ? await this.downloadsService.findTorrentItems(tx, [
+          binding.torrentItemId,
+        ])
+      : [];
+    const keepsTorrentItem =
+      !!waited && waited.torrentHash === infoHash && !waited.releasedAt;
+    let pendingBytes = binding?.pendingBytes ?? null;
+    if (!keepsTorrentItem) {
+      // A season's torrent is shared by its episodes
+      const counts = forEpisode
+        ? undefined
+        : await this.metadataService.getEpisodeCounts(tx, media.tmdbId);
+      const bytes = expectedBytes(
+        release.size,
+        forEpisode,
+        counts?.get(media.season),
+      );
+      if (!(await this.storage.fitsQuota(tx, request, bytes))) {
+        return OVER_QUOTA;
+      }
+      if (diskFull) return DISK_FULL;
+      pendingBytes = bytes;
+    }
+
+    await this.downloadsService.getOrCreateTorrent(tx, release);
+    const torrentItem = await this.downloadsService.requestTorrentItem(
+      tx,
+      infoHash,
+      { ...media, onlyVideo: forEpisode },
+    );
+
+    return {
+      torrentItemId: torrentItem.id,
+      pendingBytes,
+      mediaFileId: null,
+      // An import that failed is tried again by the torrent, not here
+      ...(binding?.torrentItemId === torrentItem.id
+        ? { error: binding.error ?? null, errorMessage: binding.errorMessage }
+        : { error: null }),
+    };
   }
 
   /**
@@ -465,7 +477,7 @@ export class FulfilmentService implements OnModuleInit {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.warn(`Importing "${file.path}" failed: ${message}`);
-      await this.torrentItemImportFailed(this.em, torrentItem, message);
+      await this.torrentItemImportFailed(this.em, torrentItemId, message);
       throw error;
     }
 
@@ -473,7 +485,7 @@ export class FulfilmentService implements OnModuleInit {
     // nothing holds, which a cleanup would delete
     await transactional(this.em, async (tx) => {
       const imported = await this.libraryService.indexImportedFile(tx, placed);
-      await this.torrentItemImported(tx, torrentItem, imported.id);
+      await this.torrentItemImported(tx, torrentItemId, imported.id);
     });
   }
 
@@ -485,13 +497,13 @@ export class FulfilmentService implements OnModuleInit {
    */
   private async torrentItemImported(
     tx: Transaction,
-    torrentItem: Pick<TorrentItem, 'id'>,
+    torrentItemId: string,
     mediaFileId: string,
   ): Promise<void> {
-    await this.bindingsOfTorrentItemChanged(tx, torrentItem.id);
+    await this.bindingsOfTorrentItemChanged(tx, torrentItemId);
     await tx.nativeUpdate(
       RequestBinding,
-      { torrentItemId: torrentItem.id },
+      { torrentItemId },
       {
         torrentItemId: null,
         pendingBytes: null,
@@ -502,20 +514,20 @@ export class FulfilmentService implements OnModuleInit {
       },
     );
     await this.filesBound(tx, [mediaFileId]);
-    await this.downloadsService.releaseTorrentItem(tx, torrentItem.id);
+    await this.downloadsService.releaseTorrentItem(tx, torrentItemId);
     await this.sweepLater(tx);
   }
 
   /** Keeps the failure of an import on the requests that wait for the torrent item, which the status shows */
   private async torrentItemImportFailed(
     em: EntityManager,
-    torrentItem: Pick<TorrentItem, 'id'>,
+    torrentItemId: string,
     message: string,
   ): Promise<void> {
-    await this.bindingsOfTorrentItemChanged(em, torrentItem.id);
+    await this.bindingsOfTorrentItemChanged(em, torrentItemId);
     await em.nativeUpdate(
       RequestBinding,
-      { torrentItemId: torrentItem.id },
+      { torrentItemId },
       {
         error: FulfilmentError.ImportFailed,
         errorMessage: `Import failed: ${message}`,
@@ -529,14 +541,12 @@ export class FulfilmentService implements OnModuleInit {
     em: EntityManager,
     torrentItemId: string,
   ): Promise<void> {
-    const bindings = await em.find(
-      RequestBinding,
-      { torrentItemId },
-      { fields: ['requestId'] },
-    );
-    const pairs = await this.requestsService.findPairsOfRequests(
-      em,
-      bindings.map((binding) => binding.requestId),
+    const pairs: Pair[] = await em.execute(
+      `select distinct r.user_id as userId, r.media_type as mediaType, r.tmdb_id as tmdbId
+       from request_binding b
+       join request r on r.id = b.request_id
+       where b.torrent_item_id = ?`,
+      [torrentItemId],
     );
     for (const pair of pairs) this.bindingChanged(pair);
   }
@@ -565,7 +575,14 @@ export class FulfilmentService implements OnModuleInit {
     mediaFileIds: (string | null | undefined)[],
   ): Promise<void> {
     const ids = [...new Set(mediaFileIds.flatMap((id) => id ?? []))];
-    const held = await findHeldFileIds(tx, ids);
+    if (!ids.length) return;
+
+    const bindings = await tx.find(
+      RequestBinding,
+      { mediaFileId: { $in: ids } },
+      { fields: ['mediaFileId'] },
+    );
+    const held = new Set(bindings.map((binding) => binding.mediaFileId));
 
     await this.libraryService.holdFiles(
       tx,
@@ -577,29 +594,13 @@ export class FulfilmentService implements OnModuleInit {
     );
   }
 
-  /** Lets go of the torrent item a binding waits for, unless it is kept or another request waits for it */
-  private async releaseTorrentItemOf(
-    tx: Transaction,
-    binding: RequestBinding | undefined,
-    keptTorrentItemId?: string,
-  ): Promise<void> {
-    const torrentItemId = binding?.torrentItemId;
-    if (!torrentItemId || torrentItemId === keptTorrentItemId) return;
-
-    const others = await tx.count(RequestBinding, {
-      torrentItemId,
-      requestId: { $ne: binding.requestId },
-    });
-    if (!others)
-      await this.downloadsService.releaseTorrentItem(tx, torrentItemId);
-  }
-
   /**
    * Writes what a binding is to say, when that is not what it says, tells
-   * the clients of the user of the request, and tells the library when the
-   * file of the binding changed. A binding that lets go of a file or a
-   * torrent item may make room for a request that was held back, so the
-   * sweep runs.
+   * the clients of the user of the request, tells the library when the
+   * file of the binding changed, and releases the torrent item the binding
+   * waited for when no other binding waits for it. A binding that lets go
+   * of a file or a torrent item may make room for a request that was held
+   * back, so the sweep runs.
    */
   private async writeBinding(
     tx: Transaction,
@@ -619,10 +620,10 @@ export class FulfilmentService implements OnModuleInit {
       errorMessage: change.error ? (change.errorMessage ?? null) : null,
     };
     const isEmpty = !next.torrentItemId && !next.mediaFileId && !next.error;
-    const letsGo =
-      (!!current?.torrentItemId &&
-        current.torrentItemId !== next.torrentItemId) ||
-      (!!current?.mediaFileId && current.mediaFileId !== next.mediaFileId);
+    const letsGoOfTorrentItem =
+      !!current?.torrentItemId && current.torrentItemId !== next.torrentItemId;
+    const letsGoOfFile =
+      !!current?.mediaFileId && current.mediaFileId !== next.mediaFileId;
 
     const isSame =
       !!current &&
@@ -652,7 +653,14 @@ export class FulfilmentService implements OnModuleInit {
     if ((current?.mediaFileId ?? null) !== next.mediaFileId) {
       await this.filesBound(tx, [current?.mediaFileId, next.mediaFileId]);
     }
-    if (letsGo) await this.sweepLater(tx);
+    if (letsGoOfTorrentItem) {
+      const { torrentItemId } = current;
+      const waiting = await tx.count(RequestBinding, { torrentItemId });
+      if (!waiting) {
+        await this.downloadsService.releaseTorrentItem(tx, torrentItemId);
+      }
+    }
+    if (letsGoOfTorrentItem || letsGoOfFile) await this.sweepLater(tx);
   }
 
   /** How the requests of the user for the title are fulfilled changed, which the pages of the title show with the requests */

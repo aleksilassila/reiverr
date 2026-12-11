@@ -4,6 +4,7 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { MediaType } from '../common/common.dto.js';
 import { transactional } from '../common/transaction.utils.js';
 import { IndexersService, Release } from '../indexers/indexers.service.js';
+import { QualityProfilesService } from '../indexers/quality-profiles.service.js';
 import { Job, JobStatus } from '../jobs/job.entity.js';
 import { EventsService } from '../events/events.service.js';
 import { JobsService } from '../jobs/jobs.service.js';
@@ -277,7 +278,7 @@ describe('RequestsService', () => {
     requests = new RequestsService(
       orm.em,
       metadata as unknown as MetadataService,
-      indexers as unknown as IndexersService,
+      indexers as unknown as QualityProfilesService,
       jobs,
       events,
     );
@@ -285,6 +286,7 @@ describe('RequestsService', () => {
       orm.em,
       metadata as unknown as MetadataService,
       indexers as unknown as IndexersService,
+      indexers as unknown as QualityProfilesService,
       requests,
     );
   });
@@ -691,9 +693,12 @@ describe('RequestsService', () => {
         tmdbId: MOVIE,
       });
 
-    const created = await request(() =>
-      requests.createMovieRequest(userId, MOVIE),
-    );
+    await request(() => requests.createMovieRequest(userId, MOVIE));
+    const created = await orm.em.fork().findOneOrFail(MediaRequest, {
+      userId,
+      mediaType: MediaType.Movie,
+      tmdbId: MOVIE,
+    });
     expect(created).toMatchObject({
       mediaType: MediaType.Movie,
       season: 0,

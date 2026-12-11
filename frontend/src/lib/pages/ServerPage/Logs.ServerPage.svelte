@@ -6,6 +6,7 @@
 	import { loadMore, usePageInfiniteQuery } from '$lib/queries/page-query';
 	import { serverLogQueries } from '$lib/queries/server-log.queries';
 	import { scrollIntoView } from '$lib/selectable';
+	import { errorMessage } from '$lib/utils';
 	import classNames from 'classnames';
 
 	const TYPES: LogEntryDto['type'][] = [
@@ -20,8 +21,6 @@
 	let type: LogEntryDto['type'] | undefined = $state(undefined);
 	const entries = usePageInfiniteQuery(() => serverLogQueries.entries(type));
 	let entryList = $derived(entries.data ?? []);
-
-	const errorMessage = (e: any): string => e?.response?.data?.message ?? e?.message ?? String(e);
 
 	// Selecting the type that is shown shows all again
 	function filter(selected: LogEntryDto['type']) {

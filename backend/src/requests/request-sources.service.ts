@@ -3,6 +3,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { MediaType, Pair, Target } from '../common/common.dto.js';
 import { Transaction, transactional } from '../common/transaction.utils.js';
 import { IndexersService } from '../indexers/indexers.service.js';
+import { QualityProfilesService } from '../indexers/quality-profiles.service.js';
 import { MetadataService } from '../metadata/metadata.service.js';
 import { hasEpisode, hasSeason } from '../metadata/metadata.utils.js';
 import { RequestSource } from './request-source.entity.js';
@@ -26,6 +27,7 @@ export class RequestSourcesService {
     private readonly em: EntityManager,
     private readonly metadataService: MetadataService,
     private readonly indexersService: IndexersService,
+    private readonly qualityProfilesService: QualityProfilesService,
     private readonly requestsService: RequestsService,
   ) {}
 
@@ -87,7 +89,7 @@ export class RequestSourcesService {
     qualityProfileId: string,
   ): Promise<void> {
     await this.assertTarget(target);
-    await this.indexersService.getQualityProfile(qualityProfileId);
+    await this.qualityProfilesService.getQualityProfile(qualityProfileId);
 
     await transactional(this.em, async (tx) => {
       await writeSource(tx, {
