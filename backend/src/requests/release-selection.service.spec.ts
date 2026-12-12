@@ -132,6 +132,7 @@ describe('ReleaseSelectionService', () => {
         const counts = {
           found: releases?.length ?? 0,
           accepted: releases?.length ?? 0,
+          unresolved: 0,
         };
         if (waitUntil) return { waitUntil, ...counts };
 

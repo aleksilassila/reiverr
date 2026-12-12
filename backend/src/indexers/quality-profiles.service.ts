@@ -2,6 +2,7 @@ import { EntityManager } from '@mikro-orm/sqlite';
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
@@ -26,6 +27,8 @@ const QUALITY_PROFILES_KEY = 'quality-profiles';
 
 @Injectable()
 export class QualityProfilesService {
+  private readonly logger = new Logger(QualityProfilesService.name);
+
   constructor(
     private readonly em: EntityManager,
     private readonly settingsService: SettingsService,
@@ -126,9 +129,10 @@ export class QualityProfilesService {
    * the quality profile selects of them now, resolved, or until when it
    * waits for a better one, with how many releases were found and how many
    * of those it accepts. The rejected releases are left out, also one whose
-   * info hash is only known once it is resolved. Fails when the quality
-   * profile is gone, when the search fails, or when the link of the release
-   * it selects does not lead to a torrent.
+   * info hash is only known once it is resolved. A release whose link does
+   * not lead to a torrent is left out of this search as well, and the next
+   * one is chosen: `unresolved` counts those. Fails when the quality profile
+   * is gone or when the search fails.
    */
   async findRelease(
     qualityProfileId: string,
@@ -139,6 +143,7 @@ export class QualityProfilesService {
     waitUntil?: Date;
     found: number;
     accepted: number;
+    unresolved: number;
   }> {
     const qualityProfile = await this.getQualityProfile(qualityProfileId);
     const { mediaType, tmdbId, season, episode } = target;
@@ -163,6 +168,8 @@ export class QualityProfilesService {
           .accepted,
     ).length;
 
+    let unresolved = 0;
+
     for (;;) {
       const choice = chooseRelease(
         qualityProfile,
@@ -172,15 +179,19 @@ export class QualityProfilesService {
         now,
       );
       if (!choice.release) {
-        return { waitUntil: choice.waitUntil, found, accepted };
+        return { waitUntil: choice.waitUntil, found, accepted, unresolved };
       }
 
-      const resolved = await this.indexersService.resolveRelease(
-        choice.release,
-      );
-      if (!rejectedInfoHashes.includes(resolved.infoHash)) {
-        return { release: resolved, found, accepted };
+      const resolved = await this.indexersService
+        .resolveRelease(choice.release)
+        .catch((error: Error) => {
+          this.logger.warn(`${error.message}. Choosing the next release`);
+          return undefined;
+        });
+      if (resolved && !rejectedInfoHashes.includes(resolved.infoHash)) {
+        return { release: resolved, found, accepted, unresolved };
       }
+      if (!resolved) unresolved++;
       candidates = candidates.filter(
         (candidate) => candidate !== choice.release,
       );

@@ -263,7 +263,7 @@ export class ReleaseSelectionService implements OnModuleInit {
     // Outside a transaction: the indexers are searched and the .torrent
     // file of the release is fetched
     const { qualityProfileId, ...releaseTarget } = target;
-    const { release, waitUntil, found, accepted } =
+    const { release, waitUntil, found, accepted, unresolved } =
       await this.qualityProfilesService.findRelease(
         qualityProfileId,
         releaseTarget,
@@ -300,7 +300,10 @@ export class ReleaseSelectionService implements OnModuleInit {
         await this.serverLog.writeIn(
           tx,
           LogType.ReleaseSelected,
-          `"${release.title}" was selected for ${describeTarget(target)}, of ${found} releases, ${accepted} of them accepted`,
+          `"${release.title}" was selected for ${describeTarget(target)}, of ${found} releases, ${accepted} of them accepted` +
+            (unresolved
+              ? `, ${unresolved} skipped for a link that led to no torrent`
+              : ''),
           { ...target, infoHash: release.infoHash, title: release.title },
         );
       } else if (waitUntil) {
