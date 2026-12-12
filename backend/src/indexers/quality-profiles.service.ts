@@ -125,10 +125,12 @@ export class QualityProfilesService {
   }
 
   /**
-   * Searches the indexers for the releases of a target and gives the one
-   * the quality profile selects of them now, resolved, or until when it
-   * waits for a better one, with how many releases were found and how many
-   * of those it accepts. The rejected releases are left out, also one whose
+   * Searches the indexers of the quality profile for the releases of a
+   * target and gives the one it selects of them now, resolved, or until
+   * when it waits for a better one, with how many releases were found and
+   * how many of those it accepts. An indexer that fails is left out, and
+   * the search fails when all of the quality profile's do, so that it is
+   * tried again. The rejected releases are left out, also one whose
    * info hash is only known once it is resolved. A release whose link does
    * not lead to a torrent is left out of this search as well, and the next
    * one is chosen: `unresolved` counts those. Fails when the quality profile
@@ -149,11 +151,15 @@ export class QualityProfilesService {
     const { mediaType, tmdbId, season, episode } = target;
     const releases = await this.filterReleases(
       mediaType === MediaType.Movie
-        ? await this.indexersService.searchMovieReleases(tmdbId)
+        ? await this.indexersService.searchMovieReleases(
+            tmdbId,
+            qualityProfile.indexerIds,
+          )
         : await this.indexersService.searchSeriesReleases(
             tmdbId,
             season,
             episode,
+            qualityProfile.indexerIds,
           ),
     );
     const episodesInSeason = await this.countEpisodesInSeason(target);

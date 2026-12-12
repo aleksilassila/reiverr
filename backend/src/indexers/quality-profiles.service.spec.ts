@@ -85,7 +85,11 @@ function createService(
 
 describe('QualityProfilesService.findRelease', () => {
   it('selects the best release and resolves it', async () => {
-    const { service } = createService([HD_READY, OTHER_FULL_HD, FULL_HD]);
+    const { service, indexers } = createService([
+      HD_READY,
+      OTHER_FULL_HD,
+      FULL_HD,
+    ]);
 
     expect(await service.findRelease('hd', EPISODE, [])).toEqual({
       release: expect.objectContaining({ title: FULL_HD.title }),
@@ -93,6 +97,25 @@ describe('QualityProfilesService.findRelease', () => {
       accepted: 3,
       unresolved: 0,
     });
+    // Every indexer is searched
+    expect(indexers.searchSeriesReleases).toHaveBeenCalledWith(
+      '100',
+      2,
+      3,
+      null,
+    );
+  });
+
+  it('searches only the indexers of the quality profile', async () => {
+    const { service, indexers } = createService([FULL_HD], [], {
+      ...HD,
+      indexerIds: ['fake'],
+    });
+
+    await service.findRelease('hd', EPISODE, []);
+    expect(indexers.searchSeriesReleases).toHaveBeenCalledWith('100', 2, 3, [
+      'fake',
+    ]);
   });
 
   it('selects the next release when the link of the best one leads to no torrent', async () => {

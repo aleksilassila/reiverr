@@ -221,11 +221,14 @@ export class IndexersService {
    * 0, with the most seeded first. Every release an indexer answers with
    * that has the numbers, each saying whether it is named after the series:
    * the caller leaves out the others when its search is strict.
+   *
+   * @param indexerIds the indexers to search, every one when null or left out
    */
   async searchSeriesReleases(
     tmdbId: string,
     season: number,
     episode: number,
+    indexerIds?: string[] | null,
   ): Promise<Release[]> {
     const metadata = await this.metadataService.getSeriesByTmdbId(tmdbId);
     if (!metadata) throw new NotFoundException('Series not found');
@@ -242,8 +245,9 @@ export class IndexersService {
       episode,
     };
     const names = titleNamesOfSeries(series);
-    const items = await this.searchAll((indexer) =>
-      this.searchSeriesItems(indexer, query),
+    const items = await this.searchAll(
+      (indexer) => this.searchSeriesItems(indexer, query),
+      indexerIds,
     );
 
     return this.remember(
@@ -265,8 +269,15 @@ export class IndexersService {
     );
   }
 
-  /** Releases of a movie, by its name and year, with the most seeded first */
-  async searchMovieReleases(tmdbId: string): Promise<Release[]> {
+  /**
+   * Releases of a movie, by its name and year, with the most seeded first
+   *
+   * @param indexerIds the indexers to search, every one when null or left out
+   */
+  async searchMovieReleases(
+    tmdbId: string,
+    indexerIds?: string[] | null,
+  ): Promise<Release[]> {
     const metadata = await this.metadataService.getMovieByTmdbId(tmdbId);
     if (!metadata) throw new NotFoundException('Movie not found');
 
@@ -278,8 +289,9 @@ export class IndexersService {
       year: yearOf(movie.release_date),
     };
     const names = titleNamesOfMovie(movie);
-    const items = await this.searchAll((indexer) =>
-      this.searchMovieItems(indexer, query),
+    const items = await this.searchAll(
+      (indexer) => this.searchMovieItems(indexer, query),
+      indexerIds,
     );
 
     return this.remember(
@@ -448,17 +460,24 @@ export class IndexersService {
   }
 
   /**
-   * Runs a search on every indexer and gives what they found, with the ids
-   * the clients refer to the items by. Indexers that fail are logged and
-   * left out; the search fails when all of them do.
+   * Runs a search on every indexer, or on the ones given, and gives what
+   * they found, with the ids the clients refer to the items by. Indexers
+   * that fail are logged and left out; the search fails when all of the
+   * searched ones do. Given only indexers that are no longer configured, it
+   * finds nothing.
    */
   private async searchAll(
     search: (indexer: IndexerDto) => Promise<TorznabItem[]>,
+    indexerIds?: string[] | null,
   ): Promise<FoundItem[]> {
-    const indexers = await this.getIndexers();
-    if (!indexers.length) {
+    const configured = await this.getIndexers();
+    if (!configured.length) {
       throw new BadRequestException('No indexers are configured');
     }
+    const indexers = indexerIds
+      ? configured.filter((indexer) => indexerIds.includes(indexer.id))
+      : configured;
+    if (!indexers.length) return [];
 
     const results = await Promise.allSettled(
       indexers.map(async (indexer) =>
