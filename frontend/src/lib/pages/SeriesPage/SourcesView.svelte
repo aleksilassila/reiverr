@@ -66,12 +66,13 @@
 	let seasonSourceName = $derived(
 		[seasonQualityProfile?.name, releaseOf(seasonSource)?.title].filter(Boolean).join(' · ')
 	);
-	// A request that has its file keeps it when another torrent is selected for the season
+	// A request keeps the file it has while its source gives it nothing. For a season: the requests that go by its source
 	let kept = $derived(
 		requestList.flatMap((r) => {
-			const selected =
-				requests?.sources.get(episodeKey(r.season, r.episode)) ??
-				requests?.sources.get(episodeKey(r.season, 0));
+			const own = requests?.sources.get(episodeKey(r.season, r.episode));
+			if (episode === undefined && own) return [];
+
+			const selected = own ?? requests?.sources.get(episodeKey(r.season, 0));
 			const file = keptFileOf(requests?.fulfilments.get(r.id), mediaFiles.data, selected);
 
 			return file ? [file] : [];
@@ -82,7 +83,7 @@
 		!kept.length
 			? ''
 			: episode === undefined
-				? `${kept.length} ${kept.length === 1 ? 'episode keeps its file' : 'episodes keep their files'}. Select a torrent for an episode to replace it.`
+				? `${kept.length} ${kept.length === 1 ? 'episode keeps its file' : 'episodes keep their files'} until a season pack is selected.`
 				: keptTorrent
 					? `On disk from: ${keptTorrent.title}. Select a torrent or a file to replace it.`
 					: 'On disk. Select a torrent or a file to replace it.'
@@ -98,13 +99,10 @@
 	// The torrents that have the release already, which selecting downloads nothing anew from
 	let onServer = $derived(getOnServer(torrents.data, mediaFiles.data));
 
-	/** The requests that would download from the release: the episode's, or those of the season without a source of their own that do not keep their file */
+	/** The requests that would download from the release: the episode's, or those of the season without a source of their own */
 	let affected = $derived(
 		requestList.filter(
-			(r) =>
-				episode !== undefined ||
-				(!requests?.sources.has(episodeKey(r.season, r.episode)) &&
-					requests?.fulfilments.get(r.id)?.status !== 'fulfilled')
+			(r) => episode !== undefined || !requests?.sources.has(episodeKey(r.season, r.episode))
 		)
 	);
 	let tmdbEpisodes = $derived(

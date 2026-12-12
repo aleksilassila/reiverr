@@ -743,7 +743,7 @@ describe('FulfilmentService', () => {
     expect(await orm.em.fork().count(RequestBinding, {})).toBe(3);
   });
 
-  it('replaces the file of an episode when a torrent is picked for the episode, not for the season', async () => {
+  it('replaces the file of an episode when another torrent is picked for its season or for the episode', async () => {
     await setRequested([1, 2]);
     await select(0, 'pack');
     await settle();
@@ -754,36 +754,37 @@ describe('FulfilmentService', () => {
       [2, 'torrentItem:1111', null, null],
     ]);
 
-    // Another torrent for the season: the file on disk stays, the download changes
+    // Another torrent for the season replaces the file on disk as well,
+    // which stays until a cleanup
     await select(0, 'otherPack');
     await settle();
     expect(await bindings()).toEqual([
-      [1, null, 'file:1111', null],
+      [1, 'torrentItem:2222', null, null],
       [2, 'torrentItem:2222', null, null],
     ]);
     expect(hub.engine.running(PACK)).toBeUndefined();
-    expect(hub.engine.running(OTHER_PACK).wanted).toEqual([1]);
+    expect(hub.engine.running(OTHER_PACK).wanted).toEqual([0, 1]);
+    expect(await hub.fulfilment.countByMediaFile()).toEqual(new Map());
+    expect(libraryFiles()).toEqual([episodeFile(1, PACK)]);
     expect(
-      (await torrentItems()).map((i) => [
-        i.torrentHash.slice(0, 4),
-        i.episode,
-        !!i.releasedAt,
-      ]),
+      (await torrentItems())
+        .map((i) => [i.torrentHash.slice(0, 4), i.episode, !!i.releasedAt])
+        .sort(),
     ).toEqual([
       [PACK.slice(0, 4), 1, true],
       [PACK.slice(0, 4), 2, true],
+      [OTHER_PACK.slice(0, 4), 1, false],
       [OTHER_PACK.slice(0, 4), 2, false],
     ]);
 
-    // A torrent for the episode itself replaces its file, which stays until a cleanup
+    // A torrent for the episode itself wins over the torrent of its season
     await select(1, 'episode');
     await settle();
     expect(await bindings()).toEqual([
       [1, 'torrentItem:' + EPISODE.slice(0, 4), null, null],
       [2, 'torrentItem:2222', null, null],
     ]);
-    expect(await hub.fulfilment.countByMediaFile()).toEqual(new Map());
-    expect(libraryFiles()).toEqual([episodeFile(1, PACK)]);
+    expect(hub.engine.running(OTHER_PACK).wanted).toEqual([1]);
     hub.engine.running(EPISODE).download(0);
     await settle();
     expect(libraryFiles()).toEqual(
@@ -792,6 +793,14 @@ describe('FulfilmentService', () => {
     expect(await statuses()).toEqual([
       [1, 'fulfilled', true],
       [2, 'downloading', false],
+    ]);
+
+    // And keeps its file whatever is picked for the season afterwards
+    await select(0, 'pack');
+    await settle();
+    expect(await bindings()).toEqual([
+      [1, null, 'file:' + EPISODE.slice(0, 4), null],
+      [2, 'torrentItem:1111', null, null],
     ]);
   });
 

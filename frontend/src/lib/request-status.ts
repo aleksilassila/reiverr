@@ -72,18 +72,16 @@ function heldFileOf(
 		: undefined;
 }
 
-/** The file a request keeps from another release than the one its source gives, which selecting a torrent or a file replaces */
+/** The file a request keeps while its source gives it nothing: without a source, or under a quality profile that has selected no release. A source that gives a release or a file replaces it */
 export function keptFileOf(
 	fulfilment: FulfilmentStatusDto | undefined,
 	files: MediaFileDto[] | undefined,
 	source: RequestSourceDto | undefined
 ): MediaFileDto | undefined {
-	const file = heldFileOf(fulfilment, files);
-
-	return file && file.infoHash !== releaseOf(source)?.infoHash ? file : undefined;
+	return releaseOf(source) || source?.mediaFileId ? undefined : heldFileOf(fulfilment, files);
 }
 
-/** The torrent of a request: that of the file it has, which it keeps when another release is selected, else that of the release of its source */
+/** The torrent of a request: that of the file it has, else that of the release of its source */
 export const torrentHashOf = (
 	fulfilment: FulfilmentStatusDto | undefined,
 	files: MediaFileDto[] | undefined,

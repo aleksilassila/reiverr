@@ -76,6 +76,8 @@ const QUALITY_ID = '300';
 
 const PACK_MAGNET =
   'magnet:?xt=urn:btih:1111111111111111111111111111111111111111';
+const OTHER_PACK_MAGNET =
+  'magnet:?xt=urn:btih:2222222222222222222222222222222222222222';
 const REDIRECT_MAGNET =
   'magnet:?xt=urn:btih:3333333333333333333333333333333333333333';
 const EPISODE_TORRENT = createTorrent('Test.Show.S01E02.1080p.WEB-GRP', [
@@ -109,8 +111,10 @@ const QUALITY_1080 = String(6).repeat(40);
 const QUALITY_EPISODE_2 = String(7).repeat(40);
 const QUALITY_PACK = String(8).repeat(40);
 const QUALITY_EPISODE_4 = String(9).repeat(40);
+const QUALITY_OTHER_PACK = String(0).repeat(40);
 
 const PACK = infoHash(PACK_MAGNET);
+const OTHER_PACK = infoHash(OTHER_PACK_MAGNET);
 const REDIRECT = infoHash(REDIRECT_MAGNET);
 const EPISODE = infoHash(EPISODE_TORRENT);
 const SEASON_2 = infoHash(SEASON_2_TORRENT);
@@ -127,6 +131,10 @@ magnetFiles[PACK] = [
   { path: 'Test.Show.S01/Sample/Test.Show.S01E01.sample.mkv', length: 10 },
   { path: 'Test.Show.S01/info.nfo', length: 1 },
 ];
+magnetFiles[OTHER_PACK] = [
+  { path: 'Test.Show.S01.720p/Test.Show.S01E01.720p.mkv', length: 50 },
+  { path: 'Test.Show.S01.720p/Test.Show.S01E02.720p.mkv', length: 50 },
+];
 magnetFiles[REDIRECT] = [{ path: 'Other.Show.S09E09.mkv', length: 50 }];
 magnetFiles[QUALITY_720] = [
   { path: 'Quality.Show.S05E01.720p.mkv', length: 50 },
@@ -142,6 +150,10 @@ magnetFiles[QUALITY_EPISODE_4] = [
 ];
 magnetFiles[QUALITY_PACK] = [1, 2, 3].map((episode) => ({
   path: `Quality.Show.S05/Quality.Show.S05E0${episode}.1080p.mkv`,
+  length: 100,
+}));
+magnetFiles[QUALITY_OTHER_PACK] = [1, 2, 3].map((episode) => ({
+  path: `Quality.Show.S05.OTHER/Quality.Show.S05E0${episode}.1080p.mkv`,
   length: 100,
 }));
 
@@ -875,34 +887,36 @@ describe('Series downloads (e2e)', () => {
     expect(await versions()).toEqual([PACK, REDIRECT, EPISODE].sort());
   });
 
-  it('keeps the files of a season when another torrent is selected for the season', async () => {
-    const selectForSeason = (releaseId: string) =>
-      api('put', `${sourcesUrl}/seasons/1`).send({ releaseId }).expect(200);
-    const releases = await search('season=1&episode=2');
-
-    await selectForSeason(
-      releases.find((r) => r.title === 'Test.Show.S01E02.1080p.WEB-GRP').id,
+  it('replaces the files of a season when another torrent is selected for the season, and leaves an episode with a torrent of its own', async () => {
+    indexer.added.push(
+      item('Test.Show.S01.720p.WEB-GRP', OTHER_PACK_MAGNET, 10),
     );
+    await select('Test.Show.S01.720p.WEB-GRP');
     await settle();
 
-    expect(engine.running(EPISODE)).toBeUndefined();
+    // The first episode goes by the torrent of its season, and lets go of
+    // the file it had from the other one; the second goes by its own
+    expect(engine.running(OTHER_PACK).wanted).toEqual([0]);
+    expect(await references()).toEqual([
+      [1, 1, OTHER_PACK, null],
+      [1, 2, null, REDIRECT],
+    ]);
+    expect(statuses(await getStatus())).toEqual([
+      [1, 1, 'downloading'],
+      [1, 2, 'fulfilled'],
+    ]);
+
+    // The version of the first torrent is still in the library, so
+    // selecting it again downloads nothing
+    await select('Test.Show.S01.1080p.WEB-GRP');
+    await settle();
+    expect(engine.running(PACK)).toBeUndefined();
+    expect(engine.running(OTHER_PACK)).toBeUndefined();
     expect(await references()).toEqual([
       [1, 1, null, PACK],
       [1, 2, null, REDIRECT],
     ]);
-
-    // The request shows the torrent it has its file from, not the selected one
-    const status = await getStatus();
-    expect(statuses(status)).toEqual([
-      [1, 1, 'fulfilled'],
-      [1, 2, 'fulfilled'],
-    ]);
-    expect((await getRequests()).sources[0].release.infoHash).toBe(EPISODE);
-    expect(status.episodes[0].infoHash).toBe(PACK);
-
-    await select('Test.Show.S01.1080p.WEB-GRP');
-    await settle();
-    expect(engine.running(PACK)).toBeUndefined();
+    indexer.added.pop();
   });
 
   it('fails a selection whose download link does not lead to a torrent', async () => {
@@ -1688,7 +1702,7 @@ describe('Series downloads (e2e)', () => {
     const { body } = await api('get', '/downloads/torrents').expect(200);
 
     expect(body.map((t) => t.infoHash).sort()).toEqual(
-      [PACK, EPISODE, REDIRECT, SEASON_2].sort(),
+      [PACK, OTHER_PACK, EPISODE, REDIRECT, SEASON_2].sort(),
     );
     expect(body.find((t) => t.infoHash === PACK).torrentItems).toContainEqual(
       expect.objectContaining({ season: 1, episode: 1, status: 'released' }),
@@ -1696,7 +1710,7 @@ describe('Series downloads (e2e)', () => {
 
     const ofSeries = await getTorrents(viewer);
     expect(ofSeries.map((t) => t.infoHash).sort()).toEqual(
-      [PACK, EPISODE, REDIRECT, SEASON_2].sort(),
+      [PACK, OTHER_PACK, EPISODE, REDIRECT, SEASON_2].sort(),
     );
     expect(
       await api('get', `/downloads/series/999`, viewer).expect(200),
@@ -2106,6 +2120,33 @@ describe('Series downloads (e2e)', () => {
       // Only the episode that goes by the season: the others have their own sources
       expect(engine.running(QUALITY_PACK).wanted).toEqual([2]);
       expect(await fulfilmentOf(3)).toBe('downloading');
+    });
+
+    it('replaces the file an episode has from a season pack that is rejected', async () => {
+      engine.running(QUALITY_PACK).download(2);
+      await settle();
+      expect(await fulfilmentOf(3)).toBe('fulfilled');
+      expect(qualityFiles()).toContain(qualityFile(3, QUALITY_PACK));
+
+      indexer.added.push(
+        item('Quality.Show.S05.1080p.WEB-OTHER', qualityMagnet(0), 40),
+      );
+      await api(
+        'post',
+        `${qualityUrl}/sources/seasons/5/reject-release`,
+      ).expect(200);
+      // The request keeps the file it has until the next season pack is selected
+      expect(await fulfilmentOf(3)).toBe('fulfilled');
+      await settle();
+
+      expect((await sourceOf(0)).qualityProfileRelease).toMatchObject({
+        release: { infoHash: QUALITY_OTHER_PACK },
+        rejectedInfoHashes: [QUALITY_PACK],
+      });
+      // The file from the rejected season pack is let go of, and stays until a cleanup
+      expect(await fulfilmentOf(3)).toBe('downloading');
+      expect(engine.running(QUALITY_OTHER_PACK).wanted).toEqual([2]);
+      expect(qualityFiles()).toContain(qualityFile(3, QUALITY_PACK));
     });
 
     it('gives the episodes TMDB adds the upcoming quality profile of the series, and requests them as the user gets to them', async () => {

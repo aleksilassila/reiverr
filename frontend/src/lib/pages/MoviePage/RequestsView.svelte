@@ -83,7 +83,7 @@
 			?.label ?? ''
 	);
 
-	// A torrent picked for the movie replaces the file the request has
+	// The request keeps the file it has while its source gives it nothing
 	let keptFile = $derived(keptFileOf(requests.data?.fulfilment, mediaFiles.data, source));
 	let keptTorrent = $derived(
 		keptFile?.infoHash ? torrents.data?.get(keptFile.infoHash) : undefined

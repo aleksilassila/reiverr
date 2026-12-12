@@ -240,8 +240,7 @@ export class FulfilmentService implements OnModuleInit {
    *        not of the episode or the movie
    *      - else bind if user has quota for the file, else record why
    * 4. If requests a torrent (`bindTorrentSource`)
-   *      - keep the bound file if it is from the torrent, or any bound file
-   *        if the torrent is for the whole season
+   *      - keep the bound file if it is from the torrent
    *      - else bind the torrent's file in the library if user has quota for
    *        it, else record why
    *      - else keep the download if it is under way, else start it if user
@@ -359,14 +358,12 @@ export class FulfilmentService implements OnModuleInit {
     const { release, forEpisode } = source;
     const { infoHash } = release;
 
-    // A file it has from this torrent is what it wants; a season's torrent
-    // picked later replaces nothing that is on disk, an episode's or a
-    // movie's does
+    // A file it has from this torrent is what it wants. A file from
+    // anywhere else is replaced, whether the torrent was picked for the
+    // season, the episode or the movie
     const held = await this.heldFile(tx, binding);
     const keepsHeld =
-      !!held &&
-      coversMedia(held, media) &&
-      (held.infoHash === infoHash || !forEpisode);
+      !!held && coversMedia(held, media) && held.infoHash === infoHash;
     if (keepsHeld) return { torrentItemId: null, error: null };
 
     // A version from the torrent that is in the library already
