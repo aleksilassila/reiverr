@@ -24,7 +24,7 @@
 		setSeriesSource
 	} from '$lib/queries/requests.queries';
 	import { confirmQuota, expectedBytes } from '$lib/quota';
-	import { getOnServer, keptFileOf, releaseOf } from '$lib/request-status';
+	import { getOnServer, keptFileOf, quotaBytesOf, releaseOf } from '$lib/request-status';
 	import { errorMessage } from '$lib/utils';
 	import classNames from 'classnames';
 	import { Cross1 } from 'radix-icons-svelte';
@@ -141,7 +141,7 @@
 	const selectFile = (file: MediaFileDto) =>
 		run(
 			() => setSeriesSource(tmdbId, season, episode, { mediaFileId: file.id }),
-			affected.length * file.size
+			affected.length * quotaBytesOf(file, requests?.fulfilments.values())
 		);
 	/** Nothing is asked of the quota: what the quality profile selects is known when it has */
 	const selectQualityProfile = (qualityProfile: QualityProfileDto) =>

@@ -26,7 +26,7 @@
 	import { storageQueries } from '$lib/queries/storage.queries';
 	import { userDataQueries } from '$lib/queries/user-data.queries';
 	import { confirmQuota, expectedBytes } from '$lib/quota';
-	import { releaseOf } from '$lib/request-status';
+	import { quotaBytesOf, releaseOf } from '$lib/request-status';
 	import { scrollIntoView } from '$lib/selectable';
 	import classNames from 'classnames';
 	import { ChevronDown, Cross1 } from 'radix-icons-svelte';
@@ -201,7 +201,9 @@
 		const release = releaseOf(own);
 		if (release) return release.size;
 		if (own?.mediaFileId) {
-			return data.mediaFiles?.find((file) => file.id === own.mediaFileId)?.size ?? 0;
+			const file = data.mediaFiles?.find((file) => file.id === own.mediaFileId);
+
+			return file ? quotaBytesOf(file, data.requests?.fulfilments.values()) : 0;
 		}
 		// A quality profile that has selected nothing yet: what it selects is not known
 		if (own) return 0;

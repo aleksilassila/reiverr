@@ -334,7 +334,7 @@ export class FulfilmentService implements OnModuleInit {
     }
 
     const isHeld = binding?.mediaFileId === file.id;
-    if (!isHeld && !(await this.storage.fitsQuota(tx, request, file.size))) {
+    if (!isHeld && !(await this.storage.fileFitsQuota(tx, request, file))) {
       return OVER_QUOTA;
     }
 
@@ -369,7 +369,7 @@ export class FulfilmentService implements OnModuleInit {
     // A version from the torrent that is in the library already
     const version = await this.libraryService.findVersion(tx, infoHash, media);
     if (version) {
-      return (await this.storage.fitsQuota(tx, request, version.size))
+      return (await this.storage.fileFitsQuota(tx, request, version))
         ? { torrentItemId: null, mediaFileId: version.id, error: null }
         : OVER_QUOTA;
     }

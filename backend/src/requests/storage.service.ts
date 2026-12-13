@@ -1,6 +1,7 @@
 import { EntityManager } from '@mikro-orm/sqlite';
 import { Injectable } from '@nestjs/common';
 import { LibraryService } from '../library/library.service.js';
+import type { MediaFile } from '../library/media-file.entity.js';
 import { UsersService } from '../users/users.service.js';
 import { StorageUsageDto } from './fulfilment.dto.js';
 import type { MediaRequest } from './request.entity.js';
@@ -40,11 +41,38 @@ export class StorageService {
     return heldBytes + pendingBytes + bytes <= quota;
   }
 
+  /**
+   * Whether a file in the library fits the quota of the user of a request,
+   * beside what their other requests take, in the caller's entity manager.
+   * A file that another request of the user holds takes nothing more, and
+   * always fits: a file of two episodes is counted once
+   */
+  async fileFitsQuota(
+    em: EntityManager,
+    request: Pick<MediaRequest, 'id' | 'userId'>,
+    file: Pick<MediaFile, 'id' | 'size'>,
+  ): Promise<boolean> {
+    const quota = await this.usersService.getQuota(em, request.userId);
+    if (quota === null) return true;
+
+    const { heldBytes, pendingBytes, heldFileIds } = await this.findUsage(
+      em,
+      request.userId,
+      request.id,
+    );
+    if (heldFileIds.includes(file.id)) return true;
+
+    return heldBytes + pendingBytes + file.size <= quota;
+  }
+
   /** The quota of a user and what their requests take */
   async describeUser(userId: string): Promise<StorageUsageDto> {
+    const { heldBytes, pendingBytes } = await this.findUsage(this.em, userId);
+
     return {
       quotaBytes: await this.usersService.getQuota(this.em, userId),
-      ...(await this.findUsage(this.em, userId)),
+      heldBytes,
+      pendingBytes,
     };
   }
 
@@ -57,7 +85,11 @@ export class StorageService {
     em: EntityManager,
     userId: string,
     except?: string,
-  ): Promise<{ heldBytes: number; pendingBytes: number }> {
+  ): Promise<{
+    heldBytes: number;
+    pendingBytes: number;
+    heldFileIds: string[];
+  }> {
     // "is not" leaves out the one request, and none when there is none
     const bindings: {
       mediaFileId: string | null;
@@ -76,6 +108,7 @@ export class StorageService {
     return {
       heldBytes: files.reduce((sum, file) => sum + file.size, 0),
       pendingBytes: bindings.reduce((sum, b) => sum + (b.pendingBytes ?? 0), 0),
+      heldFileIds: files.map((file) => file.id),
     };
   }
 }

@@ -1141,6 +1141,31 @@ describe('FulfilmentService', () => {
     expect(await usage()).toEqual({ heldBytes: 0, pendingBytes: 50 });
   });
 
+  it('counts a file of two episodes once against the quota of a user whose requests both have it', async () => {
+    const external = path.join(
+      dirs.library,
+      'Test Show (2020) [tmdbid-100]/Season 1/Test Show - S01E01E02.mkv',
+    );
+    mkdirSync(path.dirname(external), { recursive: true });
+    const { writeFileSync } = await import('node:fs');
+    writeFileSync(external, 'external');
+    await request(() => hub.scan.scanTitle(MediaType.Series, TMDB_ID));
+    const file = await orm.em.fork().findOne(MediaFile, { path: external });
+
+    // The file of 8 bytes fits a quota of 8 once, and takes nothing more
+    // for the second episode
+    await setQuota(8);
+    await setRequested([1, 2]);
+    await selectFile(1, file.id);
+    await selectFile(2, file.id);
+    await settle();
+    expect(await bindings()).toEqual([
+      [1, null, 'file:external', null],
+      [2, null, 'file:external', null],
+    ]);
+    expect(await usage()).toEqual({ heldBytes: 8, pendingBytes: 0 });
+  });
+
   it('holds back downloads while a disk is at the limit, and files in the library not', async () => {
     const setLimit = (maxDiskUsagePercent: number | null) =>
       request(() =>

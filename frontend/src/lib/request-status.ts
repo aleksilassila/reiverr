@@ -72,6 +72,16 @@ function heldFileOf(
 		: undefined;
 }
 
+/** What a file takes of the quota of the user when a request of theirs is to get it: nothing when another request of theirs has it, as the server counts a file once */
+export function quotaBytesOf(
+	file: MediaFileDto,
+	fulfilments: Iterable<FulfilmentStatusDto> | undefined
+): number {
+	return [...(fulfilments ?? [])].some((fulfilment) => fulfilment.mediaFileId === file.id)
+		? 0
+		: file.size;
+}
+
 /** The file a request keeps while its source gives it nothing: without a source, or under a quality profile that has selected no release. A source that gives a release or a file replaces it */
 export function keptFileOf(
 	fulfilment: FulfilmentStatusDto | undefined,
