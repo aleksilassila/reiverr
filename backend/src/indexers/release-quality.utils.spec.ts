@@ -11,6 +11,13 @@ describe('parseReleaseQuality', () => {
     ['[Group] Show Name - 02 [1920x1080]', 1080],
     ['Show Name S01E02 3840x2160 WEB', 2160],
     ['Show Name S01E02 1280x720', 720],
+    // "4K" and "UHD" in a title that names no lines
+    ['Movie.Name.2019.4K.WEB.H265-GRP', 2160],
+    ['Movie Name (2019) 4k HDR', 2160],
+    ['Show.Name.S01E02.UHD.BluRay.x265-GRP', 2160],
+    // The lines a title names win
+    ['Movie.Name.1998.4K.Remaster.1080p.BluRay', 1080],
+    ['Movie.Name.2019.UHD.BluRay.1080p.x264', 1080],
   ])('reads the resolution of %s', (title, resolution) => {
     expect(parseReleaseQuality(title).resolution).toBe(resolution);
   });
@@ -21,6 +28,9 @@ describe('parseReleaseQuality', () => {
     // Not a resolution: a year, a number of the name
     'Show.1080.S01E02.WEB',
     'Movie.2160.2019.WEB',
+    // Not "4K" or "UHD": a part of a longer word
+    'Show.4Kids.S01E02.WEB',
+    'Show.Name.S01E02.UHDTV',
   ])('finds no resolution in %s', (title) => {
     expect(parseReleaseQuality(title).resolution).toBeUndefined();
   });
