@@ -162,7 +162,8 @@ function getWaitingTag({
 
 		return { label: `${verb} in ${until}`, shortLabel: until, icon: Clock, type: 'secondary' };
 	}
-	if (sinceAired !== undefined && sinceAired > WEEK) {
+	// The date of a movie is of its release in cinemas, which the releases follow by months
+	if (sinceAired !== undefined && sinceAired > WEEK && request?.mediaType !== 'movie') {
 		return { label: 'No match', icon: ExclamationTriangle, type: 'error' };
 	}
 
