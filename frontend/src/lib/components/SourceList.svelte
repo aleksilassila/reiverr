@@ -93,7 +93,7 @@
 	const releaseDetails = (release: ReleaseDto) =>
 		`${release.seeders} seeders · ${release.peers} peers · ${formatSize(release.size)} · ${release.indexer}`;
 	const fileDetails = (file: MediaFileDto) =>
-		`${formatSize(file.size)} · ${file.infoHash ? 'On disk' : 'External'}`;
+		`${formatSize(file.size)} · ${file.managed ? 'On disk' : 'External'}`;
 	/** A release as it was selected, until the search that has it loads */
 	const selectedReleaseDetails = (selected: SelectedReleaseDto) => {
 		const release = releaseList.find((release) => release.infoHash === selected.infoHash);
