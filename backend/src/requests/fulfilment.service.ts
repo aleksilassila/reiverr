@@ -185,9 +185,11 @@ export class FulfilmentService implements OnModuleInit {
 
   /**
    * Deletes what an admin selected in a library folder, and with the files
-   * that go the requests that have them, so that nothing downloads them
-   * again: the library deletes and forgets, and the requests go in the
-   * transaction that forgets the files of an entry
+   * that go the requests that have them: the library deletes and forgets,
+   * and the requests go in the transaction that forgets the files of an
+   * entry. A request that stayed would download its file again. Download
+   * ahead still makes a request with the rule effect `requested` again, and
+   * that request gets its source again
    */
   deleteLibraryEntries(
     folder: string,

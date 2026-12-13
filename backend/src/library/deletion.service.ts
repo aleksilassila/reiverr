@@ -80,7 +80,8 @@ export class DeletionService implements OnModuleInit {
    * `filesGone` is what else happens in the transaction that forgets the
    * files of an entry, before they are forgotten: it gets the ids of the
    * indexed files of the entry that are gone from the disk. Whoever holds
-   * files passes what keeps the files from being downloaded again.
+   * files passes the deletion of what holds them, which would download the
+   * files again if it stayed.
    */
   async deleteLibraryEntries(
     folder: string,
