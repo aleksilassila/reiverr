@@ -10,6 +10,8 @@
 	import HeroTitleInfo from '$lib/components/HeroShowcase/HeroTitleInfo.svelte';
 	import { createErrorNotification } from '$lib/components/Notifications/notification.store';
 	import TmdbPersonCard from '$lib/components/PersonCard/TmdbPersonCard.svelte';
+	import RateButton from '$lib/components/RateButton.svelte';
+	import ReviewCard from '$lib/components/ReviewCard.svelte';
 	import { useComponentStack } from '$lib/components/StackRouter/stack-router.store';
 	import { PLATFORM_WEB } from '$lib/constants';
 	import { playMovie } from '$lib/play-media';
@@ -26,6 +28,7 @@
 	} from '$lib/queries/user-data.queries';
 	import { scrollIntoView, takeFocusFromNext } from '$lib/selectable';
 	import { localSettings } from '$lib/stores/localstorage.store';
+	import { user } from '$lib/stores/user.store';
 	import { setScrollContext } from '$lib/stores/scroll.store';
 	import { setUiVisibilityContext } from '$lib/stores/ui-visibility.store';
 	import { formatMinutesToTime, formatThousands } from '$lib/utils';
@@ -84,6 +87,7 @@
 	const { registrar: registerScroll } = setScrollContext();
 
 	const recommendations = usePageQuery(() => tmdbQueries.movieRecommendations(Number(id)));
+	const reviews = usePageQuery(() => tmdbQueries.reviews('movie', Number(id)));
 
 	function getTitleProperties(movie: TmdbMovieFull, trailerId?: string) {
 		const properties: TitleInfoProperty[] = [];
@@ -204,6 +208,10 @@
 					<Button action={() => setMovieWatched(id, true)} icon={Check}>Mark as Watched</Button>
 				{/if}
 
+				{#if $user?.settings.tmdb.sessionId}
+					<RateButton mediaType="movie" tmdbId={Number(id)} />
+				{/if}
+
 				{#if PLATFORM_WEB}
 					<Button
 						icon={ExternalLink}
@@ -234,6 +242,16 @@
 				{/snippet}
 				{#each recommendations.data as recommendation}
 					<TmdbCard item={recommendation} onEnter={scrollIntoView({ left: 128 })} />
+				{/each}
+			</Carousel>
+		{/if}
+		{#if reviews.data?.length}
+			<Carousel scrollClass="px-32" class="mb-8" onEnter={scrollIntoView({ top: 64 + 32 })}>
+				{#snippet header()}
+					<div>Reviews</div>
+				{/snippet}
+				{#each reviews.data as review (review.id)}
+					<ReviewCard {review} onEnter={scrollIntoView({ left: 128 })} />
 				{/each}
 			</Carousel>
 		{/if}
