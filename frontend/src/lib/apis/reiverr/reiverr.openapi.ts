@@ -58,14 +58,27 @@ export interface UpdateUserDto {
   oldPassword?: string;
 }
 
-export interface SignInDto {
-  name: string;
-  password: string;
+export interface OidcProviderDto {
+  /** The name of the OpenID Connect provider, null when not set up */
+  name: string | null;
+}
+
+export interface OidcLinkDto {
+  url: string;
+}
+
+export interface OidcCodeDto {
+  code: string;
 }
 
 export interface SignInResponseDto {
   accessToken: string;
   user: UserDto;
+}
+
+export interface SignInDto {
+  name: string;
+  password: string;
 }
 
 export interface GenreDto {
@@ -2088,6 +2101,53 @@ export class Api<
       }),
   };
   auth = {
+    /**
+     * No description
+     *
+     * @tags auth
+     * @name GetOidcProvider
+     * @request GET:/api/auth/oidc
+     */
+    getOidcProvider: (params: RequestParams = {}) =>
+      this.request<OidcProviderDto, any>({
+        path: `/api/auth/oidc`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags auth
+     * @name LinkOidcAccount
+     * @request POST:/api/auth/oidc/link
+     */
+    linkOidcAccount: (params: RequestParams = {}) =>
+      this.request<OidcLinkDto, any>({
+        path: `/api/auth/oidc/link`,
+        method: "POST",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags auth
+     * @name ExchangeOidcCode
+     * @request POST:/api/auth/oidc/token
+     */
+    exchangeOidcCode: (data: OidcCodeDto, params: RequestParams = {}) =>
+      this.request<SignInResponseDto, ErrorResponseDto>({
+        path: `/api/auth/oidc/token`,
+        method: "POST",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
     /**
      * No description
      *

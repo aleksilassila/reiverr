@@ -1,5 +1,6 @@
-import { getPublicReiverrApi } from '$lib/apis/reiverr/reiverr-api';
+import { getPublicReiverrApi, getReiverrApi } from '$lib/apis/reiverr/reiverr-api';
 import { AxiosError } from 'axios';
+import { oidcErrorMessage, oidcRedirect } from '../oidc-redirect';
 import { createLocalStorageStore } from './localstorage.store';
 
 export interface Session {
@@ -15,6 +16,46 @@ function useSessions() {
 			sessions: []
 		}
 	);
+
+	function putSession(session: Session, activate: boolean) {
+		sessions.update((s) => {
+			const sessions = s.sessions.filter((s) => s.id !== session.id).concat(session);
+			return {
+				sessions,
+				activeSession: activate ? session : s.activeSession
+			};
+		});
+	}
+
+	// Back from the OpenID Connect provider, on the server that serves the app, whose
+	// cookie of the sign-in goes with the exchange
+	const oidcSignIn: Promise<string | undefined> = oidcRedirect.code
+		? getPublicReiverrApi(window.location.origin)
+				.auth.exchangeOidcCode({ code: oidcRedirect.code })
+				.then(
+					(res) => {
+						putSession(
+							{
+								id: res.data.user.id,
+								baseUrl: window.location.origin,
+								token: res.data.accessToken
+							},
+							true
+						);
+						return undefined;
+					},
+					() => 'expired'
+				)
+		: Promise.resolve(oidcRedirect.error);
+	let oidcErrorTaken = false;
+
+	/** The message of what failed of the sign-in through the provider, once */
+	async function takeOidcError() {
+		const code = await oidcSignIn;
+		if (!code || oidcErrorTaken) return undefined;
+		oidcErrorTaken = true;
+		return oidcErrorMessage(code);
+	}
 
 	function setActiveSession(session?: Session) {
 		sessions.update((s) => ({ ...s, activeSession: session }));
@@ -36,13 +77,7 @@ function useSessions() {
 			token: res.data.accessToken
 		};
 
-		sessions.update((s) => {
-			const sessions = s.sessions.filter((s) => s.id !== session.id).concat(session);
-			return {
-				sessions,
-				activeSession: activate ? session : s.activeSession
-			};
-		});
+		putSession(session, activate);
 
 		return res;
 	}
@@ -67,8 +102,28 @@ function useSessions() {
 		setActiveSession,
 		addSession,
 		removeSession,
-		removeSessions
+		removeSessions,
+		takeOidcError
 	};
 }
 
 export const sessions = useSessions();
+
+/** The name of the server's OpenID Connect provider, null when it has none */
+export const getOidcProviderName = (baseUrl: string) =>
+	getPublicReiverrApi(baseUrl)
+		.auth.getOidcProvider()
+		.then(
+			(res) => res.data.name,
+			() => null
+		);
+
+export const getOidcLoginUrl = (baseUrl: string) => `${baseUrl}/api/auth/oidc/login`;
+
+/** Opens the provider's page that links the account to the user of the session */
+export const linkOidcAccount = (session: Session) =>
+	getReiverrApi(session)
+		.auth.linkOidcAccount()
+		.then((res) => {
+			window.location.href = res.data.url;
+		});

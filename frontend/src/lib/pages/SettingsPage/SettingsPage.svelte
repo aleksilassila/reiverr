@@ -4,19 +4,21 @@
 	import { clearMetadataCache } from '$lib/queries/metadata.queries';
 	import { scrollIntoView } from '$lib/selectable';
 	import classNames from 'classnames';
-	import { ArrowRight, Exit, Pencil2 } from 'radix-icons-svelte';
+	import { ArrowRight, Exit, Link2, Pencil2 } from 'radix-icons-svelte';
 	import Button from '../../components/Button/Button.svelte';
 	import EditProfileModal from '../../components/Dialog/CreateOrEditProfileModal.svelte';
 	import TmdbIntegration from '../../components/Integrations/TmdbIntegration.svelte';
 	import TmdbIntegrationConnectDialog from '../../components/Integrations/TmdbIntegrationConnectDialog.svelte';
 	import { createModal } from '../../components/Modal/modal.store';
+	import { createErrorNotification } from '../../components/Notifications/notification.store';
 	import SelectField from '../../components/SelectField.svelte';
 	import { useTabs } from '../../components/Tab/Tab';
 	import Tab from '../../components/Tab/Tab.svelte';
 	import TabSelect from '../../components/Tab/TabSelect.svelte';
 	import Toggle from '../../components/Toggle.svelte';
 	import { localSettings } from '../../stores/localstorage.store';
-	import { sessions } from '../../stores/session.store';
+	import { PLATFORM_TV } from '$lib/constants';
+	import { getOidcProviderName, linkOidcAccount, sessions } from '../../stores/session.store';
 	import { user } from '../../stores/user.store';
 	import Accounts from './Accounts.SettingsPage.svelte';
 	import Downloads from './Downloads.SettingsPage.svelte';
@@ -39,20 +41,21 @@
 		sessions.removeSession();
 	}
 
-	// onMount(() => {
-	// 	if (isTizen()) {
-	// 		const myMediaKeyChangeListener = {
-	// 			onpressed: function (key: string) {
-	// 				console.log('Pressed key: ' + key);
-	// 				tizenMediaKey = key;
-	// 			}
-	// 		};
-	//
-	// 		// eslint-disable-next-line no-undef
-	// 		tizen?.tvinputdevice?.registerKey?.('MediaPlayPause');
-	// 		(tizen as any)?.mediakey?.setMediaKeyEventListener?.(myMediaKeyChangeListener);
-	// 	}
-	// });
+	// Linking leaves the app for the provider's page, which the TV apps cannot, and
+	// comes back to the server's origin, where the cookie of the sign-in is
+	const oidcProviderName = $derived(
+		PLATFORM_TV || $sessions.activeSession?.baseUrl !== window.location.origin
+			? null
+			: getOidcProviderName($sessions.activeSession.baseUrl)
+	);
+
+	function handleLinkAccount() {
+		const session = $sessions.activeSession;
+		if (session)
+			linkOidcAccount(session).catch(() =>
+				createErrorNotification('Could not start linking the account')
+			);
+	}
 </script>
 
 <svelte:window
@@ -149,6 +152,13 @@
 					</SelectField>
 					<Container direction="horizontal" class="flex space-x-4">
 						<Button icon={Exit} onClickOrSelect={handleLogOut}>Log Out</Button>
+						{#await oidcProviderName then providerName}
+							{#if providerName}
+								<Button icon={Link2} onClickOrSelect={handleLinkAccount}>
+									Link {providerName}
+								</Button>
+							{/if}
+						{/await}
 					</Container>
 				</Container>
 

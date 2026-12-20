@@ -2871,6 +2871,23 @@
           "enumItems": [],
           "mappedType": "text"
         },
+        "oidc_subject": {
+          "name": "oidc_subject",
+          "type": "text",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": true,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "text"
+        },
         "onboarding_done": {
           "name": "onboarding_done",
           "type": "integer",
@@ -2971,6 +2988,14 @@
           "composite": false,
           "constraint": true,
           "keyName": "user_name_unique",
+          "primary": false,
+          "unique": true
+        },
+        {
+          "columnNames": ["oidc_subject"],
+          "composite": false,
+          "constraint": true,
+          "keyName": "user_oidc_subject_unique",
           "primary": false,
           "unique": true
         }
