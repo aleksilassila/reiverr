@@ -96,13 +96,13 @@ export const tmdbQueries = {
 				const { mostPopular } = await queryClient.query(tmdbQueries.recommendedSeries());
 				return groupByKeyword(
 					await Promise.all(
-						mostPopular
-							.slice(0, KEYWORD_SAMPLE_SIZE)
-							.map((item) =>
-								tmdbApi.v3
-									.tvSeriesKeywords(item.id ?? 0)
-									.then((r) => ({ item, keywords: r.data.results ?? [] }))
-							)
+						mostPopular.slice(0, KEYWORD_SAMPLE_SIZE).map((item) =>
+							tmdbApi.v3
+								.tvSeriesKeywords(item.id ?? 0)
+								.then((r) => ({ item, keywords: r.data.results ?? [] }))
+								// one failed title must not drop every keyword row
+								.catch(() => ({ item, keywords: [] }))
+						)
 					)
 				);
 			},
@@ -115,13 +115,13 @@ export const tmdbQueries = {
 				const { mostPopular } = await queryClient.query(tmdbQueries.recommendedMovies());
 				return groupByKeyword(
 					await Promise.all(
-						mostPopular
-							.slice(0, KEYWORD_SAMPLE_SIZE)
-							.map((item) =>
-								tmdbApi.v3
-									.movieKeywords(String(item.id))
-									.then((r) => ({ item, keywords: r.data.keywords ?? [] }))
-							)
+						mostPopular.slice(0, KEYWORD_SAMPLE_SIZE).map((item) =>
+							tmdbApi.v3
+								.movieKeywords(String(item.id))
+								.then((r) => ({ item, keywords: r.data.keywords ?? [] }))
+								// one failed title must not drop every keyword row
+								.catch(() => ({ item, keywords: [] }))
+						)
 					)
 				);
 			},
