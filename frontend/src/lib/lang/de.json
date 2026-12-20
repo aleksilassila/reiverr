@@ -1,102 +1,78 @@
 {
-	"appName": "Reiverr",
-	"setupRequiredTitle": "Willkommen zu",
-	"setupRequiredDescription": "Es scheint das einige Umgebungsvariables zur fehlerfreien Ausführung fehlen. Bitte gib die folgenden Umgebungsvariablen an:",
-	"navbar": {
-		"home": "Start",
-		"discover": "Entdecken",
-		"library": "Bibliothek",
-		"sources": "Quellen",
+	"nav": {
+		"series": "Serie",
+		"movies": "Film",
+		"search": "Suche",
+		"server": "Server",
 		"settings": "Einstellungen"
 	},
-	"search": {
-		"placeHolder": "Suche nach Filmen und Serien",
-		"noRecentSearches": "Kein Suchverlauf",
-		"noResults": "Keine Suchergebnisse"
+	"actions": {
+		"confirm": "Bestätigen",
+		"cancel": "Abbrechen",
+		"save": "Speichern",
+		"create": "Erstellen",
+		"play": "Abspielen",
+		"request": "Anfrage",
+		"markAsWatched": "Als geschaut markieren",
+		"markAsUnwatched": "Als ungesehen markieren",
+		"openInTmdb": "In TMDB öffnen",
+		"logOut": "Abmelden",
+		"connect": "Verbinden"
 	},
-	"discover": {
+	"title": {
+		"recommendations": "Empfehlungen",
+		"moreInformation": "Mehr Informationen",
+		"directedBy": "Regie von",
+		"writtenBy": "Geschrieben von",
+		"language": "Sprache",
+		"languages": "Sprachen",
+		"releaseDate": "Veröffentlichung",
+		"lastAirDate": "Letztes Sendedatum"
+	},
+	"home": {
+		"continueWatching": "Weiter ansehen",
 		"trending": "Aufsteigend",
-		"popularPeople": "Beliebte Personen",
+		"newDigitalReleases": "Neue Digitale Veröffentlichungen",
 		"upcomingMovies": "Bald verfügbare Filme",
 		"upcomingSeries": "Bald verfügbare Serien",
-		"genres": "Genres",
-		"newDigitalReleases": "Neue Digitale Veröffentlichungen",
 		"streamingNow": "Aktuell im Stream",
-		"TVNetworks": "Anbieter"
+		"networks": "Anbieter"
 	},
-	"library": {
-		"missingConfiguration": "Konfiguriere Radarr, Sonarr und Jellyfin, zum Verwalten und Abspielen der Bibliothek",
-		"available": "Verfügbar",
+	"search": {
+		"placeholder": "Suche nach Filmen und Serien"
+	},
+	"myList": {
 		"watched": "Geschaut",
+		"series": "Serie",
+		"movies": "Film",
+		"available": "Verfügbar",
 		"unavailable": "Nicht verfügbar",
-		"sort": {
-			"byTitle": "Nach Titel"
-		},
-		"content": {
-			"movie": "Film",
-			"show": "Serie",
-			"requestContent": "Anfrage",
-			"directedBy": "Regie von",
-			"releaseDate": "Veröffentlichung",
-			"budget": "Budget",
-			"status": "Status",
-			"runtime": "Spielzeit",
-			"castAndCrew": "Cast & Crew",
-			"recommendations": "Empfehlungen",
-			"similarTitles": "Ähnliche Titel"
-		}
+		"name": "Name"
 	},
-	"sources": {},
-	"titleShowcase": {
-		"details": "Details",
-		"watchTrailer": "Trailer abspielen",
-		"releaseDate": "Veröffentlichung",
-		"directedBy": "Regie von"
+	"users": {
+		"removeAllAccounts": "Alle Konten entfernen"
+	},
+	"profile": {
+		"editProfile": "Profil Bearbeiten",
+		"name": "Name",
+		"profilePicture": "Profilbild",
+		"custom": "Benutzerdefiniert",
+		"oldPassword": "Altes Passwort",
+		"newPassword": "Neues Passwort",
+		"admin": "Administrator",
+		"deleteAccount": "Konto Löschen"
 	},
 	"settings": {
-		"navbar": {
-			"settings": "Konfiguration",
-			"general": "Allgemein",
-			"integrations": "Integrationen"
-		},
-		"general": {
-			"userInterface": {
-				"userInterface": "Benutzeroberfläche",
-				"language": "Sprache",
-				"autoplayTrailers": "Trailer automatisch abspielen",
-				"animationDuration": "Animationsdauer"
-			},
-			"discovery": {
-				"discovery": "Entdecken",
-				"none": "Keine",
-				"region": "Region",
-				"excludeLibraryItemsFromDiscovery": "Schließe Bibliothekeinträge von 'Entdecken' aus",
-				"includedLanguages": "Enthaltene Sprachen",
-				"includedLanguagesDescription": "Filter Resultate nach gesprochener Sprache. Trage ISO 639-1 Sprachcodes kommasepariert ein. Freilassen zum deaktivieren."
-			}
-		},
-		"integrations": {
-			"integrations": "Integrationen",
-			"integrationsNote": "Anmerkungen: Basis URLs müssen vom Browser aus erreichbar sein. Interne Docker Adressen funktionieren nicht. API Schlüssel <span class='font-medium underline'>sind Sichtbar</span> in den Browseranfragen.",
-			"baseUrl": "Basis URL",
-			"apiKey": "API Schlüssel",
-			"testConnection": "Verbindung testen",
-			"status": {
-				"connected": "Verbunden",
-				"disconnected": "Getrennt"
-			},
-			"options": {
-				"options": "Optionen",
-				"rootFolder": "Hauptordner",
-				"qualityProfile": "Qualitätsprofil",
-				"languageProfile": "Sprachprofil",
-				"jellyfinUser": "Jellyfin Benutzer"
-			}
-		},
-		"misc": {
-			"saveChanges": "Änderungen speichern",
-			"resetToDefaults": "Auf Standard zurücksetzen ",
-			"changelog": "Änderungen"
-		}
+		"title": "Einstellungen",
+		"server": "Server",
+		"myProfile": "Mein Profil",
+		"loggedInAs": "Angemeldet als",
+		"tmdbAccount": "Tmdb Konto",
+		"language": "Sprache",
+		"animateScrolling": "Scrollen animieren",
+		"useCssTransitions": "CSS-Übergänge verwenden",
+		"checkForUpdates": "Nach Updates suchen",
+		"autoplayTrailers": "Trailer automatisch abspielen",
+		"about": "Über"
 	}
 }

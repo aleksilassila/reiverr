@@ -1,102 +1,78 @@
 {
-	"appName": "Reiverr",
-	"setupRequiredTitle": "Benvenuti in",
-	"setupRequiredDescription": "Sembra che alcune variabili di ambiente necessarie per il funzionamento dell'applicazione siano mancanti. Per favore, inserisci le seguenti variabili d'ambiente:",
-	"navbar": {
-		"home": "Home",
-		"discover": "Esplora",
-		"library": "Libreria",
-		"sources": "Fonti",
+	"nav": {
+		"series": "Serie",
+		"movies": "Film",
+		"search": "Cerca",
+		"server": "Server",
 		"settings": "Impostazioni"
 	},
-	"search": {
-		"placeHolder": "Cerca Film o Serie TV",
-		"noRecentSearches": "Nessuna ricerca recente",
-		"noResults": "Nessun risultato"
+	"actions": {
+		"confirm": "Conferma",
+		"cancel": "Annulla",
+		"save": "Salva",
+		"create": "Creare",
+		"play": "Riproduci",
+		"request": "Richiedi",
+		"markAsWatched": "Segna come visto",
+		"markAsUnwatched": "Segna come non visto",
+		"openInTmdb": "Apri in TMDB",
+		"logOut": "Disconnettersi",
+		"connect": "Connetti"
 	},
-	"discover": {
+	"title": {
+		"recommendations": "Suggerimenti",
+		"moreInformation": "Maggiori informazioni",
+		"directedBy": "Diretto da",
+		"writtenBy": "Scritto da",
+		"language": "Lingua",
+		"languages": "Lingue",
+		"releaseDate": "Data di uscita",
+		"lastAirDate": "Ultima data di trasmissione"
+	},
+	"home": {
+		"continueWatching": "Continua a guardare",
 		"trending": "In tendenza",
-		"popularPeople": "Personaggi in tendenza",
+		"newDigitalReleases": "Nuove uscite in digitale",
 		"upcomingMovies": "Film in uscita",
 		"upcomingSeries": "Serie TV in uscita",
-		"genres": "Generi",
-		"newDigitalReleases": "Nuove uscite in digitale",
 		"streamingNow": "In streaming adesso",
-		"TVNetworks": "Network TV"
+		"networks": "Network"
 	},
-	"library": {
-		"missingConfiguration": "Configura Radarr, Sonarr e Jellyfin per guardare e gestire la tua libreria",
-		"available": "Disponibile",
+	"search": {
+		"placeholder": "Cerca titoli..."
+	},
+	"myList": {
 		"watched": "Guardato",
+		"series": "Serie",
+		"movies": "Film",
+		"available": "Disponibile",
 		"unavailable": "Non disponibile",
-		"sort": {
-			"byTitle": "Per Titolo"
-		},
-		"content": {
-			"movie": "Film",
-			"show": "Serie TV",
-			"requestContent": "Richiedi",
-			"directedBy": "Diretto da",
-			"releaseDate": "Data di uscita",
-			"budget": "Budget",
-			"status": "Stato",
-			"runtime": "Durata",
-			"castAndCrew": "Cast e Crew",
-			"recommendations": "Suggerimenti",
-			"similarTitles": "Titoli simili"
-		}
+		"name": "Nome"
 	},
-	"sources": {},
-	"titleShowcase": {
-		"details": "Dettagli",
-		"watchTrailer": "Guarda il trailer",
-		"releaseDate": "Data di uscita",
-		"directedBy": "Diretto da"
+	"users": {
+		"removeAllAccounts": "Rimuovi tutti gli account"
+	},
+	"profile": {
+		"editProfile": "Modifica Profilo",
+		"name": "Nome",
+		"profilePicture": "Immagine del Profilo",
+		"custom": "Personalizzato",
+		"oldPassword": "Vecchia Password",
+		"newPassword": "Nuova Password",
+		"admin": "Amministratore",
+		"deleteAccount": "Elimina Account"
 	},
 	"settings": {
-		"navbar": {
-			"settings": "Configurazione",
-			"general": "Generale",
-			"integrations": "Integrazioni"
-		},
-		"general": {
-			"userInterface": {
-				"userInterface": "Interfaccia utente",
-				"language": "Lingua",
-				"autoplayTrailers": "Riproduci automaticamente i trailer",
-				"animationDuration": "Durata dell'animazione"
-			},
-			"discovery": {
-				"discovery": "Esplora",
-				"none": "Niente",
-				"region": "Paese",
-				"excludeLibraryItemsFromDiscovery": "Escludi i media presenti nella libreria dalla sezione Esplora",
-				"includedLanguages": "Lingue disponibili",
-				"includedLanguagesDescription": "Filtra i risultati in base alla lingua dell'audio. Inserisci i codici della lingua in formato ISO 639-1 separati da virgola. Lascia vuoto per disabilitare."
-			}
-		},
-		"integrations": {
-			"integrations": "Integrazioni",
-			"integrationsNote": "Nota bene: L'indirizzo (URL) deve essere accessibile dal browser, questo vuol dire che indirizzi come quello interno di docker non funzioneranno. Le chiavi API <span class='font-medium underline'>saranno rese disponibili</span> al browser.",
-			"baseUrl": "Indirizzo (URL)",
-			"apiKey": "Chiave API",
-			"testConnection": "Testa la connessione",
-			"status": {
-				"connected": "Connesso",
-				"disconnected": "Disconnesso"
-			},
-			"options": {
-				"options": "Opzioni",
-				"rootFolder": "Percorso",
-				"qualityProfile": "Profilo di qualità",
-				"languageProfile": "Profilo della lingua",
-				"jellyfinUser": "Utente Jellyfin"
-			}
-		},
-		"misc": {
-			"saveChanges": "Salva",
-			"resetToDefaults": "Impostazioni predefinite",
-			"changelog": "Note di rilascio"
-		}
+		"title": "Impostazioni",
+		"server": "Server",
+		"myProfile": "Il Mio Profilo",
+		"loggedInAs": "Connesso come",
+		"tmdbAccount": "Account TMDB",
+		"language": "Lingua",
+		"animateScrolling": "Anima lo scorrimento",
+		"useCssTransitions": "Usa transizioni CSS",
+		"checkForUpdates": "Controlla aggiornamenti",
+		"autoplayTrailers": "Riproduci automaticamente i trailer",
+		"about": "Informazioni"
 	}
 }

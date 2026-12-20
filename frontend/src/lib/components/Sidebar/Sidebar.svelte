@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { _ } from '$lib/i18n';
 	import { getUiVisibilityContext } from '$lib/stores/ui-visibility.store';
 	import classNames from 'classnames';
 	import {
@@ -196,7 +197,7 @@
 								}
 							)}
 						>
-							Series
+							{$_('nav.series')}
 						</span>
 					</div>
 				{/snippet}
@@ -226,7 +227,7 @@
 								}
 							)}
 						>
-							Movies
+							{$_('nav.movies')}
 						</span>
 					</div>
 				{/snippet}
@@ -256,7 +257,7 @@
 								}
 							)}
 						>
-							My List
+							{$_('nav.myList')}
 						</span>
 					</div>
 				{/snippet}
@@ -288,7 +289,7 @@
 								}
 							)}
 						>
-							Downloads
+							{$_('nav.downloads')}
 						</span>
 					</div>
 				{/snippet}
@@ -318,7 +319,7 @@
 								}
 							)}
 						>
-							Search
+							{$_('nav.search')}
 						</span>
 					</div>
 				{/snippet}
@@ -356,7 +357,7 @@
 								}
 							)}
 						>
-							Server
+							{$_('nav.server')}
 						</span>
 					</div>
 				{/snippet}
@@ -392,7 +393,7 @@
 							}
 						)}
 					>
-						Settings
+						{$_('nav.settings')}
 					</span>
 				</div>
 			{/snippet}

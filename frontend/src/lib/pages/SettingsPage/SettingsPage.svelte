@@ -1,4 +1,8 @@
 <script lang="ts">
+	import SelectDialog from '$lib/components/Dialog/SelectDialog.svelte';
+	import { _, LANGUAGES } from '$lib/i18n';
+	import { invalidate } from '$lib/queries/query-client';
+	import { tmdbKeys } from '$lib/queries/tmdb.queries';
 	import Container from '$components/Container.svelte';
 	import TabContainer from '$lib/components/Tab/TabContainer.svelte';
 	import { clearMetadataCache } from '$lib/queries/metadata.queries';
@@ -39,6 +43,23 @@
 		sessions.removeSession();
 	}
 
+	let languageName = $derived(LANGUAGES[$user?.settings.language ?? 'en'] ?? LANGUAGES.en);
+
+	/** The language is the user's, of the interface and of what TMDB returns */
+	function selectLanguage() {
+		createModal(SelectDialog, {
+			title: $_('settings.language'),
+			options: Object.values(LANGUAGES),
+			selectedOption: languageName,
+			handleSelectOption: async (name: string) => {
+				const language = Object.keys(LANGUAGES).find((code) => LANGUAGES[code] === name);
+				if (!language || language === $user?.settings.language) return;
+				await user.updateUser((u) => ({ ...u, settings: { ...u.settings, language } }));
+				await invalidate(tmdbKeys.all);
+			}
+		});
+	}
+
 	// onMount(() => {
 	// 	if (isTizen()) {
 	// 		const myMediaKeyChangeListener = {
@@ -64,8 +85,8 @@
 
 <Container class="flex flex-col pt-16 h-screen space-y-16 px-32" direction="horizontal">
 	<div class="divider-lg pb-4 space-y-2">
-		<h1 class="h1">Settings</h1>
-		<p class="body">Manage your settings and integrations.</p>
+		<h1 class="h1">{$_('settings.title')}</h1>
+		<p class="body">{$_('settings.description')}</p>
 	</div>
 	<div class="flex-1 flex mx-auto h-full w-full max-w-7xl items-start space-x-16">
 		<Container direction="vertical" class="space-y-4 h3 w-52 lg:w-72 flex flex-col *:flex-1">
@@ -83,7 +104,7 @@
 							className
 						)}
 					>
-						Account
+						{$_('settings.account')}
 					</span>
 				{/snippet}
 			</TabSelect>
@@ -101,7 +122,7 @@
 							className
 						)}
 					>
-						Device
+						{$_('settings.device')}
 					</span>
 				{/snippet}
 			</TabSelect>
@@ -120,7 +141,7 @@
 								className
 							)}
 						>
-							Server
+							{$_('settings.server')}
 						</span>
 					{/snippet}
 				</TabSelect>
@@ -130,7 +151,7 @@
 		<TabContainer absolute>
 			<Tab {...tab.props} tab={Tabs.Account} class="space-y-16 pb-16">
 				<Container class="max-w-sm" onEnter={scrollIntoView({ top: 9999 })}>
-					<h1 class="h3 mb-8">My Profile</h1>
+					<h1 class="h3 mb-8">{$_('settings.myProfile')}</h1>
 					<SelectField
 						class="mb-4"
 						value={$user?.name || ''}
@@ -142,18 +163,21 @@
 								});
 						}}
 					>
-						Logged in as
+						{$_('settings.loggedInAs')}
 						{#snippet icon({ size, iconClass })}
 							<Pencil2 {size} class={classNames(iconClass)} />
 						{/snippet}
 					</SelectField>
+					<SelectField class="mb-4" value={languageName} onClickOrSelect={selectLanguage}>
+						{$_('settings.language')}
+					</SelectField>
 					<Container direction="horizontal" class="flex space-x-4">
-						<Button icon={Exit} onClickOrSelect={handleLogOut}>Log Out</Button>
+						<Button icon={Exit} onClickOrSelect={handleLogOut}>{$_('actions.logOut')}</Button>
 					</Container>
 				</Container>
 
 				<Container class="max-w-sm" onEnter={scrollIntoView({ vertical: 64 })}>
-					<h1 class="h3 mb-8">Tmdb Account</h1>
+					<h1 class="h3 mb-8">{$_('settings.tmdbAccount')}</h1>
 					<TmdbIntegration>
 						{#snippet children({ connected })}
 							{#if !connected}
@@ -163,7 +187,7 @@
 										iconPosition="after"
 										onClickOrSelect={() => createModal(TmdbIntegrationConnectDialog, {})}
 									>
-										Connect
+										{$_('actions.connect')}
 									</Button>
 								</div>
 							{/if}
@@ -174,11 +198,11 @@
 
 			<Tab {...tab.props} tab={Tabs.Device} class="space-y-16 pb-16">
 				<Container onEnter={scrollIntoView({ top: 9999 })}>
-					<p class="body mb-8">These options are saved on this device and only apply to it.</p>
+					<p class="body mb-8">{$_('settings.deviceDescription')}</p>
 					<div
 						class="flex items-center justify-between text-lg font-medium text-secondary-100 py-2"
 					>
-						<label class="mr-2">Animate scrolling</label>
+						<label class="mr-2">{$_('settings.animateScrolling')}</label>
 						<Toggle
 							checked={$localSettings.animateScrolling}
 							onChange={(e) => localSettings.update((p) => ({ ...p, animateScrolling: e }))}
@@ -187,7 +211,7 @@
 					<div
 						class="flex items-center justify-between text-lg font-medium text-secondary-100 py-2"
 					>
-						<label class="mr-2">Use CSS Transitions</label>
+						<label class="mr-2">{$_('settings.useCssTransitions')}</label>
 						<Toggle
 							checked={$localSettings.useCssTransitions}
 							onChange={(e) => localSettings.update((p) => ({ ...p, useCssTransitions: e }))}
@@ -196,7 +220,7 @@
 					<div
 						class="flex items-center justify-between text-lg font-medium text-secondary-100 py-2"
 					>
-						<label class="mr-2">Check for Updates</label>
+						<label class="mr-2">{$_('settings.checkForUpdates')}</label>
 						<Toggle
 							checked={$localSettings.checkForUpdates}
 							onChange={(e) => localSettings.update((p) => ({ ...p, checkForUpdates: e }))}
@@ -205,7 +229,7 @@
 					<div
 						class="flex items-center justify-between text-lg font-medium text-secondary-100 py-2"
 					>
-						<label class="mr-2">Enable Trailers</label>
+						<label class="mr-2">{$_('settings.enableTrailers')}</label>
 						<Toggle
 							checked={$localSettings.enableTrailers}
 							onChange={(e) => localSettings.update((p) => ({ ...p, enableTrailers: e }))}
@@ -214,7 +238,7 @@
 					<div
 						class="flex items-center justify-between text-lg font-medium text-secondary-100 py-2"
 					>
-						<label class="mr-2">Autoplay Trailers</label>
+						<label class="mr-2">{$_('settings.autoplayTrailers')}</label>
 						<Toggle
 							checked={$localSettings.autoplayTrailers}
 							onChange={(e) => localSettings.update((p) => ({ ...p, autoplayTrailers: e }))}
@@ -223,7 +247,7 @@
 				</Container>
 
 				<div>
-					<h1 class="h3 mb-8">About</h1>
+					<h1 class="h3 mb-8">{$_('settings.about')}</h1>
 					<div>
 						Version: {REIVERR_VERSION}
 					</div>
@@ -248,7 +272,7 @@
 							onEnter={scrollIntoView({ vertical: 128 })}
 							class="hover:bg-red-500"
 						>
-							Log Out
+							{$_('actions.logOut')}
 						</Button>
 					</div>
 				</div>
@@ -263,9 +287,9 @@
 					<Library />
 
 					<div>
-						<h1 class="h3 mb-8">Metadata</h1>
+						<h1 class="h3 mb-8">{$_('settings.metadata')}</h1>
 						<Button action={clearMetadataCache} onEnter={scrollIntoView({ vertical: 128 })}>
-							Clear TMDB Cache
+							{$_('settings.clearTmdbCache')}
 						</Button>
 					</div>
 				</Tab>

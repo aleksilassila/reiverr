@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { _ } from '$lib/i18n';
 	import Container from '$components/Container.svelte';
 	import classNames from 'classnames';
 	import { Plus, Trash } from 'radix-icons-svelte';
@@ -64,7 +65,7 @@
 					}}
 					icon={Trash}
 				>
-					Remove all Accounts
+					{$_('users.removeAllAccounts')}
 				</Button>
 			</Container>
 		{:else}

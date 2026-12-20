@@ -1,102 +1,115 @@
 {
-	"appName": "Reiverr",
-	"setupRequiredTitle": "Welcome to",
-	"setupRequiredDescription": "It seems like the application is missing some environment variables that are necessary for the application to function. Please provide the following environment variables:",
-	"navbar": {
-		"home": "Home",
-		"discover": "Discover",
-		"library": "Library",
-		"sources": "Sources",
+	"nav": {
+		"series": "Series",
+		"movies": "Movies",
+		"myList": "My List",
+		"downloads": "Downloads",
+		"search": "Search",
+		"server": "Server",
 		"settings": "Settings"
 	},
-	"search": {
-		"placeHolder": "Search for Movies and TV Shows",
-		"noRecentSearches": "No recent searches",
-		"noResults": "No search results"
+	"actions": {
+		"confirm": "Confirm",
+		"cancel": "Cancel",
+		"save": "Save",
+		"create": "Create",
+		"play": "Play",
+		"playTrailer": "Play Trailer",
+		"request": "Request",
+		"requests": "Requests",
+		"addToMyList": "Add to My List",
+		"removeFromMyList": "Remove from My List",
+		"markAsWatched": "Mark as Watched",
+		"markAsUnwatched": "Mark as Unwatched",
+		"openInTmdb": "Open in TMDB",
+		"logOut": "Log Out",
+		"connect": "Connect"
 	},
-	"discover": {
+	"title": {
+		"showCast": "Show Cast",
+		"seasonCast": "Season {season} Cast",
+		"season": "Season {season}",
+		"episodes": "Episodes",
+		"recommendations": "Recommendations",
+		"moreInformation": "More Information",
+		"directedBy": "Directed By",
+		"writtenBy": "Written By",
+		"createdBy": "Created By",
+		"network": "Network",
+		"seasons": "Seasons",
+		"language": "Language",
+		"languages": "Languages",
+		"releaseDate": "Release Date",
+		"lastAirDate": "Last Air Date",
+		"couldNotLoadRequest": "Could not load the request",
+		"couldNotLoadRequests": "Could not load requests"
+	},
+	"home": {
+		"continueWatching": "Continue Watching",
 		"trending": "Trending",
-		"popularPeople": "Popular People",
+		"trendingToday": "Trending Today",
+		"newDigitalReleases": "New Digital Releases",
 		"upcomingMovies": "Upcoming Movies",
 		"upcomingSeries": "Upcoming Series",
-		"genres": "Genres",
-		"newDigitalReleases": "New Digital Releases",
 		"streamingNow": "Streaming Now",
-		"TVNetworks": "TV Networks"
+		"collections": "Collections",
+		"productionCompanies": "Production Companies",
+		"networks": "Networks"
 	},
-	"library": {
-		"missingConfiguration": "Configure Radarr, Sonarr and Jellyfin to watch and manage your library",
-		"available": "Available",
+	"search": {
+		"placeholder": "Search titles..."
+	},
+	"myList": {
+		"unwatched": "Unwatched",
 		"watched": "Watched",
+		"mediaType": "Media Type",
+		"onDisk": "On Disk",
+		"sortBy": "Sort By",
+		"series": "Series",
+		"movies": "Movies",
+		"available": "Available",
 		"unavailable": "Unavailable",
-		"sort": {
-			"byTitle": "By Title"
-		},
-		"content": {
-			"movie": "Movie",
-			"show": "Show",
-			"requestContent": "Request",
-			"directedBy": "Directed By",
-			"releaseDate": "Release Date",
-			"budget": "Budget",
-			"status": "Status",
-			"runtime": "Runtime",
-			"castAndCrew": "Cast & Crew",
-			"recommendations": "Recommendations",
-			"similarTitles": "Similar Titles"
-		}
+		"lastRelease": "Last Release",
+		"firstRelease": "First Release",
+		"lastPlayed": "Last Played",
+		"dateAdded": "Date Added",
+		"name": "Name"
 	},
-	"sources": {},
-	"titleShowcase": {
-		"details": "Details",
-		"watchTrailer": "Watch Trailer",
-		"releaseDate": "Release Date",
-		"directedBy": "Directed By"
+	"users": {
+		"removeAllAccounts": "Remove all Accounts"
+	},
+	"profile": {
+		"createAccount": "Create Account",
+		"editProfile": "Edit Profile",
+		"name": "Name",
+		"profilePicture": "Profile Picture",
+		"custom": "Custom",
+		"oldPassword": "Old Password",
+		"newPassword": "New Password",
+		"admin": "Admin",
+		"quota": "Storage quota in GB (empty for no quota)",
+		"noQuota": "No quota",
+		"deleteAccount": "Delete Account",
+		"deleteAccountConfirm": "Are you sure you want to delete your account?"
 	},
 	"settings": {
-		"navbar": {
-			"settings": "Configuration",
-			"general": "General",
-			"integrations": "Integrations"
-		},
-		"general": {
-			"userInterface": {
-				"userInterface": "User Interface",
-				"language": "Language",
-				"autoplayTrailers": "Autoplay Trailers",
-				"animationDuration": "Animation Duration"
-			},
-			"discovery": {
-				"discovery": "Discovery",
-				"none": "None",
-				"region": "Region",
-				"excludeLibraryItemsFromDiscovery": "Exclude library items from Discovery",
-				"includedLanguages": "Included languages",
-				"includedLanguagesDescription": "Filter results based on spoken language. Takes ISO 639-1 language codes separated with commas. Leave empty to disable."
-			}
-		},
-		"integrations": {
-			"integrations": "Integrations",
-			"integrationsNote": "Note: Base urls must be accessible from the browser, meaning that internal docker addresses won't work, for example. API Keys <span class='font-medium underline'>will be exposed</span> to the browser.",
-			"baseUrl": "Base URL",
-			"apiKey": "API Key",
-			"testConnection": "Test Connection",
-			"status": {
-				"connected": "Connected",
-				"disconnected": "Disconnected"
-			},
-			"options": {
-				"options": "Options",
-				"rootFolder": "Root Folder",
-				"qualityProfile": "Quality Profile",
-				"languageProfile": "Language Profile",
-				"jellyfinUser": "Jellyfin User"
-			}
-		},
-		"misc": {
-			"saveChanges": "Save Changes",
-			"resetToDefaults": "Reset to Defaults ",
-			"changelog": "Changelog"
-		}
+		"title": "Settings",
+		"description": "Manage your settings and integrations.",
+		"account": "Account",
+		"device": "Device",
+		"server": "Server",
+		"myProfile": "My Profile",
+		"loggedInAs": "Logged in as",
+		"tmdbAccount": "Tmdb Account",
+		"language": "Language",
+		"deviceDescription": "These options are saved on this device and only apply to it.",
+		"animateScrolling": "Animate scrolling",
+		"useCssTransitions": "Use CSS Transitions",
+		"checkForUpdates": "Check for Updates",
+		"enableTrailers": "Enable Trailers",
+		"autoplayTrailers": "Autoplay Trailers",
+		"about": "About",
+		"metadata": "Metadata",
+		"clearTmdbCache": "Clear TMDB Cache"
 	}
 }

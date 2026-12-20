@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { _ } from '$lib/i18n';
 	import { onDestroy } from 'svelte';
 	import Container from '../Container.svelte';
 	import Button from '../Button/Button.svelte';
@@ -49,10 +50,10 @@
 	</div>
 	<Container class="flex flex-col space-y-4">
 		<Button type="secondary" disabled={fetching} onClickOrSelect={() => handleAction(confirm)}>
-			Confirm
+			{$_('actions.confirm')}
 		</Button>
 		<Button type="secondary" disabled={fetching} onClickOrSelect={() => handleAction(cancel)}>
-			Cancel
+			{$_('actions.cancel')}
 		</Button>
 	</Container>
 </Dialog>

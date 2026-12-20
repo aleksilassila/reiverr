@@ -36,12 +36,19 @@ const CACHE_FOUR_DAYS = 'max-age=345600';
 export const getTmdbApi = (session = get(sessions).activeSession) => {
 	if (!session) console.error('[TMDB API] No active session');
 
-	return new TmdbApiNew({
+	const api = new TmdbApiNew({
 		baseURL: `${session?.baseUrl}/api/tmdb/v3/proxy`,
 		headers: {
 			Authorization: `Bearer ${session?.token}`
 		}
 	});
+	// TMDB answers in English without it, so English requests stay as they were for the proxy's cache
+	api.instance.interceptors.request.use((config) => {
+		const language = get(user)?.settings.language;
+		if (language && language !== 'en') config.params = { language, ...config.params };
+		return config;
+	});
+	return api;
 };
 
 export const getTmdbApi4 = ($user = get(user)) => {
@@ -58,12 +65,10 @@ export const getTmdbApi4 = ($user = get(user)) => {
 
 export class TmdbApiNew<S> extends TmdbApiGenerated<S> {
 	getDiscoverySettings = () => {
-		const language = get(settings)?.language;
 		const region = get(settings)?.discover.region;
 		const minimumVotes = 25; //get(settings)?.discover.minimumVotes;
 
 		return {
-			...(language ? { language } : {}),
 			...(region ? { region } : {}),
 			...(minimumVotes ? { 'vote_count.gte': minimumVotes } : {})
 		};

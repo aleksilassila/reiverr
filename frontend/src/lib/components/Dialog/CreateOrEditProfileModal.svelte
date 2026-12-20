@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { _ } from '$lib/i18n';
 	import { EyeClosed, EyeOpen, Trash, Upload } from 'radix-icons-svelte';
 	import { get } from 'svelte/store';
 	import { type ReiverrUser } from '../../apis/reiverr/reiverr-api';
@@ -156,7 +157,7 @@
 				profilePictureTitle = 'Zendaya';
 				break;
 			default:
-				profilePictureTitle = 'Custom';
+				profilePictureTitle = $_('profile.custom');
 				break;
 		}
 	});
@@ -176,15 +177,15 @@
 	<TabContainer class="grid -m-4 p-4 *:col-start-1 *:row-start-1 *:-my-4 *:py-4">
 		<Tab {...tab.props} tab={Tabs.EditProfile} class="space-y-4 max-w-lg">
 			<h1 class="h3">
-				{createNew ? 'Create Account' : 'Edit Profile'}
+				{$_(createNew ? 'profile.createAccount' : 'profile.editProfile')}
 			</h1>
-			<TextField variant="primary-dark" bind:value={name}>name</TextField>
+			<TextField variant="primary-dark" bind:value={name}>{$_('profile.name')}</TextField>
 			<SelectField
 				type="primary-dark"
 				value={profilePictureTitle}
 				onClickOrSelect={() => tab.set(Tabs.ProfilePictures)}
 			>
-				Profile Picture
+				{$_('profile.profilePicture')}
 			</SelectField>
 			{#if oldPasswordNeeded}
 				<Container direction="horizontal" class="flex space-x-4 items-end">
@@ -194,7 +195,7 @@
 						bind:value={oldPassword}
 						type={oldPasswordVisible ? 'text' : 'password'}
 					>
-						Old Password
+						{$_('profile.oldPassword')}
 					</TextField>
 					<IconToggle
 						type="primary-dark"
@@ -210,7 +211,7 @@
 					bind:value={newPassword}
 					type={newPasswordVisible ? 'text' : 'password'}
 				>
-					New Password
+					{$_('profile.newPassword')}
 				</TextField>
 				<IconToggle
 					type="primary-dark"
@@ -220,13 +221,18 @@
 			</Container>
 			{#if isAdmin || admin}
 				<div class="flex justify-between">
-					<label>Admin</label>
-					<Toggle bind:checked={isAdmin}>Admin</Toggle>
+					<label>{$_('profile.admin')}</label>
+					<Toggle bind:checked={isAdmin}>{$_('profile.admin')}</Toggle>
 				</div>
 			{/if}
 			{#if $userStore?.isAdmin && !createNew}
-				<TextField variant="primary-dark" type="number" bind:value={quota} placeholder="No quota">
-					Storage quota in GB (empty for no quota)
+				<TextField
+					variant="primary-dark"
+					type="number"
+					bind:value={quota}
+					placeholder={$_('profile.noQuota')}
+				>
+					{$_('profile.quota')}
 				</TextField>
 			{/if}
 			{#if errorMessage}
@@ -234,7 +240,7 @@
 			{/if}
 			<Container direction="horizontal" class="flex space-x-4 pt-4 *:flex-1">
 				{#if !createNew}
-					<Button type="primary-dark" disabled={!stale} action={save}>Save</Button>
+					<Button type="primary-dark" disabled={!stale} action={save}>{$_('actions.save')}</Button>
 					<Button
 						type="primary-dark"
 						icon={Trash}
@@ -242,16 +248,18 @@
 							push({
 								component: ConfirmDialog,
 								props: {
-									header: 'Delete Account',
-									body: 'Are you sure you want to delete your account?',
+									header: $_('profile.deleteAccount'),
+									body: $_('profile.deleteAccountConfirm'),
 									confirm: handleDeleteAccount
 								}
 							})}
 					>
-						Delete Account
+						{$_('profile.deleteAccount')}
 					</Button>
 				{:else}
-					<Button type="primary-dark" disabled={!complete} action={create}>Create</Button>
+					<Button type="primary-dark" disabled={!complete} action={create}>
+						{$_('actions.create')}
+					</Button>
 				{/if}
 			</Container>
 		</Tab>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { _ } from '$lib/i18n';
 	import Scrollable from '$lib/components/Carousel/Scrollable.svelte';
 	import Container from '$lib/components/Container.svelte';
 	import FloatingHeader from '$lib/components/FloatingHeader.svelte';
@@ -32,20 +33,20 @@
 
 	type Category = 'series' | 'movies';
 
-	const CATEGORIES: { label: string; value: Category }[] = [
-		{ label: 'Series', value: 'series' },
-		{ label: 'Movies', value: 'movies' }
+	const CATEGORIES: { labelKey: string; value: Category }[] = [
+		{ labelKey: 'myList.series', value: 'series' },
+		{ labelKey: 'myList.movies', value: 'movies' }
 	];
-	const AVAILABILITIES: { label: string; value: MyListAvailability }[] = [
-		{ label: 'Available', value: 'available' },
-		{ label: 'Unavailable', value: 'unavailable' }
+	const AVAILABILITIES: { labelKey: string; value: MyListAvailability }[] = [
+		{ labelKey: 'myList.available', value: 'available' },
+		{ labelKey: 'myList.unavailable', value: 'unavailable' }
 	];
-	const SORTS: { label: string; value: MyListOrder }[] = [
-		{ label: 'Last Release', value: 'last-release-date' },
-		{ label: 'First Release', value: 'first-release-date' },
-		{ label: 'Last Played', value: 'last-played' },
-		{ label: 'Date Added', value: 'date-added' },
-		{ label: 'Name', value: 'name' }
+	const SORTS: { labelKey: string; value: MyListOrder }[] = [
+		{ labelKey: 'myList.lastRelease', value: 'last-release-date' },
+		{ labelKey: 'myList.firstRelease', value: 'first-release-date' },
+		{ labelKey: 'myList.lastPlayed', value: 'last-played' },
+		{ labelKey: 'myList.dateAdded', value: 'date-added' },
+		{ labelKey: 'myList.name', value: 'name' }
 	];
 	// The direction a sort starts in: newest, A to Z
 	const NATURAL: Record<MyListOrder, CatalogOrderDirection> = {
@@ -113,8 +114,8 @@
 </script>
 
 <FloatingHeader visible={$topVisible} class="px-32">
-	<h2 class="uppercase text-zinc-300 font-semibold tracking-wider text-base">My List</h2>
-	<TitleText title={status === 'unwatched' ? 'Unwatched' : 'Watched'} size="sm" />
+	<h2 class="uppercase text-zinc-300 font-semibold tracking-wider text-base">{$_('nav.myList')}</h2>
+	<TitleText title={$_(status === 'unwatched' ? 'myList.unwatched' : 'myList.watched')} size="sm" />
 </FloatingHeader>
 
 <Container direction="horizontal" class="min-h-full flex" focusOnMount>
@@ -124,7 +125,7 @@
 				<Scrollable class="mx-32 flex items-end space-x-8" fadeWidth={3}>
 					<div class="flex-shrink-0">
 						<div class="uppercase text-secondary-300 font-semibold tracking-wider text-sm mb-2">
-							Media Type
+							{$_('myList.mediaType')}
 						</div>
 						<Container direction="horizontal" class="flex space-x-4">
 							{#each CATEGORIES as option (option.value)}
@@ -133,14 +134,14 @@
 									onClickOrSelect={() => filter(option.value)}
 									onEnter={scrollIntoView({ horizontal: 64 })}
 								>
-									{option.label}
+									{$_(option.labelKey)}
 								</Pill>
 							{/each}
 						</Container>
 					</div>
 					<div class="flex-shrink-0">
 						<div class="uppercase text-secondary-300 font-semibold tracking-wider text-sm mb-2">
-							On Disk
+							{$_('myList.onDisk')}
 						</div>
 						<Container direction="horizontal" class="flex space-x-4">
 							{#each AVAILABILITIES as option (option.value)}
@@ -149,14 +150,14 @@
 									onClickOrSelect={() => filterAvailability(option.value)}
 									onEnter={scrollIntoView({ horizontal: 64 })}
 								>
-									{option.label}
+									{$_(option.labelKey)}
 								</Pill>
 							{/each}
 						</Container>
 					</div>
 					<div class="flex-shrink-0">
 						<div class="uppercase text-secondary-300 font-semibold tracking-wider text-sm mb-2">
-							Sort By
+							{$_('myList.sortBy')}
 						</div>
 						<Container direction="horizontal" class="flex space-x-4">
 							{#each SORTS as option (option.value)}
@@ -166,7 +167,7 @@
 									onEnter={scrollIntoView({ horizontal: 64 })}
 								>
 									<span class="flex items-center">
-										{option.label}
+										{$_(option.labelKey)}
 										{#if $viewSettings.order === option.value}
 											{@const SvelteComponent =
 												$viewSettings.direction === 'desc' ? ArrowDown : ArrowUp}
