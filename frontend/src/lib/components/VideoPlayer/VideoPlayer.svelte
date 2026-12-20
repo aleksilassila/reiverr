@@ -42,6 +42,7 @@
 	}: Props = $props();
 
 	const {
+		video,
 		playerElement,
 		videoTracks: videoTrackState,
 		subtitleTracks: subtitleTrackState,
@@ -107,6 +108,19 @@
 		clearTimeout(hideInterfaceTimeout);
 		clearInterval(clockInterval);
 	});
+	// AirPlay in Safari and Chromecast in Chrome, which play the file from its URL on the cast device
+	let castAvailable = $state(false);
+	$effect(() => {
+		const remote = $video?.remote;
+		if (!PLATFORM_WEB || isTv() || !remote) return;
+		// Rejects where the browser cannot watch for devices, as Chrome on Android with data saver
+		remote.watchAvailability((available) => (castAvailable = available)).catch(() => {});
+		return () => {
+			castAvailable = false;
+			remote.cancelWatchAvailability().catch(() => {});
+		};
+	});
+
 	$effect(() => {
 		if (modalHidden) pauseVideo();
 		else play();
@@ -274,6 +288,17 @@
 									}}
 								>
 									<Video size={24} />
+								</IconButton>
+							{/if}
+							{#if castAvailable}
+								<!-- Rejects when the user closes the picker, which needs nothing more -->
+								<IconButton onClickOrSelect={() => $video?.remote.prompt().catch(() => {})}>
+									<svg width="24" height="24" viewBox="0 0 15 15" fill="none" stroke="currentColor">
+										<path
+											d="M1.5 5V3.5a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H8.5M1.5 7.5a5 5 0 0 1 5 5M1.5 10a2.5 2.5 0 0 1 2.5 2.5"
+										/>
+										<circle cx="2" cy="12" r="0.5" fill="currentColor" />
+									</svg>
 								</IconButton>
 							{/if}
 							{#if !isTv()}
