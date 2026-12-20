@@ -154,7 +154,8 @@
 		if (!isInitialized) return;
 
 		console.error('YouTube Player Error:', message);
-		createErrorNotification('Could not play trailer', message);
+		// On TVs trailers autoplay on every page; a notice each time would be noise
+		if (!PLATFORM_TV) createErrorNotification('Could not play trailer', message);
 		destroyPlayer();
 		onPause?.();
 		topBackground.destroyVideo();
