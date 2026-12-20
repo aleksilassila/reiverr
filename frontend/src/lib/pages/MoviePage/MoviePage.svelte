@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { _, locale } from '$lib/i18n';
 	import Container from '$components/Container.svelte';
 	import type { TmdbMovieFull } from '$lib/apis/reiverr/reiverr.openapi';
 	import Button from '$lib/components/Button/Button.svelte';
@@ -53,7 +54,7 @@
 	function reportStatusFailure(isError: boolean, error: any) {
 		if (isError && !statusFailed) {
 			createErrorNotification(
-				'Could not load the request',
+				$_('title.couldNotLoadRequest'),
 				error?.response?.data?.message ?? error?.message ?? String(error)
 			);
 		}
@@ -169,7 +170,9 @@
 			<Container direction="horizontal" class="flex mt-8 space-x-4" focusOnMount>
 				{#if requestStatus.onDisk}
 					<!-- Arrives with the status, when Request has the focus of the row already -->
-					<Button action={play} icon={Play} onMounted={takeFocusFromNext}>Play</Button>
+					<Button action={play} icon={Play} onMounted={takeFocusFromNext}>
+						{$_('actions.play')}
+					</Button>
 				{/if}
 
 				<Button
@@ -177,7 +180,7 @@
 					onClickOrSelect={() =>
 						componentStack.push({ component: RequestsView, props: { tmdbId: id } })}
 				>
-					Request
+					{$_('actions.request')}
 				</Button>
 
 				{#if trailerId}
@@ -186,22 +189,28 @@
 						onClickOrSelect={() =>
 							trailerId && background.playYoutubeVideo({ tmdbId: id, videoId: trailerId })}
 					>
-						Play Trailer
+						{$_('actions.playTrailer')}
 					</Button>
 				{/if}
 
 				{#if !inMyList}
-					<Button action={() => setMovieInMyList(id, true)} icon={Bookmark}>Add to My List</Button>
+					<Button action={() => setMovieInMyList(id, true)} icon={Bookmark}>
+						{$_('actions.addToMyList')}
+					</Button>
 				{:else}
 					<Button action={() => setMovieInMyList(id, false)} icon={Minus}>
-						Remove from My List
+						{$_('actions.removeFromMyList')}
 					</Button>
 				{/if}
 
 				{#if watched}
-					<Button action={() => setMovieWatched(id, false)} icon={Check}>Mark as Unwatched</Button>
+					<Button action={() => setMovieWatched(id, false)} icon={Check}>
+						{$_('actions.markAsUnwatched')}
+					</Button>
 				{:else}
-					<Button action={() => setMovieWatched(id, true)} icon={Check}>Mark as Watched</Button>
+					<Button action={() => setMovieWatched(id, true)} icon={Check}>
+						{$_('actions.markAsWatched')}
+					</Button>
 				{/if}
 
 				{#if PLATFORM_WEB}
@@ -210,7 +219,7 @@
 						iconPosition="after"
 						onClickOrSelect={() => window.open('https://www.themoviedb.org/movie/' + id, '_blank')}
 					>
-						Open In TMDB
+						{$_('actions.openInTmdb')}
 					</Button>
 				{/if}
 			</Container>
@@ -220,7 +229,7 @@
 		{#if movie}
 			<Carousel scrollClass="px-32" class="mb-8" onEnter={scrollIntoView({ top: 64 + 32 })}>
 				{#snippet header()}
-					<div>Show Cast</div>
+					<div>{$_('title.showCast')}</div>
 				{/snippet}
 				{#each movie.credits?.cast?.slice(0, 15) || [] as credit}
 					<TmdbPersonCard onEnter={scrollIntoView({ left: 128 })} tmdbCredit={credit} />
@@ -230,7 +239,7 @@
 		{#if recommendations.data?.length}
 			<Carousel scrollClass="px-32" class="mb-8" onEnter={scrollIntoView({ top: 64 + 32 })}>
 				{#snippet header()}
-					<div>Recommendations</div>
+					<div>{$_('title.recommendations')}</div>
 				{/snippet}
 				{#each recommendations.data as recommendation}
 					<TmdbCard item={recommendation} onEnter={scrollIntoView({ left: 128 })} />
@@ -239,11 +248,15 @@
 		{/if}
 		{#if movie}
 			<Container class="flex-1 bg-secondary-950 pt-16 px-32" onEnter={scrollIntoView({ top: 0 })}>
-				<h1 class="font-medium tracking-wide text-2xl text-zinc-300 mb-8">More Information</h1>
+				<h1 class="font-medium tracking-wide text-2xl text-zinc-300 mb-8">
+					{$_('title.moreInformation')}
+				</h1>
 				<div class="text-zinc-300 font-medium text-lg flex flex-wrap">
 					<div class="flex-1">
 						<div class="mb-8">
-							<h2 class="uppercase text-sm font-semibold text-zinc-500 mb-0.5">Directed By</h2>
+							<h2 class="uppercase text-sm font-semibold text-zinc-500 mb-0.5">
+								{$_('title.directedBy')}
+							</h2>
 							<div>
 								{movie.credits?.crew
 									?.filter((c) => c.job === 'Director')
@@ -252,7 +265,9 @@
 							</div>
 						</div>
 						<div class="mb-8">
-							<h2 class="uppercase text-sm font-semibold text-zinc-500 mb-0.5">Written By</h2>
+							<h2 class="uppercase text-sm font-semibold text-zinc-500 mb-0.5">
+								{$_('title.writtenBy')}
+							</h2>
 							<div>
 								{movie.credits?.crew
 									?.filter((c) => c.job === 'Writer')
@@ -263,15 +278,19 @@
 					</div>
 					<div class="flex-1">
 						<div class="mb-8">
-							<h2 class="uppercase text-sm font-semibold text-zinc-500 mb-0.5">Languages</h2>
+							<h2 class="uppercase text-sm font-semibold text-zinc-500 mb-0.5">
+								{$_('title.languages')}
+							</h2>
 							<div>
 								{movie.spoken_languages?.map((language) => language.name).join(', ')}
 							</div>
 						</div>
 						<div class="mb-8">
-							<h2 class="uppercase text-sm font-semibold text-zinc-500 mb-0.5">Release Date</h2>
+							<h2 class="uppercase text-sm font-semibold text-zinc-500 mb-0.5">
+								{$_('title.releaseDate')}
+							</h2>
 							<div>
-								{new Date(movie.release_date || 0).toLocaleDateString('en-US', {
+								{new Date(movie.release_date || 0).toLocaleDateString($locale ?? 'en', {
 									year: 'numeric',
 									month: 'short',
 									day: 'numeric'

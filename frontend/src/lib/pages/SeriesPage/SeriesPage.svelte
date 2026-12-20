@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { _ } from '$lib/i18n';
 	import Container from '$components/Container.svelte';
 	import type { TmdbSeriesFull } from '$lib/apis/reiverr/reiverr.openapi';
 	import Button from '$lib/components/Button/Button.svelte';
@@ -56,7 +57,7 @@
 	function reportStatusFailure(isError: boolean, error: any) {
 		if (isError && !statusFailed) {
 			createErrorNotification(
-				'Could not load requests',
+				$_('title.couldNotLoadRequests'),
 				error?.response?.data?.message ?? error?.message ?? String(error)
 			);
 		}
@@ -257,14 +258,16 @@
 					onClickOrSelect={() =>
 						componentStack.push({ component: RequestsView, props: { tmdbId: id } })}
 				>
-					Requests
+					{$_('actions.requests')}
 				</Button>
 
 				{#if !inMyList}
-					<Button action={() => setSeriesInMyList(id, true)} icon={Bookmark}>Add to My List</Button>
+					<Button action={() => setSeriesInMyList(id, true)} icon={Bookmark}>
+						{$_('actions.addToMyList')}
+					</Button>
 				{:else}
 					<Button action={() => setSeriesInMyList(id, false)} icon={Minus}>
-						Remove from My List
+						{$_('actions.removeFromMyList')}
 					</Button>
 				{/if}
 
@@ -274,7 +277,7 @@
 						onClickOrSelect={() =>
 							trailerId && background.playYoutubeVideo({ tmdbId: id, videoId: trailerId })}
 					>
-						Play Trailer
+						{$_('actions.playTrailer')}
 					</Button>
 				{/if}
 
@@ -301,7 +304,7 @@
 						iconPosition="after"
 						onClickOrSelect={() => window.open(`https://www.themoviedb.org/tv/${id}`, '_blank')}
 					>
-						Open in TMDB
+						{$_('actions.openInTmdb')}
 					</Button>
 				{/if}
 			</Container>
@@ -335,12 +338,12 @@
 							})}
 						>
 							{#if $selectedTmdbEpisode}
-								Season {$selectedTmdbEpisode.season_number}
+								{$_('title.season', { values: { season: $selectedTmdbEpisode.season_number } })}
 								<!-- <div class="text-secondary-400 text-sm">
 										{$selectedTmdbEpisode.season.episodes?.length} Episodes
 									</div> -->
 							{:else}
-								Episodes
+								{$_('title.episodes')}
 							{/if}
 						</span>
 					{/snippet}
@@ -420,9 +423,11 @@
 				{#snippet header()}
 					<div>
 						{#if seasonCredits}
-							Season {$selectedTmdbEpisode?.season_number ?? 1} Cast
+							{$_('title.seasonCast', {
+								values: { season: $selectedTmdbEpisode?.season_number ?? 1 }
+							})}
 						{:else}
-							Show Cast
+							{$_('title.showCast')}
 						{/if}
 					</div>
 				{/snippet}
@@ -434,7 +439,7 @@
 		{#if recommendations.data?.length}
 			<Carousel scrollClass="px-32" class="mb-8" onEnter={scrollIntoView({ top: 64 + 32 })}>
 				{#snippet header()}
-					<div>Recommendations</div>
+					<div>{$_('title.recommendations')}</div>
 				{/snippet}
 				{#each recommendations.data as recommendation (recommendation.id)}
 					<TmdbCard item={recommendation} onEnter={scrollIntoView({ left: 128 })} />
@@ -446,38 +451,52 @@
 				class="flex-1 bg-secondary-950 pt-16 pb-8 px-32"
 				onEnter={scrollIntoView({ bottom: 0 })}
 			>
-				<h1 class="font-medium tracking-wide text-2xl text-zinc-300 mb-8">More Information</h1>
+				<h1 class="font-medium tracking-wide text-2xl text-zinc-300 mb-8">
+					{$_('title.moreInformation')}
+				</h1>
 				<div class="text-zinc-300 font-medium text-lg flex flex-wrap">
 					<div class="flex-1">
 						<div class="mb-8">
-							<h2 class="uppercase text-sm font-semibold text-zinc-500 mb-0.5">Created By</h2>
+							<h2 class="uppercase text-sm font-semibold text-zinc-500 mb-0.5">
+								{$_('title.createdBy')}
+							</h2>
 							{#each series.created_by || [] as creator}
 								<div>{creator.name}</div>
 							{/each}
 						</div>
 						<div class="mb-8">
-							<h2 class="uppercase text-sm font-semibold text-zinc-500 mb-0.5">Network</h2>
+							<h2 class="uppercase text-sm font-semibold text-zinc-500 mb-0.5">
+								{$_('title.network')}
+							</h2>
 							<div>{series.networks?.[0]?.name}</div>
 						</div>
 						{#if series.number_of_seasons}
 							<div class="mb-8">
-								<h2 class="uppercase text-sm font-semibold text-zinc-500 mb-0.5">Seasons</h2>
+								<h2 class="uppercase text-sm font-semibold text-zinc-500 mb-0.5">
+									{$_('title.seasons')}
+								</h2>
 								<div>{series.number_of_seasons}</div>
 							</div>
 						{/if}
 					</div>
 					<div class="flex-1">
 						<div class="mb-8">
-							<h2 class="uppercase text-sm font-semibold text-zinc-500 mb-0.5">Language</h2>
+							<h2 class="uppercase text-sm font-semibold text-zinc-500 mb-0.5">
+								{$_('title.language')}
+							</h2>
 							<div>{series.spoken_languages?.[0]?.name}</div>
 						</div>
 						<div class="mb-8">
-							<h2 class="uppercase text-sm font-semibold text-zinc-500 mb-0.5">Last Air Date</h2>
+							<h2 class="uppercase text-sm font-semibold text-zinc-500 mb-0.5">
+								{$_('title.lastAirDate')}
+							</h2>
 							<div>{series.last_air_date}</div>
 						</div>
 						{#if series.number_of_episodes}
 							<div class="mb-8">
-								<h2 class="uppercase text-sm font-semibold text-zinc-500 mb-0.5">Episodes</h2>
+								<h2 class="uppercase text-sm font-semibold text-zinc-500 mb-0.5">
+									{$_('title.episodes')}
+								</h2>
 								<div>{series.number_of_episodes}</div>
 							</div>
 						{/if}

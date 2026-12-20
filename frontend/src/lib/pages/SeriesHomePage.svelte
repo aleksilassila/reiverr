@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { _ } from '$lib/i18n';
 	import { networksList } from '$lib/components/Collection/collections';
 	import NetworkCard from '$lib/components/Collection/NetworkCard.svelte';
 	import Container from '$lib/components/Container.svelte';
@@ -62,7 +63,7 @@
 		{#if continueWatching.data?.length}
 			<Carousel scrollClass="px-32" onEnter={scrollIntoView({ top: 128 })}>
 				{#snippet header()}
-					<span>Continue Watching</span>
+					<span>{$_('home.continueWatching')}</span>
 				{/snippet}
 
 				{#each continueWatching.data as item, index (item.tmdbId)}
@@ -90,7 +91,7 @@
 		{#if trending}
 			<Carousel scrollClass="px-32" onEnter={scrollIntoView({ top: 128 })}>
 				{#snippet header()}
-					<span>Trending Today</span>
+					<span>{$_('home.trendingToday')}</span>
 				{/snippet}
 				{#each trending as item}
 					<TmdbCard onEnter={scrollIntoView({ left: 128 })} size="lg" {item} />
@@ -116,7 +117,7 @@
 		{#if nowStreaming}
 			<Carousel scrollClass="px-32" onEnter={scrollIntoView({ top: 128 })}>
 				{#snippet header()}
-					<span>Streaming Now</span>
+					<span>{$_('home.streamingNow')}</span>
 				{/snippet}
 				{#each nowStreaming as item}
 					<TmdbCard onEnter={scrollIntoView({ left: 128 })} size="lg" {item} />
@@ -142,7 +143,7 @@
 		{#if upcomingSeries}
 			<Carousel scrollClass="px-32" onEnter={scrollIntoView({ top: 128 })}>
 				{#snippet header()}
-					<span>Upcoming Series</span>
+					<span>{$_('home.upcomingSeries')}</span>
 				{/snippet}
 				{#each upcomingSeries as item}
 					<TmdbCard onEnter={scrollIntoView({ left: 128 })} size="lg" {item} />
@@ -212,7 +213,7 @@
 
 		<Carousel scrollClass="px-32" onEnter={scrollIntoView({ top: 128 })}>
 			{#snippet header()}
-				<span>Networks</span>
+				<span>{$_('home.networks')}</span>
 			{/snippet}
 			{#each networksList as network}
 				<NetworkCard onEnter={scrollIntoView({ left: 128 })} {network} />

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { _ } from '$lib/i18n';
 	import Container from '$components/Container.svelte';
 	import { scrollIntoView, Selectable } from '$lib/selectable';
 	import classNames from 'classnames';
@@ -60,7 +61,7 @@
 				class="bg-transparent outline-none placeholder:text-secondary-400"
 				bind:value={searchQuery}
 				oninput={() => handleInput(searchQuery)}
-				placeholder="Search titles..."
+				placeholder={$_('search.placeholder')}
 				bind:this={searchInput}
 			/>
 		</Container>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { _ } from '$lib/i18n';
 	import Container from '$lib/components/Container.svelte';
 	import { useTabs } from '$lib/components/Tab/Tab';
 	import Tab from '$lib/components/Tab/Tab.svelte';
@@ -31,10 +32,10 @@
 		}}
 	>
 		<TabItem class="text-4xl tracking-wider" selected={$tab === 0} onSelect={() => tab.set(0)}>
-			Unwatched
+			{$_('myList.unwatched')}
 		</TabItem>
 		<TabItem class="text-4xl tracking-wider" selected={$tab === 1} onSelect={() => tab.set(1)}>
-			Watched
+			{$_('myList.watched')}
 		</TabItem>
 	</Container>
 	<Container focusOnMount class="contents">
