@@ -1,10 +1,13 @@
 import { tmdbApi as legacyTmdbApi, type TmdbPersonFull } from '$lib/apis/tmdb/tmdb-api';
+import { groupByKeyword } from '$lib/discover-keywords';
 import { tmdbApi, tmdbApi4, user } from '$lib/stores/user.store';
 import { queryOptions } from '@tanstack/svelte-query';
-import { invalidate, pagedQueryOptions, type MediaType } from './query-client';
+import { invalidate, pagedQueryOptions, queryClient, type MediaType } from './query-client';
 
 /** The backend's proxy caches TMDB for a day */
 const HOUR = 3_600_000;
+/** How many recommendations have their keywords fetched, one request each */
+const KEYWORD_SAMPLE_SIZE = 30;
 
 export const tmdbKeys = {
 	all: ['tmdb'] as const,
@@ -16,6 +19,8 @@ export const tmdbKeys = {
 	account: () => [...tmdbKeys.all, 'account'] as const,
 	accountDetails: () => [...tmdbKeys.account(), 'details'] as const,
 	recommended: (mediaType: MediaType) => [...tmdbKeys.account(), 'recommended', mediaType] as const,
+	recommendedByKeyword: (mediaType: MediaType) =>
+		[...tmdbKeys.recommended(mediaType), 'keywords'] as const,
 	series: (tmdbId: number) => [...tmdbKeys.all, 'series', tmdbId] as const,
 	movie: (tmdbId: number) => [...tmdbKeys.all, 'movie', tmdbId] as const,
 	seriesRecommendations: (tmdbId: number) =>
@@ -81,6 +86,45 @@ export const tmdbQueries = {
 		queryOptions({
 			queryKey: tmdbKeys.recommended('movie'),
 			queryFn: () => tmdbApi4.getRecommendedMovies(),
+			staleTime: HOUR
+		}),
+	/** The most popular recommendations for the account, grouped by the keywords they share */
+	recommendedSeriesByKeyword: () =>
+		queryOptions({
+			queryKey: tmdbKeys.recommendedByKeyword('series'),
+			queryFn: async () => {
+				const { mostPopular } = await queryClient.query(tmdbQueries.recommendedSeries());
+				return groupByKeyword(
+					await Promise.all(
+						mostPopular
+							.slice(0, KEYWORD_SAMPLE_SIZE)
+							.map((item) =>
+								tmdbApi.v3
+									.tvSeriesKeywords(item.id ?? 0)
+									.then((r) => ({ item, keywords: r.data.results ?? [] }))
+							)
+					)
+				);
+			},
+			staleTime: HOUR
+		}),
+	recommendedMoviesByKeyword: () =>
+		queryOptions({
+			queryKey: tmdbKeys.recommendedByKeyword('movie'),
+			queryFn: async () => {
+				const { mostPopular } = await queryClient.query(tmdbQueries.recommendedMovies());
+				return groupByKeyword(
+					await Promise.all(
+						mostPopular
+							.slice(0, KEYWORD_SAMPLE_SIZE)
+							.map((item) =>
+								tmdbApi.v3
+									.movieKeywords(String(item.id))
+									.then((r) => ({ item, keywords: r.data.keywords ?? [] }))
+							)
+					)
+				);
+			},
 			staleTime: HOUR
 		}),
 	/** The full document, with videos, credits and images */

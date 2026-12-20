@@ -7,6 +7,7 @@
 	import { backgroundContext } from '$lib/components/GlobalBackground/background-stack.store';
 	import TmdbMoviesHeroShowcase from '$lib/components/HeroShowcase/TmdbMoviesHeroShowcase.svelte';
 	import { useComponentStack } from '$lib/components/StackRouter/stack-router.store';
+	import { keywordHeading } from '$lib/discover-keywords';
 	import { catalogQueries } from '$lib/queries/catalog.queries';
 	import { usePageQuery } from '$lib/queries/page-query';
 	import { queryClient } from '$lib/queries/query-client';
@@ -30,6 +31,7 @@
 	const digitalReleasesQuery = usePageQuery(() => tmdbQueries.digitalReleases());
 	const upcomingQuery = usePageQuery(() => tmdbQueries.upcomingMovies());
 	const recommendedQuery = usePageQuery(() => tmdbQueries.recommendedMovies());
+	const keywordGroupsQuery = usePageQuery(() => tmdbQueries.recommendedMoviesByKeyword());
 	let digitalReleases = $derived(digitalReleasesQuery.data);
 	let upcomingMovies = $derived(upcomingQuery.data);
 	// Trending without what the upcoming row shows
@@ -202,6 +204,17 @@
 				{/each}
 			</Carousel>
 		{/await} -->
+
+		{#each keywordGroupsQuery.data ?? [] as group (group.keyword.id)}
+			<Carousel scrollClass="px-32" onEnter={scrollIntoView({ top: 128 })}>
+				{#snippet header()}
+					<span>{keywordHeading(group.keyword.name)}</span>
+				{/snippet}
+				{#each group.items as item}
+					<TmdbCard onEnter={scrollIntoView({ left: 128 })} size="lg" {item} />
+				{/each}
+			</Carousel>
+		{/each}
 
 		<Carousel scrollClass="px-32" onEnter={scrollIntoView({ top: 128 })}>
 			{#snippet header()}
