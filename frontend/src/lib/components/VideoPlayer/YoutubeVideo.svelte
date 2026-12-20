@@ -6,7 +6,6 @@
 	import classNames from 'classnames';
 	import { Cross1, Play } from 'radix-icons-svelte';
 	import { onDestroy, onMount } from 'svelte';
-	import { fade } from 'svelte/transition';
 	import Container from '../Container.svelte';
 	import FloatingIconButton from '../FloatingIconButton.svelte';
 	import { topBackground } from '../GlobalBackground/background-stack.store';
@@ -14,6 +13,8 @@
 	import Spinner from '../Utils/Spinner.svelte';
 
 	const STOP_WHEN_REMAINING = 0;
+	// The player never gets ready where YouTube refuses the page, as a Tizen app's file:// page
+	const READY_TIMEOUT = 20000;
 
 	interface Props {
 		onPlay?: () => void;
@@ -50,7 +51,7 @@
 	let player: YT['Player'];
 	let checkStopInterval: ReturnType<typeof setInterval>;
 	let loadTimeout: ReturnType<typeof setTimeout>;
-	let errorTimeout: ReturnType<typeof setTimeout> | undefined = $state(undefined);
+	let readyTimeout: ReturnType<typeof setTimeout>;
 	let zoom = $state(
 		getVideoZoomLevel({
 			viewportWidth: window.innerWidth,
@@ -61,9 +62,11 @@
 	function loadYouTubeAPI() {
 		isInitialized = true;
 		console.log('Loading YouTube API for ' + videoId);
+		readyTimeout = setTimeout(() => fail('The player did not load.'), READY_TIMEOUT);
 		if (!window.YT) {
 			const tag = document.createElement('script');
 			tag.src = 'https://www.youtube.com/iframe_api';
+			tag.onerror = () => fail('Could not load the YouTube player.');
 			document.head.appendChild(tag);
 			(window as any).onYouTubeIframeAPIReady = () => {
 				setupPlayer();
@@ -78,6 +81,7 @@
 
 		clearInterval(checkStopInterval);
 		clearTimeout(loadTimeout);
+		clearTimeout(readyTimeout);
 		didMount = false;
 		isInitialized = false;
 		isPlayerReady = false;
@@ -113,6 +117,7 @@
 				},
 				events: {
 					onReady: () => {
+						clearTimeout(readyTimeout);
 						player?.playVideo();
 						if (loadTime) {
 							loadTimeout = setTimeout(() => {
@@ -137,20 +142,23 @@
 			5: 'Playback error.',
 			100: 'Video not found.',
 			101: 'Embedding restricted by the owner.',
-			150: 'Embedding restricted by the owner.'
+			150: 'Embedding restricted by the owner.',
+			153: 'YouTube did not accept the app as the embedding page.'
 		};
 
-		errorTimeout = setTimeout(() => {
-			errorTimeout = undefined;
-		}, 1000);
+		fail(errorMessages[event.data] || 'Unknown error.');
+	}
 
-		console.error('YouTube Player Error:', errorMessages[event.data] || 'Unknown error.');
-		createErrorNotification(
-			'Could not play trailer',
-			errorMessages[event.data] || 'Unknown error.'
-		);
+	// Drops the trailer, so that the backdrop and the focus come back
+	function fail(message: string) {
+		if (!isInitialized) return;
+
+		console.error('YouTube Player Error:', message);
+		// On TVs trailers autoplay on every page; a notice each time would be noise
+		if (!PLATFORM_TV) createErrorNotification('Could not play trailer', message);
 		destroyPlayer();
 		onPause?.();
+		topBackground.destroyVideo();
 	}
 
 	function handlePlayerStateChange(event: any) {
@@ -304,11 +312,7 @@
 			}
 		)}
 	>
-		{#if errorTimeout}
-			<div out:fade|global>
-				<Cross1 class="w-12 h-12" />
-			</div>
-		{:else if !load || paused || userPaused}
+		{#if !load || paused || userPaused}
 			<Play class="w-12 h-12" />
 		{:else if isInitialized && !isPlayerReady}
 			<Spinner class="w-12 h-12" />
