@@ -34,21 +34,49 @@ function isShellRequest(request) {
 	);
 }
 
+// Only the app's own index.html, not a login page of a proxy in front of it
+function storeShell(response) {
+	const contentType = response.headers.get('content-type') || '';
+	if (!response.ok || response.type !== 'basic' || contentType.indexOf('text/html') !== 0) return;
+	response.text().then((html) => {
+		if (html.indexOf('id="app"') === -1) return;
+		caches
+			.open(CACHE)
+			.then((cache) => cache.put('./', new Response(html, { headers: response.headers })));
+	});
+}
+
+// A server behind a proxy that is down answers 5xx, and one that is unreachable may never answer
+function navigate(request) {
+	return caches.match('./').then((cached) => {
+		const network = fetch(request).then((response) => {
+			if (response.status >= 500 && cached) return cached;
+			storeShell(response.clone());
+			return response;
+		});
+		if (!cached) return network;
+		const timeout = new Promise((resolve) => setTimeout(() => resolve(cached), 5000));
+		return Promise.race([network.catch(() => cached), timeout]);
+	});
+}
+
 self.addEventListener('fetch', (event) => {
 	const request = event.request;
 	if (!isShellRequest(request)) return;
-	// Every route is the same index.html, kept once
-	const key = request.mode === 'navigate' ? './' : request;
+	if (request.mode === 'navigate') {
+		event.respondWith(navigate(request));
+		return;
+	}
 
 	event.respondWith(
 		fetch(request)
 			.then((response) => {
 				if (response.ok && response.type === 'basic') {
 					const copy = response.clone();
-					caches.open(CACHE).then((cache) => cache.put(key, copy));
+					caches.open(CACHE).then((cache) => cache.put(request, copy));
 				}
 				return response;
 			})
-			.catch(() => caches.match(key).then((cached) => cached || Response.error()))
+			.catch(() => caches.match(request).then((cached) => cached || Response.error()))
 	);
 });

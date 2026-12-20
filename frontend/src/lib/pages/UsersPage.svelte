@@ -34,6 +34,12 @@
 		navigate('/');
 	}
 	let users = $derived(getUsers($sessions.sessions));
+
+	// Without an active session the user store has nothing to load, so the check runs here again
+	function retry() {
+		users = getUsers($sessions.sessions);
+		sessionUser.refreshUser();
+	}
 </script>
 
 <div class="px-32 py-16 h-full flex flex-col items-center justify-center">
@@ -81,7 +87,7 @@
 							<h1 class="h4">Can't reach the server</h1>
 							<div class="body">Check your connection, or that the server is running.</div>
 						</div>
-						<Button onClickOrSelect={() => sessionUser.refreshUser()} icon={Reload}>Retry</Button>
+						<Button onClickOrSelect={retry} icon={Reload}>Retry</Button>
 					</div>
 				{/if}
 				<div class="bg-primary-800 rounded-2xl p-10 shadow-xl max-w-lg">
