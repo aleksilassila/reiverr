@@ -15,6 +15,7 @@
 
 <Card
 	orientation="landscape"
+	href={`/collection/${collection.route}`}
 	onClickOrSelect={() => navigate(`/collection/${collection.route}`)}
 	{onEnter}
 >

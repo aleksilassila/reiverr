@@ -136,6 +136,8 @@
 			<button
 				class="absolute top-2 right-2 z-20 rounded-full p-1.5 bg-secondary-950/75 text-secondary-200 opacity-0 group-hover:opacity-100 hover:bg-primary-500 hover:text-secondary-950 transition-opacity"
 				onclick={(e) => {
+					// Inside the link of a card with an href, which would open its route
+					e.preventDefault();
 					e.stopPropagation();
 					onLongPress?.(selectable);
 				}}

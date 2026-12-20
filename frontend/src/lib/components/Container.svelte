@@ -74,6 +74,12 @@
 	});
 
 	function handleClick(e: MouseEvent & { currentTarget: EventTarget & HTMLElement }) {
+		if (rest.href) {
+			// A modified click is the browser's: a new tab or window
+			if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+			e.preventDefault();
+		}
+
 		if (focusOnClick) {
 			selectable.focus();
 		}
@@ -96,7 +102,7 @@
 <!-- Not a plain element: Svelte runs the action of a svelte:element before those of the containers
      inside it, which then find this one as their parent, and of a plain element after them -->
 <svelte:element
-	this={tag}
+	this={rest.href ? 'a' : tag}
 	onclick={handleClick}
 	tabindex={disabled ? -1 : 0}
 	{...rest}
