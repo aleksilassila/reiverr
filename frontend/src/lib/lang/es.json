@@ -21,7 +21,7 @@
 		"moreInformation": "Más información",
 		"directedBy": "Dirigido por",
 		"writtenBy": "Escrito por",
-		"language": "Lenguaje",
+		"language": "Idioma",
 		"languages": "Idiomas",
 		"releaseDate": "Fecha de lanzamiento",
 		"lastAirDate": "Última fecha de emisión"
@@ -65,7 +65,7 @@
 		"myProfile": "Mi Perfil",
 		"loggedInAs": "Conectado como",
 		"tmdbAccount": "Cuenta de TMDB",
-		"language": "Lenguaje",
+		"language": "Idioma",
 		"animateScrolling": "Animar desplazamiento",
 		"useCssTransitions": "Usar transiciones CSS",
 		"checkForUpdates": "Buscar actualizaciones",

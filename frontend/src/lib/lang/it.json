@@ -10,13 +10,13 @@
 		"confirm": "Conferma",
 		"cancel": "Annulla",
 		"save": "Salva",
-		"create": "Creare",
+		"create": "Crea",
 		"play": "Riproduci",
 		"request": "Richiedi",
 		"markAsWatched": "Segna come visto",
 		"markAsUnwatched": "Segna come non visto",
 		"openInTmdb": "Apri in TMDB",
-		"logOut": "Disconnettersi",
+		"logOut": "Esci",
 		"connect": "Connetti"
 	},
 	"title": {

@@ -1,7 +1,7 @@
 {
 	"nav": {
-		"series": "Serie",
-		"movies": "Film",
+		"series": "Serien",
+		"movies": "Filme",
 		"search": "Suche",
 		"server": "Server",
 		"settings": "Einstellungen"
@@ -12,8 +12,8 @@
 		"save": "Speichern",
 		"create": "Erstellen",
 		"play": "Abspielen",
-		"request": "Anfrage",
-		"markAsWatched": "Als geschaut markieren",
+		"request": "Anfragen",
+		"markAsWatched": "Als gesehen markieren",
 		"markAsUnwatched": "Als ungesehen markieren",
 		"openInTmdb": "In TMDB öffnen",
 		"logOut": "Abmelden",
@@ -31,8 +31,8 @@
 	},
 	"home": {
 		"continueWatching": "Weiter ansehen",
-		"trending": "Aufsteigend",
-		"newDigitalReleases": "Neue Digitale Veröffentlichungen",
+		"trending": "Im Trend",
+		"newDigitalReleases": "Neue digitale Veröffentlichungen",
 		"upcomingMovies": "Bald verfügbare Filme",
 		"upcomingSeries": "Bald verfügbare Serien",
 		"streamingNow": "Aktuell im Stream",
@@ -42,9 +42,9 @@
 		"placeholder": "Suche nach Filmen und Serien"
 	},
 	"myList": {
-		"watched": "Geschaut",
-		"series": "Serie",
-		"movies": "Film",
+		"watched": "Gesehen",
+		"series": "Serien",
+		"movies": "Filme",
 		"available": "Verfügbar",
 		"unavailable": "Nicht verfügbar",
 		"name": "Name"
@@ -53,21 +53,21 @@
 		"removeAllAccounts": "Alle Konten entfernen"
 	},
 	"profile": {
-		"editProfile": "Profil Bearbeiten",
+		"editProfile": "Profil bearbeiten",
 		"name": "Name",
 		"profilePicture": "Profilbild",
 		"custom": "Benutzerdefiniert",
 		"oldPassword": "Altes Passwort",
 		"newPassword": "Neues Passwort",
 		"admin": "Administrator",
-		"deleteAccount": "Konto Löschen"
+		"deleteAccount": "Konto löschen"
 	},
 	"settings": {
 		"title": "Einstellungen",
 		"server": "Server",
 		"myProfile": "Mein Profil",
 		"loggedInAs": "Angemeldet als",
-		"tmdbAccount": "Tmdb Konto",
+		"tmdbAccount": "TMDB-Konto",
 		"language": "Sprache",
 		"animateScrolling": "Scrollen animieren",
 		"useCssTransitions": "CSS-Übergänge verwenden",
