@@ -34,13 +34,17 @@ export class AuthService {
       throw new UnauthorizedException();
     }
 
+    return {
+      token: await this.signToken(user),
+      user,
+    };
+  }
+
+  signToken(user: User) {
     const payload: AccessTokenPayload = {
       sub: user.id,
     };
 
-    return {
-      token: await this.jwtService.signAsync(payload),
-      user,
-    };
+    return this.jwtService.signAsync(payload);
   }
 }

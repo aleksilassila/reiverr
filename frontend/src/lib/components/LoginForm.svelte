@@ -3,7 +3,8 @@
 	import TextField from './TextField.svelte';
 	import Button from './Button/Button.svelte';
 	import { createLocalStorageStore } from '../stores/localstorage.store';
-	import { sessions } from '../stores/session.store';
+	import { getOidcLoginUrl, getOidcProviderName, sessions } from '../stores/session.store';
+	import { takeOidcError } from '../oidc-redirect';
 
 	import { PLATFORM_TV } from '$lib/constants';
 
@@ -20,7 +21,10 @@
 	);
 	const name = createLocalStorageStore('username', '');
 	let password: string = $state('');
-	let error: string | undefined = $state(undefined);
+	let error: string | undefined = $state(takeOidcError());
+
+	// The TV apps cannot leave their page for the provider's: they sign in with a password
+	const oidcProviderName = $derived(PLATFORM_TV ? null : getOidcProviderName($baseUrl));
 
 	let loading = $state(false);
 
@@ -73,6 +77,18 @@
 	<Button type="primary-dark" disabled={loading} onClickOrSelect={handleLogin} class="mb-4 w-full">
 		Submit
 	</Button>
+
+	{#await oidcProviderName then providerName}
+		{#if providerName}
+			<Button
+				type="primary-dark"
+				onClickOrSelect={() => (window.location.href = getOidcLoginUrl($baseUrl))}
+				class="mb-4 w-full"
+			>
+				Sign in with {providerName}
+			</Button>
+		{/if}
+	{/await}
 
 	{#if error}
 		<div class="text-red-300 text-center">{error}</div>

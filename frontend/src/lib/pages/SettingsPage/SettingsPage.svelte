@@ -4,7 +4,7 @@
 	import { clearMetadataCache } from '$lib/queries/metadata.queries';
 	import { scrollIntoView } from '$lib/selectable';
 	import classNames from 'classnames';
-	import { ArrowRight, Exit, Pencil2 } from 'radix-icons-svelte';
+	import { ArrowRight, Exit, Link2, Pencil2 } from 'radix-icons-svelte';
 	import Button from '../../components/Button/Button.svelte';
 	import EditProfileModal from '../../components/Dialog/CreateOrEditProfileModal.svelte';
 	import TmdbIntegration from '../../components/Integrations/TmdbIntegration.svelte';
@@ -16,7 +16,8 @@
 	import TabSelect from '../../components/Tab/TabSelect.svelte';
 	import Toggle from '../../components/Toggle.svelte';
 	import { localSettings } from '../../stores/localstorage.store';
-	import { sessions } from '../../stores/session.store';
+	import { PLATFORM_TV } from '$lib/constants';
+	import { getOidcLoginUrl, getOidcProviderName, sessions } from '../../stores/session.store';
 	import { user } from '../../stores/user.store';
 	import Accounts from './Accounts.SettingsPage.svelte';
 	import Downloads from './Downloads.SettingsPage.svelte';
@@ -37,6 +38,18 @@
 
 	function handleLogOut() {
 		sessions.removeSession();
+	}
+
+	// Linking leaves the app for the provider's page, which the TV apps cannot
+	const oidcProviderName = $derived(
+		PLATFORM_TV || !$sessions.activeSession
+			? null
+			: getOidcProviderName($sessions.activeSession.baseUrl)
+	);
+
+	function linkOidcAccount() {
+		const session = $sessions.activeSession;
+		if (session) window.location.href = getOidcLoginUrl(session.baseUrl, session);
 	}
 
 	// onMount(() => {
@@ -149,6 +162,11 @@
 					</SelectField>
 					<Container direction="horizontal" class="flex space-x-4">
 						<Button icon={Exit} onClickOrSelect={handleLogOut}>Log Out</Button>
+						{#await oidcProviderName then providerName}
+							{#if providerName}
+								<Button icon={Link2} onClickOrSelect={linkOidcAccount}>Link {providerName}</Button>
+							{/if}
+						{/await}
 					</Container>
 				</Container>
 

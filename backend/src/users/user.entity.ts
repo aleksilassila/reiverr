@@ -58,6 +58,10 @@ export class User {
   @Property({ hidden: true })
   passwordHash: string;
 
+  /** The `sub` of the user at the OpenID Connect provider, null for none */
+  @Property({ type: 'string', unique: true, nullable: true, hidden: true })
+  oidcSubject: string | null = null;
+
   @ApiProperty({ required: false })
   @Property({ type: 'blob', nullable: true })
   profilePicture: Buffer;

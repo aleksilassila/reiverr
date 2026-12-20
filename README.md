@@ -71,6 +71,14 @@ services:
       # - TORRENT_NAT_PMP=true # Enable NAT-PMP, off by default
       # - TORRENT_WEBRTC=false # Disable WebRTC peers. On by default
       # - TZ=Europe/Helsinki # Time zone of the nightly cleanup and scans. UTC by default
+      # Sign in with an OpenID Connect provider (Authentik, Keycloak, Authelia, ...), see "Single sign-on" below
+      # - OIDC_ISSUER_URL=https://auth.example.com/application/o/reiverr/
+      # - OIDC_CLIENT_ID=reiverr
+      # - OIDC_CLIENT_SECRET=your_client_secret
+      # - OIDC_REDIRECT_BASE_URL=https://reiverr.example.com # The address you open Reiverr at
+      # - OIDC_PROVIDER_NAME=Authentik # The name on the sign-in button. "SSO" by default
+      # - OIDC_AUTO_CREATE_USERS=true # Create a user for a new account of the provider. Off by default
+      # - OIDC_ADMIN_GROUP=reiverr-admins # Users in this group of the "groups" claim are admins, the others are not
     volumes:
       - /path/to/appdata/config:/config
       - /path/to/data:/data
@@ -160,6 +168,15 @@ Planned
 To create the first user account, you can log in with any credentials and an admin account will be created. Alternatively, you can define the admin username and password using environment variables, as seen in the Docker Compose example. A new admin account is created on startup if there is no account with that name. If an admin account with that name exists, its password is reset to `ADMIN_PASSWORD` on every startup, which is also how you can recover a forgotten admin password. To change that admin's password in the app, remove `ADMIN_PASSWORD` first.
 
 To get most out of Reiverr, it is recommended to also connect to TMDB.
+
+## Single sign-on
+
+Reiverr can sign users in through an OpenID Connect provider (authorization code flow with PKCE). Create a confidential client at the provider with the redirect URI `<OIDC_REDIRECT_BASE_URL>/api/auth/oidc/callback` and set the `OIDC_*` variables above; the first four are required together. The login page then has a "Sign in with ..." button.
+
+- A user is found by their subject (`sub`) at the provider, not by name. With `OIDC_AUTO_CREATE_USERS=true` an unknown account gets a new user named after its `preferred_username` (else `name`, `email`). A user who already exists links their account in Settings > Account > Link, signed in with their password; an account is not linked to a user of the same name on its own, since anyone who can take that name at the provider would get the user.
+- With `OIDC_ADMIN_GROUP` set, the `groups` scope is asked for and every sign-in through the provider sets whether the user is an admin from the `groups` claim, also for a linked admin who is not in the group.
+- The TV apps keep signing in with a name and password: they cannot leave the app for the provider's page. Give users who sign in through the provider a password (an admin can set one in the users list) to sign in on a TV.
+- LDAP is not supported. Most LDAP setups can be put behind an OpenID Connect provider such as Authentik, Keycloak or Authelia.
 
 You can find more detailed documentation in the [wiki](./docs/user-guide.md).
 

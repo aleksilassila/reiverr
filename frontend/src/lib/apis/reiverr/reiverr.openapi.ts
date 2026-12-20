@@ -58,6 +58,11 @@ export interface UpdateUserDto {
   oldPassword?: string;
 }
 
+export interface OidcProviderDto {
+  /** The name of the OpenID Connect provider, null when not set up */
+  name: string | null;
+}
+
 export interface SignInDto {
   name: string;
   password: string;
@@ -2088,6 +2093,21 @@ export class Api<
       }),
   };
   auth = {
+    /**
+     * No description
+     *
+     * @tags auth
+     * @name GetOidcProvider
+     * @request GET:/api/auth/oidc
+     */
+    getOidcProvider: (params: RequestParams = {}) =>
+      this.request<OidcProviderDto, any>({
+        path: `/api/auth/oidc`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+
     /**
      * No description
      *

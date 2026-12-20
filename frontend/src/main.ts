@@ -1,5 +1,6 @@
 // import { generateApi } from 'swagger-typescript-api';
 import './app.css';
+import './lib/oidc-redirect';
 import { mount } from 'svelte';
 import App from './App.svelte';
 

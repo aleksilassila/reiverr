@@ -3,6 +3,7 @@ import { User } from './user.entity.js';
 
 export class UserDto extends OmitType(User, [
   'passwordHash',
+  'oidcSubject',
   'profilePicture',
 ] as const) {
   @ApiProperty({ type: 'string' })

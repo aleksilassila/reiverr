@@ -35,6 +35,35 @@ export const TORRENT_UPNP = readFlag('TORRENT_UPNP');
 export const TORRENT_NAT_PMP = readFlag('TORRENT_NAT_PMP');
 // Whether the torrent client connects to browser peers, through WebSocket trackers
 export const TORRENT_WEBRTC = readFlag('TORRENT_WEBRTC', true);
+// Sign-in through an OpenID Connect provider, on when its client is set up
+export const OIDC = readOidcConfig();
+
+function readOidcConfig() {
+  const issuerUrl = process.env.OIDC_ISSUER_URL;
+  const clientId = process.env.OIDC_CLIENT_ID;
+  const clientSecret = process.env.OIDC_CLIENT_SECRET;
+  const redirectBaseUrl = process.env.OIDC_REDIRECT_BASE_URL;
+  if (!issuerUrl && !clientId && !clientSecret && !redirectBaseUrl) {
+    return undefined;
+  }
+  if (!(issuerUrl && clientId && clientSecret && redirectBaseUrl)) {
+    throw new Error(
+      'OIDC_ISSUER_URL, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET and OIDC_REDIRECT_BASE_URL are set together',
+    );
+  }
+
+  return {
+    issuerUrl: issuerUrl.replace(/\/$/, ''),
+    clientId,
+    clientSecret,
+    /** The address users open Reiverr at, which the provider redirects back to */
+    redirectBaseUrl: redirectBaseUrl.replace(/\/$/, ''),
+    providerName: process.env.OIDC_PROVIDER_NAME || 'SSO',
+    autoCreateUsers: readFlag('OIDC_AUTO_CREATE_USERS'),
+    /** A user is an admin exactly when the `groups` claim has it */
+    adminGroup: process.env.OIDC_ADMIN_GROUP || undefined,
+  };
+}
 
 function readPort(name: string): number | undefined {
   const value = process.env[name];

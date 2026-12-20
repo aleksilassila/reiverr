@@ -1,5 +1,6 @@
 import { getPublicReiverrApi } from '$lib/apis/reiverr/reiverr-api';
 import { AxiosError } from 'axios';
+import { oidcRedirect } from '../oidc-redirect';
 import { createLocalStorageStore } from './localstorage.store';
 
 export interface Session {
@@ -15,6 +16,24 @@ function useSessions() {
 			sessions: []
 		}
 	);
+
+	function putSession(session: Session, activate: boolean) {
+		sessions.update((s) => {
+			const sessions = s.sessions.filter((s) => s.id !== session.id).concat(session);
+			return {
+				sessions,
+				activeSession: activate ? session : s.activeSession
+			};
+		});
+	}
+
+	// Back from the OpenID Connect provider, on the server that serves the app
+	if (oidcRedirect.token && oidcRedirect.userId) {
+		putSession(
+			{ id: oidcRedirect.userId, baseUrl: window.location.origin, token: oidcRedirect.token },
+			true
+		);
+	}
 
 	function setActiveSession(session?: Session) {
 		sessions.update((s) => ({ ...s, activeSession: session }));
@@ -36,13 +55,7 @@ function useSessions() {
 			token: res.data.accessToken
 		};
 
-		sessions.update((s) => {
-			const sessions = s.sessions.filter((s) => s.id !== session.id).concat(session);
-			return {
-				sessions,
-				activeSession: activate ? session : s.activeSession
-			};
-		});
+		putSession(session, activate);
 
 		return res;
 	}
@@ -72,3 +85,17 @@ function useSessions() {
 }
 
 export const sessions = useSessions();
+
+/** The name of the server's OpenID Connect provider, null when it has none */
+export const getOidcProviderName = (baseUrl: string) =>
+	getPublicReiverrApi(baseUrl)
+		.auth.getOidcProvider()
+		.then(
+			(res) => res.data.name,
+			() => null
+		);
+
+/** Where the browser goes to sign in through the provider, or with a session to link the account to its user */
+export const getOidcLoginUrl = (baseUrl: string, linkTo?: Session) =>
+	`${baseUrl}/api/auth/oidc/login` +
+	(linkTo ? `?link=true&reiverr_token=${encodeURIComponent(linkTo.token)}` : '');

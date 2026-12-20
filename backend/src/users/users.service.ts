@@ -1,6 +1,7 @@
 import { InjectRepository } from '@mikro-orm/nestjs';
 import { EntityManager, EntityRepository } from '@mikro-orm/sqlite';
 import { Injectable } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
 import { transactional } from '../common/transaction.utils.js';
 import { EventsService } from '../events/events.service.js';
 import { JobsService } from '../jobs/jobs.service.js';
@@ -35,6 +36,29 @@ export class UsersService {
 
   async findOneByName(name: string): Promise<User | undefined> {
     return this.userRepository.findOne({ name });
+  }
+
+  async findOneByOidcSubject(oidcSubject: string): Promise<User | undefined> {
+    return this.userRepository.findOne({ oidcSubject });
+  }
+
+  /** A user of the OpenID Connect provider, who has no password to sign in with */
+  async createOidcUser(name: string, oidcSubject: string, isAdmin: boolean) {
+    const user = new User();
+    user.name = name;
+    user.oidcSubject = oidcSubject;
+    user.isAdmin = isAdmin;
+    user.passwordHash = await hashPassword(randomBytes(32).toString('base64'));
+
+    await this.em.persist(user).flush();
+    return this.findOne(user.id);
+  }
+
+  async updateOidcUser(
+    id: string,
+    changes: Partial<Pick<User, 'oidcSubject' | 'isAdmin'>>,
+  ) {
+    await this.em.nativeUpdate(User, { id }, changes);
   }
 
   /** The quota of a user, in the caller's entity manager: null for no quota */
@@ -199,6 +223,7 @@ export class UsersService {
     };
 
     delete out.passwordHash;
+    delete out.oidcSubject;
 
     return out;
   }
