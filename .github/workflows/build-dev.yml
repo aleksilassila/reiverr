@@ -12,7 +12,7 @@ env:
 
 jobs:
   push:
-    timeout-minutes: 10
+    timeout-minutes: 60
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -29,11 +29,19 @@ jobs:
           username: ${{github.actor}}
           password: ${{secrets.GITHUB_TOKEN}}
 
-      - name: Build containers
-        run: docker compose build
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
 
-      - name: Add tag
-        run: docker tag ${{env.REGISTRY}}/${{env.IMAGE_NAME}}:latest ${{env.REGISTRY}}/${{env.IMAGE_NAME}}:dev
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
 
-      - name: Push to Docker Hub
-        run: docker push ${{env.REGISTRY}}/${{env.IMAGE_NAME}}:dev
+      # Multi-arch so the image also runs on arm64 hosts (#41)
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: production
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{env.REGISTRY}}/${{env.IMAGE_NAME}}:dev
