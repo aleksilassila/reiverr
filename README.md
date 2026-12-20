@@ -152,6 +152,9 @@ The APK is signed with a key that is stored in `android/keystore/` on the first 
 
 Planned
 
+> [!NOTE]
+> If you have any questions or run into issues or bugs, you can start a [discussion](https://github.com/aleksilassila/reiverr/discussions) or open an [issue](https://github.com/aleksilassila/reiverr/issues). If find a feature request that you'd like to see implemented, you can react to it with a thumbs up.
+
 ## Desktop / Linux
 
 There is no separate desktop app: the web app runs in its own window from Chrome, Chromium or Edge, on Linux as on Windows and macOS.
@@ -172,9 +175,6 @@ Categories=AudioVideo;Video;
 Use `google-chrome` or `microsoft-edge` in place of `chromium` if that is your browser. For a dedicated TV box, `--kiosk` in place of `--start-fullscreen` opens it fullscreen with no way out of the window but closing the browser, which you can put in the autostart of the session (`~/.config/autostart/`). Firefox has no app windows on Linux.
 
 Which video and audio formats play depends on the browser: Chromium plays HEVC only with hardware decoding, and few browsers play AC-3, E-AC-3 or DTS audio.
-
-> [!NOTE]
-> If you have any questions or run into issues or bugs, you can start a [discussion](https://github.com/aleksilassila/reiverr/discussions) or open an [issue](https://github.com/aleksilassila/reiverr/issues). If find a feature request that you'd like to see implemented, you can react to it with a thumbs up.
 
 # Post Installation
 
