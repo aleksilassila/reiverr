@@ -3,6 +3,7 @@
 	import { scrollIntoView, Selectable } from '$lib/selectable';
 	import classNames from 'classnames';
 	import { MagnifyingGlass } from 'radix-icons-svelte';
+	import QueryStatus from '$lib/components/QueryStatus.svelte';
 	import { usePageQuery } from '$lib/queries/page-query';
 	import { tmdbQueries } from '$lib/queries/tmdb.queries';
 	import { onDestroy } from 'svelte';
@@ -72,6 +73,8 @@
 					<TmdbCard {item} onEnter={scrollIntoView({ vertical: 128 })} />
 				{/each}
 			</CardGrid>
+		{:else if searchQuery}
+			<QueryStatus query={results} class="px-4" />
 		{/if}
 	</div>
 </div>

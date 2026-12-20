@@ -3,6 +3,7 @@
 	import Container from '$lib/components/Container.svelte';
 	import FloatingHeader from '$lib/components/FloatingHeader.svelte';
 	import Pill from '$lib/components/Pill.svelte';
+	import QueryStatus from '$lib/components/QueryStatus.svelte';
 	import QuickNav from '$lib/components/QuickNav.svelte';
 	import { LETTERS, type Letter } from '$lib/utils';
 	import TitleText from '$lib/components/TitleText.svelte';
@@ -83,8 +84,6 @@
 	);
 
 	let items = $derived(titles.data ?? []);
-
-	const errorMessage = (e: any): string => e?.response?.data?.message ?? e?.message ?? String(e);
 
 	// Selecting the category that is shown shows both again
 	function filter(selected: Category) {
@@ -206,12 +205,8 @@
 							</CardGrid>
 							<div {@attach loadMore(titles)}></div>
 						</div>
-					{:else if titles.isLoading}
-						<Container class="h-ghost m-auto px-32">Loading...</Container>
-					{:else if titles.error}
-						<Container focusOnMount class="h-ghost m-auto px-32 text-red-400">
-							{errorMessage(titles.error)}
-						</Container>
+					{:else if titles.isLoading || titles.error}
+						<QueryStatus query={titles} focusOnMount class="m-auto px-32" />
 					{:else}
 						<Container focusOnMount class="h-ghost m-auto px-32">
 							{#if letter}

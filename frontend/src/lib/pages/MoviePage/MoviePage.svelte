@@ -9,6 +9,7 @@
 	import type { TitleInfoProperty } from '$lib/components/HeroShowcase/HeroTitleInfo';
 	import HeroTitleInfo from '$lib/components/HeroShowcase/HeroTitleInfo.svelte';
 	import { createErrorNotification } from '$lib/components/Notifications/notification.store';
+	import QueryStatus from '$lib/components/QueryStatus.svelte';
 	import TmdbPersonCard from '$lib/components/PersonCard/TmdbPersonCard.svelte';
 	import { useComponentStack } from '$lib/components/StackRouter/stack-router.store';
 	import { PLATFORM_WEB } from '$lib/constants';
@@ -28,7 +29,7 @@
 	import { localSettings } from '$lib/stores/localstorage.store';
 	import { setScrollContext } from '$lib/stores/scroll.store';
 	import { setUiVisibilityContext } from '$lib/stores/ui-visibility.store';
-	import { formatMinutesToTime, formatThousands } from '$lib/utils';
+	import { errorMessage, formatMinutesToTime, formatThousands } from '$lib/utils';
 	import { Bookmark, Check, ExternalLink, Minus, Play, Plus, Video } from 'radix-icons-svelte';
 	import { getMovieRequestStatus } from './movie-status';
 	import RequestsView from './RequestsView.svelte';
@@ -52,10 +53,7 @@
 	let statusFailed = false;
 	function reportStatusFailure(isError: boolean, error: any) {
 		if (isError && !statusFailed) {
-			createErrorNotification(
-				'Could not load the request',
-				error?.response?.data?.message ?? error?.message ?? String(error)
-			);
+			createErrorNotification('Could not load the request', errorMessage(error));
 		}
 		statusFailed = isError;
 	}
@@ -165,6 +163,8 @@
 					properties={heroProperties}
 					overview={movie.overview ?? ''}
 				/>
+			{:else}
+				<QueryStatus query={tmdbMovie} />
 			{/if}
 			<Container direction="horizontal" class="flex mt-8 space-x-4" focusOnMount>
 				{#if requestStatus.onDisk}

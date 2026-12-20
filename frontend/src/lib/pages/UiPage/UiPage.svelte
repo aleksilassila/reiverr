@@ -22,6 +22,7 @@
 	import Pill from '$lib/components/Pill.svelte';
 	import PlayButton from '$lib/components/PlayButton.svelte';
 	import ProgressBar from '$lib/components/ProgressBar.svelte';
+	import QueryStatus from '$lib/components/QueryStatus.svelte';
 	import QuickNav from '$lib/components/QuickNav.svelte';
 	import RequestRow from '$lib/components/RequestRow.svelte';
 	import { LETTERS } from '$lib/utils';
@@ -134,6 +135,8 @@
 	const { registrar: registerScroll, topVisible } = setScrollContext();
 	const scroll = scrollIntoView({ vertical: 128 });
 	const wait = () => new Promise((resolve) => setTimeout(resolve, 1500));
+	const loadingQuery = { isLoading: true, error: null, refetch: wait };
+	const failedQuery = { isLoading: false, error: new Error('Network Error'), refetch: wait };
 
 	const tab = useTabs(0);
 	let quickNav = $state(0);
@@ -682,6 +685,14 @@
 			<ProgressBar progress={0.75} />
 			<ProgressBar progress={0.8} excess={0.2} />
 			<Marquee class="h3 w-64">A title that is too long to fit and scrolls back and forth</Marquee>
+		</div>
+	</section>
+
+	<section class="space-y-8">
+		<h2 class="h2">Loading and errors</h2>
+		<div class="flex space-x-16">
+			<QueryStatus query={loadingQuery} header="Loading row" />
+			<QueryStatus query={failedQuery} header="Failed row" onEnter={scroll} />
 		</div>
 	</section>
 

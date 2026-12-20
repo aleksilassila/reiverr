@@ -145,6 +145,10 @@ export function formatDateToYearMonthDay(date: Date) {
 	return `${year}-${month}-${day}`;
 }
 
+/** The message of a failed API call: the server's, else the error's */
+export const errorMessage = (e: any): string =>
+	e?.response?.data?.message ?? e?.message ?? String(e);
+
 export function capitalize(str: string) {
 	const strings = str.split(' ');
 	return strings.map((s) => s.charAt(0).toUpperCase() + s.slice(1)).join(' ');
