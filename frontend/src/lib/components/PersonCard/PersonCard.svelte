@@ -33,6 +33,7 @@
 				'w-full': size === 'dynamic'
 			}
 		)}
+		href={tmdbId ? `/person/${tmdbId}` : undefined}
 		onClickOrSelect={() => {
 			if (tmdbId) navigate(`/person/${tmdbId}`);
 		}}

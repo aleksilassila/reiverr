@@ -38,6 +38,11 @@ export type ContainerProps = Omit<SvelteHTMLElements['div'], 'children'> &
 		 */
 		index?: number;
 		tag?: string;
+		/**
+		 * The route the container opens, rendered as a link so that a middle click or a modified click
+		 * opens it in a new tab. A plain click and the d-pad still call `onClickOrSelect`, which opens it
+		 */
+		href?: string;
 		/** Clicked with the mouse or selected with the d-pad */
 		onClickOrSelect?: (selectable: Selectable) => void;
 		/** The selectable is mounted in the focus tree */
