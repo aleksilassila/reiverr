@@ -4,7 +4,9 @@ import { OIDC } from '../consts.js';
 import { User } from '../users/user.entity.js';
 import { UsersService } from '../users/users.service.js';
 import {
+  assertSecureUrl,
   basicAuthorization,
+  fetchJson,
   IdTokenClaims,
   OidcDiscovery,
   OidcError,
@@ -15,25 +17,31 @@ import {
 } from './oidc.utils.js';
 
 export const OIDC_COOKIE = 'reiverr_oidc';
-export const OIDC_COOKIE_PATH = '/api/auth/oidc';
-
-async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, init);
-  if (!response.ok) {
-    throw new Error(
-      `${init?.method ?? 'GET'} ${url}: ${response.status} ${await response.text()}`,
-    );
-  }
-  return response.json() as Promise<T>;
-}
+const CODE_TTL_MS = 60 * 1000;
 
 /** Sign-in through the OpenID Connect provider: the authorization code flow with PKCE */
 @Injectable()
 export class OidcService {
+  /**
+   * The users of the callbacks by the one-time codes they were sent to the
+   * app with, until the app exchanges a code for a token with the cookie of
+   * the sign-in
+   */
+  // shortcut: in memory, a restart drops the sign-ins in progress; fine for one process
+  private codes = new Map<
+    string,
+    { userId: string; state: string; expiresAt: number }
+  >();
+
   constructor(
     private usersService: UsersService,
     private jwtService: JwtService,
   ) {}
+
+  /** The cookie lives under the routes of the sign-in, wherever Reiverr is served */
+  static get cookiePath() {
+    return `${new URL(OIDC.redirectBaseUrl).pathname.replace(/\/$/, '')}/api/auth/oidc`;
+  }
 
   private get callbackUrl() {
     return `${OIDC.redirectBaseUrl}/api/auth/oidc/callback`;
@@ -48,6 +56,13 @@ export class OidcService {
       throw new Error(
         `The provider's issuer ${discovery.issuer} is not OIDC_ISSUER_URL`,
       );
+    }
+    for (const key of [
+      'authorization_endpoint',
+      'token_endpoint',
+      'jwks_uri',
+    ] as const) {
+      assertSecureUrl(discovery[key], key);
     }
     return discovery;
   }
@@ -85,27 +100,32 @@ export class OidcService {
     };
   }
 
-  /** The user of the callback of the provider, which has to carry the state of the cookie */
-  async finishSignIn(
-    query: { code?: string; state?: string; error?: string },
-    cookie: string | undefined,
-  ): Promise<User> {
-    if (query.error) {
-      throw new OidcError(`The provider refused the sign-in: ${query.error}`);
-    }
+  private async readCookie(cookie: string | undefined) {
     const signInState = cookie
       ? await this.jwtService
           .verifyAsync<SignInState>(cookie)
           .catch(() => undefined)
       : undefined;
-    if (
-      !signInState?.state ||
-      !query.code ||
-      query.state !== signInState.state
-    ) {
-      throw new OidcError(
-        'The sign-in expired or was started in another browser, try again',
-      );
+    if (!signInState?.state) {
+      throw new OidcError('expired', 'No valid sign-in cookie');
+    }
+    return signInState;
+  }
+
+  /**
+   * Signs in the user of the provider's callback, which has to carry the
+   * state of the cookie, and returns the one-time code the app exchanges
+   */
+  async finishSignIn(
+    query: { code?: string; state?: string; error?: string },
+    cookie: string | undefined,
+  ): Promise<string> {
+    if (query.error) {
+      throw new OidcError('refused', `The provider refused: ${query.error}`);
+    }
+    const signInState = await this.readCookie(cookie);
+    if (!query.code || query.state !== signInState.state) {
+      throw new OidcError('expired', 'The state is not the sign-in');
     }
 
     const discovery = await this.discover();
@@ -136,24 +156,52 @@ export class OidcService {
         nonce: signInState.nonce,
       },
     );
+    const user = await this.findOrCreateUser(claims, signInState.linkUserId);
 
-    return this.findOrCreateUser(claims, signInState.linkUserId);
+    const now = Date.now();
+    for (const [code, entry] of this.codes) {
+      if (entry.expiresAt < now) this.codes.delete(code);
+    }
+    const code = randomToken();
+    this.codes.set(code, {
+      userId: user.id,
+      state: signInState.state,
+      expiresAt: now + CODE_TTL_MS,
+    });
+    return code;
+  }
+
+  /** The user of a one-time code, for the browser that holds the cookie of its sign-in only */
+  async exchangeCode(code: string, cookie: string | undefined) {
+    const entry = this.codes.get(code);
+    this.codes.delete(code);
+    const signInState = await this.readCookie(cookie);
+    if (
+      !entry ||
+      entry.expiresAt < Date.now() ||
+      entry.state !== signInState.state
+    ) {
+      throw new OidcError('expired', 'The code is not of this sign-in');
+    }
+
+    const user = await this.usersService.findOne(entry.userId);
+    if (!user) throw new OidcError('expired', 'The user is gone');
+    return user;
   }
 
   private async findOrCreateUser(claims: IdTokenClaims, linkUserId?: string) {
-    const adminChange = OIDC.adminGroup
-      ? {
-          isAdmin:
-            Array.isArray(claims.groups) &&
-            claims.groups.includes(OIDC.adminGroup),
-        }
-      : {};
+    // Without the claim the provider says nothing of the groups, and the user stays as they are
+    const adminChange =
+      OIDC.adminGroup && Array.isArray(claims.groups)
+        ? { isAdmin: claims.groups.includes(OIDC.adminGroup) }
+        : {};
     const owner = await this.usersService.findOneByOidcSubject(claims.sub);
 
     if (linkUserId) {
       if (owner && owner.id !== linkUserId) {
         throw new OidcError(
-          `This ${OIDC.providerName} account is linked to another user`,
+          'linked-elsewhere',
+          'The account is linked to another user',
         );
       }
       await this.usersService.updateOidcUser(linkUserId, {
@@ -161,7 +209,7 @@ export class OidcService {
         ...adminChange,
       });
       const user = await this.usersService.findOne(linkUserId);
-      if (!user) throw new OidcError('The user to link is gone');
+      if (!user) throw new OidcError('expired', 'The user to link is gone');
       return user;
     }
 
@@ -176,17 +224,13 @@ export class OidcService {
     }
 
     if (!OIDC.autoCreateUsers) {
-      throw new OidcError(
-        `No user is linked to this ${OIDC.providerName} account: sign in with a password and link it in the settings`,
-      );
+      throw new OidcError('not-linked', 'No user is linked to the account');
     }
     // Not linked by name: whoever can take a name at the provider would get the user of that name
     const name =
       claims.preferred_username || claims.name || claims.email || claims.sub;
     if (await this.usersService.findOneByName(name)) {
-      throw new OidcError(
-        `A user named ${name} exists already: sign in as them and link the account in the settings`,
-      );
+      throw new OidcError('name-taken', `A user named ${name} exists`);
     }
     return this.usersService.createOidcUser(
       name,

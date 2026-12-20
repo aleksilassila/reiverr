@@ -16,6 +16,7 @@ export interface OidcDiscovery {
 export interface IdTokenClaims {
   sub: string;
   nonce?: string;
+  aud?: string | string[];
   azp?: string;
   preferred_username?: string;
   name?: string;
@@ -23,7 +24,7 @@ export interface IdTokenClaims {
   groups?: unknown;
 }
 
-/** What the sign-in started with, kept in a cookie until the callback */
+/** What the sign-in started with, kept in a cookie until the app has its token */
 export interface SignInState {
   state: string;
   nonce: string;
@@ -32,8 +33,45 @@ export interface SignInState {
   linkUserId?: string;
 }
 
-/** A failure the user is shown */
-export class OidcError extends Error {}
+/** The failures the app names to the user, by their code; any other is `failed` */
+export type OidcErrorCode =
+  'refused' | 'expired' | 'not-linked' | 'name-taken' | 'linked-elsewhere';
+
+export class OidcError extends Error {
+  constructor(
+    readonly code: OidcErrorCode,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
+
+/** The URL, which has to be https unless it is of this machine: tokens and keys pass through it */
+export function assertSecureUrl(url: string, name: string) {
+  const { protocol, hostname } = new URL(url);
+  if (protocol !== 'https:' && !LOCAL_HOSTS.includes(hostname)) {
+    throw new Error(`${name} is not https: ${url}`);
+  }
+  return url;
+}
+
+export async function fetchJson<T>(
+  url: string,
+  init?: RequestInit,
+): Promise<T> {
+  const response = await fetch(url, {
+    ...init,
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!response.ok) {
+    throw new Error(
+      `${init?.method ?? 'GET'} ${url}: ${response.status} ${await response.text()}`,
+    );
+  }
+  return response.json() as Promise<T>;
+}
 
 export const randomToken = () => randomBytes(32).toString('base64url');
 
@@ -87,11 +125,16 @@ export function verifyIdToken(
     algorithms: ['RS256', 'ES256'],
     issuer: expected.issuer,
     audience: expected.clientId,
+    clockTolerance: 60,
   });
   if (claims.nonce !== expected.nonce) {
     throw new Error('The nonce of the ID token is not the sign-in');
   }
-  if (claims.azp !== undefined && claims.azp !== expected.clientId) {
+  const audiences = [claims.aud].flat();
+  if (
+    (audiences.length > 1 || claims.azp !== undefined) &&
+    claims.azp !== expected.clientId
+  ) {
     throw new Error('The ID token is authorized for another client');
   }
   if (typeof claims.sub !== 'string' || !claims.sub) {

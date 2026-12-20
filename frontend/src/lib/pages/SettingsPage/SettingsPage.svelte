@@ -10,6 +10,7 @@
 	import TmdbIntegration from '../../components/Integrations/TmdbIntegration.svelte';
 	import TmdbIntegrationConnectDialog from '../../components/Integrations/TmdbIntegrationConnectDialog.svelte';
 	import { createModal } from '../../components/Modal/modal.store';
+	import { createErrorNotification } from '../../components/Notifications/notification.store';
 	import SelectField from '../../components/SelectField.svelte';
 	import { useTabs } from '../../components/Tab/Tab';
 	import Tab from '../../components/Tab/Tab.svelte';
@@ -17,7 +18,7 @@
 	import Toggle from '../../components/Toggle.svelte';
 	import { localSettings } from '../../stores/localstorage.store';
 	import { PLATFORM_TV } from '$lib/constants';
-	import { getOidcLoginUrl, getOidcProviderName, sessions } from '../../stores/session.store';
+	import { getOidcProviderName, linkOidcAccount, sessions } from '../../stores/session.store';
 	import { user } from '../../stores/user.store';
 	import Accounts from './Accounts.SettingsPage.svelte';
 	import Downloads from './Downloads.SettingsPage.svelte';
@@ -40,32 +41,21 @@
 		sessions.removeSession();
 	}
 
-	// Linking leaves the app for the provider's page, which the TV apps cannot
+	// Linking leaves the app for the provider's page, which the TV apps cannot, and
+	// comes back to the server's origin, where the cookie of the sign-in is
 	const oidcProviderName = $derived(
-		PLATFORM_TV || !$sessions.activeSession
+		PLATFORM_TV || $sessions.activeSession?.baseUrl !== window.location.origin
 			? null
 			: getOidcProviderName($sessions.activeSession.baseUrl)
 	);
 
-	function linkOidcAccount() {
+	function handleLinkAccount() {
 		const session = $sessions.activeSession;
-		if (session) window.location.href = getOidcLoginUrl(session.baseUrl, session);
+		if (session)
+			linkOidcAccount(session).catch(() =>
+				createErrorNotification('Could not start linking the account')
+			);
 	}
-
-	// onMount(() => {
-	// 	if (isTizen()) {
-	// 		const myMediaKeyChangeListener = {
-	// 			onpressed: function (key: string) {
-	// 				console.log('Pressed key: ' + key);
-	// 				tizenMediaKey = key;
-	// 			}
-	// 		};
-	//
-	// 		// eslint-disable-next-line no-undef
-	// 		tizen?.tvinputdevice?.registerKey?.('MediaPlayPause');
-	// 		(tizen as any)?.mediakey?.setMediaKeyEventListener?.(myMediaKeyChangeListener);
-	// 	}
-	// });
 </script>
 
 <svelte:window
@@ -164,7 +154,9 @@
 						<Button icon={Exit} onClickOrSelect={handleLogOut}>Log Out</Button>
 						{#await oidcProviderName then providerName}
 							{#if providerName}
-								<Button icon={Link2} onClickOrSelect={linkOidcAccount}>Link {providerName}</Button>
+								<Button icon={Link2} onClickOrSelect={handleLinkAccount}>
+									Link {providerName}
+								</Button>
 							{/if}
 						{/await}
 					</Container>

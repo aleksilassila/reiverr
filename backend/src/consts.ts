@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import { assertSecureUrl } from './auth/oidc.utils.js';
 
 export const ENV = process.env.NODE_ENV || 'production';
 export const DEV = ENV === 'development';
@@ -53,7 +54,7 @@ function readOidcConfig() {
   }
 
   return {
-    issuerUrl: issuerUrl.replace(/\/$/, ''),
+    issuerUrl: assertSecureUrl(issuerUrl, 'OIDC_ISSUER_URL').replace(/\/$/, ''),
     clientId,
     clientSecret,
     /** The address users open Reiverr at, which the provider redirects back to */

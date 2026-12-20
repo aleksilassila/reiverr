@@ -1,6 +1,7 @@
 import { JwtService } from '@nestjs/jwt';
 import { generateKeyPairSync } from 'node:crypto';
 import {
+  assertSecureUrl,
   basicAuthorization,
   pkceChallenge,
   readCookie,
@@ -31,14 +32,14 @@ function sign(
     algorithm = 'RS256' as const,
     keyid = 'rsa',
     issuer = expected.issuer,
-    audience = expected.clientId,
+    audience = expected.clientId as string | string[],
     expiresIn = 60,
   }: {
     key?: typeof rsa.privateKey;
     algorithm?: 'RS256' | 'ES256' | 'HS256';
     keyid?: string;
     issuer?: string;
-    audience?: string;
+    audience?: string | string[];
     expiresIn?: number;
   } = {},
 ) {
@@ -91,9 +92,29 @@ describe('verifyIdToken', () => {
     ).toThrow();
   });
 
+  it('wants the client as the authorized party of a token for several audiences', () => {
+    const audience = [expected.clientId, 'other'];
+    expect(() =>
+      verifyIdToken(sign(claims, { audience }), jwks, expected),
+    ).toThrow();
+    expect(
+      verifyIdToken(
+        sign({ ...claims, azp: expected.clientId }, { audience }),
+        jwks,
+        expected,
+      ).sub,
+    ).toBe('subject');
+  });
+
+  it('allows a minute of clock skew', () => {
+    expect(
+      verifyIdToken(sign(claims, { expiresIn: -30 }), jwks, expected).sub,
+    ).toBe('subject');
+  });
+
   it('refuses an expired or unsigned token', () => {
     expect(() =>
-      verifyIdToken(sign(claims, { expiresIn: -10 }), jwks, expected),
+      verifyIdToken(sign(claims, { expiresIn: -90 }), jwks, expected),
     ).toThrow();
 
     const [header, payload] = sign(claims).split('.');
@@ -124,6 +145,18 @@ describe('oidc helpers', () => {
     expect(pkceChallenge('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk')).toBe(
       'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM',
     );
+  });
+
+  it('wants https but of this machine', () => {
+    expect(assertSecureUrl('https://id.example.com', 'url')).toBe(
+      'https://id.example.com',
+    );
+    expect(() =>
+      assertSecureUrl('http://localhost:9000/x', 'url'),
+    ).not.toThrow();
+    expect(() => assertSecureUrl('http://127.0.0.1:9000', 'url')).not.toThrow();
+    expect(() => assertSecureUrl('http://id.example.com', 'url')).toThrow();
+    expect(() => assertSecureUrl('http://10.0.0.5', 'url')).toThrow();
   });
 
   it('reads a cookie of the header', () => {

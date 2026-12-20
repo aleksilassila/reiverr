@@ -98,55 +98,96 @@ describe('OpenID Connect sign-in (e2e)', () => {
     return new URLSearchParams(location.split('#')[1]);
   };
 
-  /** Starts a sign-in, signs in at the provider with the claims and comes back */
-  async function signIn(
+  const cookieOf = (res: request.Response) =>
+    (res.headers['set-cookie'] as unknown as string[])[0]
+      .split(';')[0]
+      .split('=')[1];
+
+  /**
+   * Starts a sign-in (or the link of the session of the token), signs in at
+   * the provider with the claims and comes back to the callback
+   */
+  async function authorize(
     claims: Record<string, unknown>,
     options: {
       token?: string;
       tamper?: (callback: URLSearchParams, cookie: string) => string;
     } = {},
   ) {
-    const login = request(app.getHttpServer()).get(
-      `/auth/oidc/login${options.token ? '?link=true' : ''}`,
-    );
-    if (options.token) login.set('Authorization', `Bearer ${options.token}`);
-    const started = await login.expect(302);
+    let url: string;
+    let cookie: string;
+    if (options.token) {
+      const started = await request(app.getHttpServer())
+        .post('/auth/oidc/link')
+        .set('Authorization', `Bearer ${options.token}`)
+        .expect(200);
+      url = started.body.url;
+      cookie = cookieOf(started);
+    } else {
+      const started = await request(app.getHttpServer())
+        .get('/auth/oidc/login')
+        .expect(302);
+      url = started.headers.location;
+      cookie = cookieOf(started);
+      expect(started.headers['set-cookie'][0]).toMatch(
+        /Path=\/api\/auth\/oidc;.*HttpOnly.*Secure.*SameSite=Lax/,
+      );
+    }
 
-    const authorize = new URL(started.headers.location);
-    expect(authorize.origin + authorize.pathname).toBe(
+    const authorizeUrl = new URL(url);
+    expect(authorizeUrl.origin + authorizeUrl.pathname).toBe(
       `${provider.issuer}/authorize`,
     );
-    expect(authorize.searchParams.get('code_challenge_method')).toBe('S256');
-    expect(authorize.searchParams.get('redirect_uri')).toBe(
+    expect(authorizeUrl.searchParams.get('code_challenge_method')).toBe('S256');
+    expect(authorizeUrl.searchParams.get('redirect_uri')).toBe(
       'https://reiverr.example.com/api/auth/oidc/callback',
     );
-    const cookie = (started.headers['set-cookie'] as unknown as string[])[0]
-      .split(';')[0]
-      .split('=')[1];
 
     const code = Math.random().toString(36).slice(2);
     provider.codes.set(code, {
-      challenge: authorize.searchParams.get('code_challenge'),
-      claims: { nonce: authorize.searchParams.get('nonce'), ...claims },
+      challenge: authorizeUrl.searchParams.get('code_challenge'),
+      claims: { nonce: authorizeUrl.searchParams.get('nonce'), ...claims },
     });
     const callback = new URLSearchParams({
       code,
-      state: authorize.searchParams.get('state'),
+      state: authorizeUrl.searchParams.get('state'),
     });
     const sentCookie = options.tamper?.(callback, cookie) ?? cookie;
 
-    return fragmentOf(
+    const fragment = fragmentOf(
       await request(app.getHttpServer())
         .get(`/auth/oidc/callback?${callback}`)
         .set('Cookie', `reiverr_oidc=${sentCookie}`)
         .expect(302),
     );
+    expect(fragment.get('reiverr_oidc_token')).toBeNull();
+    return { fragment, cookie };
   }
 
-  const getUser = (fragment: URLSearchParams) =>
+  const exchange = (code: string, cookie: string) =>
     request(app.getHttpServer())
-      .get(`/users/${fragment.get('reiverr_oidc_user')}`)
-      .set('Authorization', `Bearer ${fragment.get('reiverr_oidc_token')}`)
+      .post('/auth/oidc/token')
+      .set('Cookie', `reiverr_oidc=${cookie}`)
+      .send({ code });
+
+  /** Signs in through the provider as the app does: the callback, then the exchange of its code */
+  async function signIn(
+    claims: Record<string, unknown>,
+    options: { token?: string } = {},
+  ) {
+    const { fragment, cookie } = await authorize(claims, options);
+    expect(fragment.get('reiverr_oidc_error')).toBeNull();
+    const res = await exchange(
+      fragment.get('reiverr_oidc_code'),
+      cookie,
+    ).expect(200);
+    return { id: res.body.user.id, token: res.body.accessToken };
+  }
+
+  const getUser = (signedIn: { id: string; token: string }) =>
+    request(app.getHttpServer())
+      .get(`/users/${signedIn.id}`)
+      .set('Authorization', `Bearer ${signedIn.token}`)
       .expect(200)
       .then((res) => res.body);
 
@@ -186,13 +227,38 @@ describe('OpenID Connect sign-in (e2e)', () => {
     expect(alice).toMatchObject({ name: 'alice', isAdmin: true });
     expect(alice.oidcSubject).toBeUndefined();
 
+    // Without the groups claim the user stays an admin
+    const withoutGroups = await signIn({ sub: 'subject-1' });
+    expect(await getUser(withoutGroups)).toMatchObject({ isAdmin: true });
+
     // Renamed at the provider and out of the admin group: the same user, no longer an admin
-    const second = await signIn({ sub: 'subject-1', preferred_username: 'al' });
-    expect(second.get('reiverr_oidc_user')).toBe(alice.id);
+    const second = await signIn({
+      sub: 'subject-1',
+      preferred_username: 'al',
+      groups: [],
+    });
+    expect(second.id).toBe(alice.id);
     expect(await getUser(second)).toMatchObject({
       name: 'alice',
       isAdmin: false,
     });
+  });
+
+  it('gives the token for a code to the browser of the sign-in only, once', async () => {
+    const { fragment, cookie } = await authorize({ sub: 'subject-4' });
+    const code = fragment.get('reiverr_oidc_code');
+
+    // Another browser: its own sign-in cookie, or none
+    const other = await authorize({ sub: 'attacker' });
+    await exchange(code, other.cookie).expect(401);
+    // The code is spent by the try
+    await exchange(code, cookie).expect(401);
+
+    const again = await authorize({ sub: 'subject-4' });
+    await request(app.getHttpServer())
+      .post('/auth/oidc/token')
+      .send({ code: again.fragment.get('reiverr_oidc_code') })
+      .expect(401);
   });
 
   it('does not take over a user of the same name', async () => {
@@ -201,12 +267,12 @@ describe('OpenID Connect sign-in (e2e)', () => {
       .send({ name: 'admin', password: 'admin' })
       .expect(200);
 
-    const fragment = await signIn({
+    const { fragment } = await authorize({
       sub: 'subject-2',
       preferred_username: 'admin',
     });
-    expect(fragment.get('reiverr_oidc_token')).toBeNull();
-    expect(fragment.get('reiverr_oidc_error')).toMatch(/exists already/);
+    expect(fragment.get('reiverr_oidc_code')).toBeNull();
+    expect(fragment.get('reiverr_oidc_error')).toBe('name-taken');
   });
 
   it('links the account to the signed-in user', async () => {
@@ -215,22 +281,20 @@ describe('OpenID Connect sign-in (e2e)', () => {
       .send({ name: 'admin', password: 'admin' })
       .expect(200);
 
-    await request(app.getHttpServer())
-      .get('/auth/oidc/login?link=true')
-      .expect(401);
+    await request(app.getHttpServer()).post('/auth/oidc/link').expect(401);
 
     const linked = await signIn(
       { sub: 'subject-3', groups: ['admins'] },
       { token: admin.body.accessToken },
     );
-    expect(linked.get('reiverr_oidc_user')).toBe(admin.body.user.id);
+    expect(linked.id).toBe(admin.body.user.id);
 
     const again = await signIn({ sub: 'subject-3', groups: ['admins'] });
-    expect(again.get('reiverr_oidc_user')).toBe(admin.body.user.id);
+    expect(again.id).toBe(admin.body.user.id);
   });
 
   it('refuses a callback without the state of the sign-in', async () => {
-    const wrongState = await signIn(
+    const wrongState = await authorize(
       { sub: 's' },
       {
         tamper: (callback) => {
@@ -239,13 +303,13 @@ describe('OpenID Connect sign-in (e2e)', () => {
         },
       },
     );
-    expect(wrongState.get('reiverr_oidc_error')).toMatch(/expired/);
+    expect(wrongState.fragment.get('reiverr_oidc_error')).toBe('expired');
 
-    const noCookie = await signIn({ sub: 's' }, { tamper: () => 'garbage' });
-    expect(noCookie.get('reiverr_oidc_error')).toMatch(/expired/);
+    const noCookie = await authorize({ sub: 's' }, { tamper: () => 'garbage' });
+    expect(noCookie.fragment.get('reiverr_oidc_error')).toBe('expired');
 
-    const wrongNonce = await signIn({ sub: 's', nonce: 'other' });
-    expect(wrongNonce.get('reiverr_oidc_error')).toMatch(/failed/);
-    expect(wrongNonce.get('reiverr_oidc_token')).toBeNull();
+    const wrongNonce = await authorize({ sub: 's', nonce: 'other' });
+    expect(wrongNonce.fragment.get('reiverr_oidc_error')).toBe('failed');
+    expect(wrongNonce.fragment.get('reiverr_oidc_code')).toBeNull();
   });
 });

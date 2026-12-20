@@ -1,6 +1,6 @@
-import { getPublicReiverrApi } from '$lib/apis/reiverr/reiverr-api';
+import { getPublicReiverrApi, getReiverrApi } from '$lib/apis/reiverr/reiverr-api';
 import { AxiosError } from 'axios';
-import { oidcRedirect } from '../oidc-redirect';
+import { oidcErrorMessage, oidcRedirect } from '../oidc-redirect';
 import { createLocalStorageStore } from './localstorage.store';
 
 export interface Session {
@@ -27,12 +27,34 @@ function useSessions() {
 		});
 	}
 
-	// Back from the OpenID Connect provider, on the server that serves the app
-	if (oidcRedirect.token && oidcRedirect.userId) {
-		putSession(
-			{ id: oidcRedirect.userId, baseUrl: window.location.origin, token: oidcRedirect.token },
-			true
-		);
+	// Back from the OpenID Connect provider, on the server that serves the app, whose
+	// cookie of the sign-in goes with the exchange
+	const oidcSignIn: Promise<string | undefined> = oidcRedirect.code
+		? getPublicReiverrApi(window.location.origin)
+				.auth.exchangeOidcCode({ code: oidcRedirect.code })
+				.then(
+					(res) => {
+						putSession(
+							{
+								id: res.data.user.id,
+								baseUrl: window.location.origin,
+								token: res.data.accessToken
+							},
+							true
+						);
+						return undefined;
+					},
+					() => 'expired'
+				)
+		: Promise.resolve(oidcRedirect.error);
+	let oidcErrorTaken = false;
+
+	/** The message of what failed of the sign-in through the provider, once */
+	async function takeOidcError() {
+		const code = await oidcSignIn;
+		if (!code || oidcErrorTaken) return undefined;
+		oidcErrorTaken = true;
+		return oidcErrorMessage(code);
 	}
 
 	function setActiveSession(session?: Session) {
@@ -80,7 +102,8 @@ function useSessions() {
 		setActiveSession,
 		addSession,
 		removeSession,
-		removeSessions
+		removeSessions,
+		takeOidcError
 	};
 }
 
@@ -95,7 +118,12 @@ export const getOidcProviderName = (baseUrl: string) =>
 			() => null
 		);
 
-/** Where the browser goes to sign in through the provider, or with a session to link the account to its user */
-export const getOidcLoginUrl = (baseUrl: string, linkTo?: Session) =>
-	`${baseUrl}/api/auth/oidc/login` +
-	(linkTo ? `?link=true&reiverr_token=${encodeURIComponent(linkTo.token)}` : '');
+export const getOidcLoginUrl = (baseUrl: string) => `${baseUrl}/api/auth/oidc/login`;
+
+/** Opens the provider's page that links the account to the user of the session */
+export const linkOidcAccount = (session: Session) =>
+	getReiverrApi(session)
+		.auth.linkOidcAccount()
+		.then((res) => {
+			window.location.href = res.data.url;
+		});

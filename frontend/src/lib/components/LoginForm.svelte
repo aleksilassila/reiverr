@@ -4,7 +4,6 @@
 	import Button from './Button/Button.svelte';
 	import { createLocalStorageStore } from '../stores/localstorage.store';
 	import { getOidcLoginUrl, getOidcProviderName, sessions } from '../stores/session.store';
-	import { takeOidcError } from '../oidc-redirect';
 
 	import { PLATFORM_TV } from '$lib/constants';
 
@@ -21,7 +20,10 @@
 	);
 	const name = createLocalStorageStore('username', '');
 	let password: string = $state('');
-	let error: string | undefined = $state(takeOidcError());
+	let error: string | undefined = $state(undefined);
+	sessions.takeOidcError().then((message) => {
+		if (message) error = message;
+	});
 
 	// The TV apps cannot leave their page for the provider's: they sign in with a password
 	const oidcProviderName = $derived(PLATFORM_TV ? null : getOidcProviderName($baseUrl));
