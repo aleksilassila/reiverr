@@ -4,6 +4,7 @@
 	import CompanyCard from '$lib/components/Collection/CompanyCard.svelte';
 	import Container from '$lib/components/Container.svelte';
 	import ContinueWatchingActionsSheet from '$lib/components/ContinueWatchingActionsSheet.svelte';
+	import QueryStatus from '$lib/components/QueryStatus.svelte';
 	import { backgroundContext } from '$lib/components/GlobalBackground/background-stack.store';
 	import TmdbMoviesHeroShowcase from '$lib/components/HeroShowcase/TmdbMoviesHeroShowcase.svelte';
 	import { useComponentStack } from '$lib/components/StackRouter/stack-router.store';
@@ -32,9 +33,9 @@
 	const recommendedQuery = usePageQuery(() => tmdbQueries.recommendedMovies());
 	let digitalReleases = $derived(digitalReleasesQuery.data);
 	let upcomingMovies = $derived(upcomingQuery.data);
-	// Trending without what the upcoming row shows
+	// Trending without what the upcoming row shows, once that row has loaded or failed
 	let trending = $derived(
-		trendingQuery.data && digitalReleases && upcomingMovies
+		trendingQuery.data && !upcomingQuery.isLoading
 			? trendingQuery.data.filter((p) => !upcomingMovies?.find((u) => u.id === p.id))
 			: undefined
 	);
@@ -99,6 +100,13 @@
 					/>
 				{/each}
 			</Carousel>
+		{:else if continueWatching.error}
+			<QueryStatus
+				query={continueWatching}
+				header="Continue Watching"
+				class="px-32"
+				onEnter={scrollIntoView({ top: 128 })}
+			/>
 		{/if}
 
 		{#if trending}
@@ -110,6 +118,13 @@
 					<TmdbCard onEnter={scrollIntoView({ left: 128 })} size="lg" {item} />
 				{/each}
 			</Carousel>
+		{:else}
+			<QueryStatus
+				query={trendingQuery}
+				header="Trending"
+				class="px-32"
+				onEnter={scrollIntoView({ top: 128 })}
+			/>
 		{/if}
 
 		{#if recommendedQuery.data}
@@ -125,6 +140,13 @@
 					{/each}
 				</Carousel>
 			{/if}
+		{:else}
+			<QueryStatus
+				query={recommendedQuery}
+				header="Recommended"
+				class="px-32"
+				onEnter={scrollIntoView({ top: 128 })}
+			/>
 		{/if}
 
 		{#if digitalReleases}
@@ -136,6 +158,13 @@
 					<TmdbCard onEnter={scrollIntoView({ left: 128 })} size="lg" {item} />
 				{/each}
 			</Carousel>
+		{:else}
+			<QueryStatus
+				query={digitalReleasesQuery}
+				header="New Digital Releases"
+				class="px-32"
+				onEnter={scrollIntoView({ top: 128 })}
+			/>
 		{/if}
 
 		{#if recommendedQuery.data}
@@ -162,6 +191,13 @@
 					<TmdbCard onEnter={scrollIntoView({ left: 128 })} size="lg" {item} />
 				{/each}
 			</Carousel>
+		{:else}
+			<QueryStatus
+				query={upcomingQuery}
+				header="Upcoming Movies"
+				class="px-32"
+				onEnter={scrollIntoView({ top: 128 })}
+			/>
 		{/if}
 
 		{#if recommendedQuery.data}
