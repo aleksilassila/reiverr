@@ -152,6 +152,27 @@ The APK is signed with a key that is stored in `android/keystore/` on the first 
 
 Planned
 
+## Desktop / Linux
+
+There is no separate desktop app: the web app runs in its own window from Chrome, Chromium or Edge, on Linux as on Windows and macOS.
+
+- **Install as an app**: open Reiverr in the browser and choose _Cast, save and share > Install page as app_ from the menu (Chrome; in Edge, _Apps > Install this site as an app_). Reiverr then opens in its own window and shows up in the application menu. Served over plain HTTP from another computer, the browser may only offer a shortcut that opens in a tab; serve it over HTTPS (for example behind a reverse proxy) or use the launcher below.
+- **Launcher**: Chromium-based browsers open any address as an app window with `--app`. Save this as `~/.local/share/applications/reiverr.desktop`, with the address of your server:
+
+```ini
+[Desktop Entry]
+Type=Application
+Name=Reiverr
+Comment=Movies and series
+Exec=chromium --app=http://<SERVER_IP>:9494 --start-fullscreen
+Icon=video-display
+Categories=AudioVideo;Video;
+```
+
+Use `google-chrome` or `microsoft-edge` in place of `chromium` if that is your browser. For a dedicated TV box, `--kiosk` in place of `--start-fullscreen` opens it fullscreen with no way out of the window but closing the browser, which you can put in the autostart of the session (`~/.config/autostart/`). Firefox has no app windows on Linux.
+
+Which video and audio formats play depends on the browser: Chromium plays HEVC only with hardware decoding, and few browsers play AC-3, E-AC-3 or DTS audio.
+
 > [!NOTE]
 > If you have any questions or run into issues or bugs, you can start a [discussion](https://github.com/aleksilassila/reiverr/discussions) or open an [issue](https://github.com/aleksilassila/reiverr/issues). If find a feature request that you'd like to see implemented, you can react to it with a thumbs up.
 
