@@ -24,6 +24,7 @@
 	import ProgressBar from '$lib/components/ProgressBar.svelte';
 	import QuickNav from '$lib/components/QuickNav.svelte';
 	import RequestRow from '$lib/components/RequestRow.svelte';
+	import ReviewCard from '$lib/components/ReviewCard.svelte';
 	import { LETTERS } from '$lib/utils';
 	import RowCheckbox from '$lib/components/RowCheckbox.svelte';
 	import SelectButtonGroup from '$lib/components/SelectButtonGroup.svelte';
@@ -110,6 +111,24 @@
 		{ label: 'First', value: 'first' },
 		{ label: 'Second', value: 'second' },
 		{ label: 'Third', value: 'third' }
+	];
+
+	const REVIEWS = [
+		{
+			id: 'rated',
+			author: 'A reviewer',
+			author_details: { rating: 8 },
+			created_at: '2024-03-01T12:00:00.000Z',
+			content:
+				'A review with a rating.\n\n' +
+				'It goes on long enough to be cut off on the card. '.repeat(40)
+		},
+		{
+			id: 'unrated',
+			author: 'Another reviewer',
+			created_at: '2024-03-02T12:00:00.000Z',
+			content: 'A short review without a rating.'
+		}
 	];
 
 	const CARDS = [
@@ -631,6 +650,9 @@
 				/>
 				<CardPlaceholder index={0} />
 				<CardPlaceholder index={1} orientation="portrait" />
+				{#each REVIEWS as review (review.id)}
+					<ReviewCard {review} onEnter={scrollIntoView({ horizontal: 128 })} />
+				{/each}
 			</Carousel>
 		</div>
 	</section>
