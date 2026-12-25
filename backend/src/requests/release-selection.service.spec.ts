@@ -828,4 +828,25 @@ describe('ReleaseSelectionService', () => {
     });
     expect(await reconciled()).toEqual([1, 2, 3]);
   });
+
+  it('writes nothing for a quality profile that is deleted during its search', async () => {
+    await selectQualityProfile(2);
+    await requestEpisodes([2]);
+    indexers.findRelease.mockImplementationOnce(async () => {
+      // Its job has another lock key than the search, so the two overlap
+      await releaseSelection['forgetQualityProfile'](HD);
+
+      return {
+        release: resolved(EPISODE_2),
+        found: 1,
+        accepted: 1,
+        unresolved: 0,
+      };
+    });
+    await drain();
+
+    expect(indexers.findRelease).toHaveBeenCalledTimes(1);
+    expect(await qualityProfileReleases()).toEqual([]);
+    expect(await logged()).toEqual([]);
+  });
 });

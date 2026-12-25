@@ -277,6 +277,14 @@ export class ReleaseSelectionService implements OnModuleInit {
     };
 
     await transactional(this.em, async (tx) => {
+      // As they are now: a request can have come or gone during the search,
+      // and the quality profile can be deleted, which deletes its sources
+      const requests = await this.requestsService.findRequestsResolvingThrough(
+        tx,
+        target,
+      );
+      if (!requests.length) return;
+
       if (row) {
         await tx.nativeUpdate(QualityProfileRelease, { id: row.id }, selection);
       } else {
@@ -287,11 +295,6 @@ export class ReleaseSelectionService implements OnModuleInit {
         });
       }
 
-      // As they are now: a request can have come or gone during the search
-      const requests = await this.requestsService.findRequestsResolvingThrough(
-        tx,
-        target,
-      );
       if (release) {
         await this.requestsService.reconcileBindingsLater(
           tx,
