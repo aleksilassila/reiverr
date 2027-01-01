@@ -10,6 +10,7 @@
 	import type { TitleInfoProperty } from '$lib/components/HeroShowcase/HeroTitleInfo';
 	import TitleProperties from '$lib/components/HeroShowcase/HeroTitleInfo.svelte';
 	import { createErrorNotification } from '$lib/components/Notifications/notification.store';
+	import QueryStatus from '$lib/components/QueryStatus.svelte';
 	import TmdbPersonCard from '$lib/components/PersonCard/TmdbPersonCard.svelte';
 	import { useComponentStack } from '$lib/components/StackRouter/stack-router.store';
 	import { PLATFORM_WEB, TMDB_BACKDROP_SMALLEST } from '$lib/constants';
@@ -26,7 +27,7 @@
 	import { localSettings } from '$lib/stores/localstorage.store';
 	import { getScrollContext, setScrollContext } from '$lib/stores/scroll.store';
 	import { setUiVisibilityContext } from '$lib/stores/ui-visibility.store';
-	import { formatThousands } from '$lib/utils';
+	import { errorMessage, formatThousands } from '$lib/utils';
 	import classNames from 'classnames';
 	import { Bookmark, ExternalLink, Minus, Plus, Video } from 'radix-icons-svelte';
 	import { toStore } from 'svelte/store';
@@ -57,10 +58,7 @@
 	let statusFailed = false;
 	function reportStatusFailure(isError: boolean, error: any) {
 		if (isError && !statusFailed) {
-			createErrorNotification(
-				'Could not load requests',
-				error?.response?.data?.message ?? error?.message ?? String(error)
-			);
+			createErrorNotification('Could not load requests', errorMessage(error));
 		}
 		statusFailed = isError;
 	}
@@ -239,6 +237,8 @@
 					properties={titleProperties}
 					overview={series.overview ?? ''}
 				/>
+			{:else}
+				<QueryStatus query={tmdbSeries} />
 			{/if}
 			<Container direction="horizontal" class="flex mt-8 space-x-4" focusOnMount>
 				<!-- <Button

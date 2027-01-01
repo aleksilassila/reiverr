@@ -3,6 +3,7 @@
 	import NetworkCard from '$lib/components/Collection/NetworkCard.svelte';
 	import Container from '$lib/components/Container.svelte';
 	import ContinueWatchingActionsSheet from '$lib/components/ContinueWatchingActionsSheet.svelte';
+	import QueryStatus from '$lib/components/QueryStatus.svelte';
 	import { backgroundContext } from '$lib/components/GlobalBackground/background-stack.store';
 	import TmdbSeriesHeroShowcase from '$lib/components/HeroShowcase/TmdbSeriesHeroShowcase.svelte';
 	import { useComponentStack } from '$lib/components/StackRouter/stack-router.store';
@@ -31,9 +32,9 @@
 	const recommendedQuery = usePageQuery(() => tmdbQueries.recommendedSeries());
 	let nowStreaming = $derived(nowStreamingQuery.data);
 	let upcomingSeries = $derived(upcomingQuery.data);
-	// Trending without what the rows below show
+	// Trending without what the rows below show, once they have loaded or failed
 	let trending = $derived(
-		trendingQuery.data && nowStreaming && upcomingSeries
+		trendingQuery.data && !nowStreamingQuery.isLoading && !upcomingQuery.isLoading
 			? trendingQuery.data.filter(
 					(p) =>
 						!nowStreaming?.find((n) => n.id === p.id) && !upcomingSeries?.find((u) => u.id === p.id)
@@ -85,6 +86,13 @@
 					/>
 				{/each}
 			</Carousel>
+		{:else if continueWatching.error}
+			<QueryStatus
+				query={continueWatching}
+				header="Continue Watching"
+				class="px-32"
+				onEnter={scrollIntoView({ top: 128 })}
+			/>
 		{/if}
 
 		{#if trending}
@@ -96,6 +104,13 @@
 					<TmdbCard onEnter={scrollIntoView({ left: 128 })} size="lg" {item} />
 				{/each}
 			</Carousel>
+		{:else}
+			<QueryStatus
+				query={trendingQuery}
+				header="Trending Today"
+				class="px-32"
+				onEnter={scrollIntoView({ top: 128 })}
+			/>
 		{/if}
 
 		{#if recommendedQuery.data}
@@ -111,6 +126,13 @@
 					{/each}
 				</Carousel>
 			{/if}
+		{:else}
+			<QueryStatus
+				query={recommendedQuery}
+				header="Recommended"
+				class="px-32"
+				onEnter={scrollIntoView({ top: 128 })}
+			/>
 		{/if}
 
 		{#if nowStreaming}
@@ -122,6 +144,13 @@
 					<TmdbCard onEnter={scrollIntoView({ left: 128 })} size="lg" {item} />
 				{/each}
 			</Carousel>
+		{:else}
+			<QueryStatus
+				query={nowStreamingQuery}
+				header="Streaming Now"
+				class="px-32"
+				onEnter={scrollIntoView({ top: 128 })}
+			/>
 		{/if}
 
 		{#if recommendedQuery.data}
@@ -148,6 +177,13 @@
 					<TmdbCard onEnter={scrollIntoView({ left: 128 })} size="lg" {item} />
 				{/each}
 			</Carousel>
+		{:else}
+			<QueryStatus
+				query={upcomingQuery}
+				header="Upcoming Series"
+				class="px-32"
+				onEnter={scrollIntoView({ top: 128 })}
+			/>
 		{/if}
 
 		{#if recommendedQuery.data}
