@@ -16,6 +16,7 @@
 <Card
 	orientation="landscape"
 	class="bg-primary-800"
+	href={`/network/${network.route}`}
 	onClickOrSelect={() => navigate(`/network/${network.route}`)}
 	{onEnter}
 >

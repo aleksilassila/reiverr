@@ -35,5 +35,6 @@
 	{title}
 	{progress}
 	runtime={'runtime' in item ? item.runtime : 0}
+	href={`/${type}/${item.id}`}
 	onClickOrSelect={() => navigate(`/${type}/${item.id}`)}
 />

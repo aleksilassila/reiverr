@@ -837,3 +837,34 @@ describe('unmounting', () => {
 		expect(press('ArrowUp')).toBe('a');
 	});
 });
+
+describe('a container with an href', () => {
+	const click = (name: string, init: MouseEventInit = {}) => {
+		const event = new MouseEvent('click', { bubbles: true, cancelable: true, ...init });
+		document.querySelector(`[data-testid="${name}"]`)!.dispatchEvent(event);
+		return event;
+	};
+
+	it('is a link that a plain click and the d-pad open in the app', async () => {
+		const onClickOrSelect = vi.fn();
+		await mountTree([
+			{ name: 'page', children: [{ name: 'card', href: '/movie/1', onClickOrSelect }] }
+		]);
+
+		expect(document.querySelector('[data-testid="card"]')?.getAttribute('href')).toBe('/movie/1');
+		expect(click('card').defaultPrevented).toBe(true);
+		press('Enter');
+		expect(onClickOrSelect).toHaveBeenCalledTimes(2);
+	});
+
+	it('leaves a modified click to the browser', async () => {
+		const onClickOrSelect = vi.fn();
+		await mountTree([
+			{ name: 'page', children: [{ name: 'card', href: '/movie/1', onClickOrSelect }] }
+		]);
+
+		expect(click('card', { ctrlKey: true }).defaultPrevented).toBe(false);
+		expect(click('card', { metaKey: true }).defaultPrevented).toBe(false);
+		expect(onClickOrSelect).not.toHaveBeenCalled();
+	});
+});

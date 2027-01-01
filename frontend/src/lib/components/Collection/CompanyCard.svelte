@@ -23,6 +23,7 @@
 <Card
 	orientation="landscape"
 	class="bg-primary-800"
+	href={`/company/${company.route}`}
 	onClickOrSelect={() => navigate(`/company/${company.route}`)}
 	title={company.name}
 	{onEnter}
