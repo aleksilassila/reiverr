@@ -6,6 +6,7 @@
 	import { backgroundContext } from '$lib/components/GlobalBackground/background-stack.store';
 	import TmdbSeriesHeroShowcase from '$lib/components/HeroShowcase/TmdbSeriesHeroShowcase.svelte';
 	import { useComponentStack } from '$lib/components/StackRouter/stack-router.store';
+	import { keywordHeading } from '$lib/discover-keywords';
 	import { catalogQueries } from '$lib/queries/catalog.queries';
 	import { usePageQuery } from '$lib/queries/page-query';
 	import { queryClient } from '$lib/queries/query-client';
@@ -29,6 +30,7 @@
 	const nowStreamingQuery = usePageQuery(() => tmdbQueries.nowStreaming());
 	const upcomingQuery = usePageQuery(() => tmdbQueries.upcomingSeries());
 	const recommendedQuery = usePageQuery(() => tmdbQueries.recommendedSeries());
+	const keywordGroupsQuery = usePageQuery(() => tmdbQueries.recommendedSeriesByKeyword());
 	let nowStreaming = $derived(nowStreamingQuery.data);
 	let upcomingSeries = $derived(upcomingQuery.data);
 	// Trending without what the rows below show
@@ -209,6 +211,17 @@
 				</Carousel>
 			{/if}
 		{/if}
+
+		{#each keywordGroupsQuery.data ?? [] as group (group.keyword.id)}
+			<Carousel scrollClass="px-32" onEnter={scrollIntoView({ top: 128 })}>
+				{#snippet header()}
+					<span>{keywordHeading(group.keyword.name)}</span>
+				{/snippet}
+				{#each group.items as item}
+					<TmdbCard onEnter={scrollIntoView({ left: 128 })} size="lg" {item} />
+				{/each}
+			</Carousel>
+		{/each}
 
 		<Carousel scrollClass="px-32" onEnter={scrollIntoView({ top: 128 })}>
 			{#snippet header()}
