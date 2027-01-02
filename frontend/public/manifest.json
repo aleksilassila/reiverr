@@ -1,7 +1,17 @@
 {
+	"id": "/",
 	"name": "Reiverr",
-	"icons": [],
+	"short_name": "Reiverr",
+	"description": "Discover, request and watch movies and series",
+	"icons": [
+		{
+			"src": "/favicon.png",
+			"sizes": "128x128",
+			"type": "image/png"
+		}
+	],
 	"start_url": "/",
+	"scope": "/",
 	"theme_color": "#000000",
 	"background_color": "#000000",
 	"display": "standalone"
