@@ -13,6 +13,7 @@ import {
 	type MovieDetailsData,
 	type MovieExternalIdsData,
 	type MovieImagesData,
+	type MovieReviewsData,
 	type MovieVideosData,
 	type PersonDetailsData,
 	type PersonExternalIdsData,
@@ -445,6 +446,8 @@ export interface TmdbSeriesFull extends TmdbSeries {
 export interface TmdbSeasonFull extends TmdbSeason {
 	aggregate_credits?: TvSeasonAggregateCreditsData;
 }
+
+export type TmdbReview = NonNullable<MovieReviewsData['results']>[number];
 
 /** @deprecated */
 export class TmdbApi implements Api<paths> {

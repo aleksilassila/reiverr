@@ -1,10 +1,20 @@
-import { tmdbApi as legacyTmdbApi, type TmdbPersonFull } from '$lib/apis/tmdb/tmdb-api';
+import {
+	tmdbApi as legacyTmdbApi,
+	type TmdbPersonFull,
+	type TmdbReview
+} from '$lib/apis/tmdb/tmdb-api';
+import { TmdbApiGenerated } from '$lib/apis/tmdb/tmdb-v3.openapi';
+import { TMDB_API_KEY } from '$lib/constants';
 import { tmdbApi, tmdbApi4, user } from '$lib/stores/user.store';
 import { queryOptions } from '@tanstack/svelte-query';
-import { invalidate, pagedQueryOptions, type MediaType } from './query-client';
+import { get } from 'svelte/store';
+import { invalidate, pagedQueryOptions, queryClient, type MediaType } from './query-client';
 
 /** The backend's proxy caches TMDB for a day */
 const HOUR = 3_600_000;
+
+/** TMDB itself, for the account's ratings, which the proxy would cache for everyone */
+const tmdbDirect = new TmdbApiGenerated({ headers: { Authorization: `Bearer ${TMDB_API_KEY}` } });
 
 export const tmdbKeys = {
 	all: ['tmdb'] as const,
@@ -16,11 +26,19 @@ export const tmdbKeys = {
 	account: () => [...tmdbKeys.all, 'account'] as const,
 	accountDetails: () => [...tmdbKeys.account(), 'details'] as const,
 	recommended: (mediaType: MediaType) => [...tmdbKeys.account(), 'recommended', mediaType] as const,
+	v3Session: () => [...tmdbKeys.account(), 'v3-session'] as const,
+	rating: (mediaType: MediaType, tmdbId: number) =>
+		[...tmdbKeys.account(), 'rating', mediaType, tmdbId] as const,
 	series: (tmdbId: number) => [...tmdbKeys.all, 'series', tmdbId] as const,
 	movie: (tmdbId: number) => [...tmdbKeys.all, 'movie', tmdbId] as const,
 	seriesRecommendations: (tmdbId: number) =>
 		[...tmdbKeys.series(tmdbId), 'recommendations'] as const,
 	movieRecommendations: (tmdbId: number) => [...tmdbKeys.movie(tmdbId), 'recommendations'] as const,
+	reviews: (mediaType: MediaType, tmdbId: number) =>
+		[
+			...(mediaType === 'movie' ? tmdbKeys.movie(tmdbId) : tmdbKeys.series(tmdbId)),
+			'reviews'
+		] as const,
 	person: (personId: number) => [...tmdbKeys.all, 'person', personId] as const,
 	search: (query: string) => [...tmdbKeys.all, 'search', query] as const,
 	network: (networkId: number | undefined) =>
@@ -30,6 +48,21 @@ export const tmdbKeys = {
 		[...tmdbKeys.all, 'company', companyId ?? null, 'movies'] as const,
 	list: (listId: number | undefined) => [...tmdbKeys.all, 'list', listId ?? null] as const
 };
+
+/** The v3 session of the connected account, which the rating routes take in place of its v4 token */
+const getV3Session = () =>
+	queryClient.query({
+		queryKey: tmdbKeys.v3Session(),
+		queryFn: async () => {
+			const response = await tmdbDirect.v3.authenticationCreateSessionFromV4Token({
+				access_token: get(user)?.settings.tmdb.sessionId
+			} as any);
+			if (!response.data.session_id) throw new Error('TMDB did not create a session');
+			return response.data.session_id;
+		},
+		// A session lasts until the account is disconnected
+		staleTime: Infinity
+	});
 
 export const tmdbQueries = {
 	trending: (mediaType: MediaType) =>
@@ -109,6 +142,34 @@ export const tmdbQueries = {
 				tmdbApi.v3.movieRecommendations(tmdbId).then((r) => (r.data as any).results ?? []),
 			staleTime: HOUR
 		}),
+	/** The first page of the reviews on TMDB */
+	reviews: (mediaType: MediaType, tmdbId: number) =>
+		queryOptions({
+			queryKey: tmdbKeys.reviews(mediaType, tmdbId),
+			queryFn: async (): Promise<TmdbReview[]> => {
+				const response =
+					mediaType === 'movie'
+						? await tmdbApi.v3.movieReviews(tmdbId)
+						: await tmdbApi.v3.tvSeriesReviews(tmdbId);
+				return response.data.results ?? [];
+			},
+			staleTime: HOUR
+		}),
+	/** The rating the account gave the title, 1 to 10, or null; for a connected account only */
+	rating: (mediaType: MediaType, tmdbId: number) =>
+		queryOptions({
+			queryKey: tmdbKeys.rating(mediaType, tmdbId),
+			queryFn: async () => {
+				const session_id = await getV3Session();
+				const response =
+					mediaType === 'movie'
+						? await tmdbDirect.v3.movieAccountStates(tmdbId, { session_id })
+						: await tmdbDirect.v3.tvSeriesAccountStates(tmdbId, { session_id });
+				// `rated` is false for a title without a rating
+				const rated = response.data.rated as { value?: number } | false | undefined;
+				return (rated && rated.value) || null;
+			}
+		}),
 	/** The person with their images, credits and external ids */
 	person: (personId: number) =>
 		queryOptions({
@@ -163,6 +224,21 @@ export const tmdbQueries = {
 		staleTime: HOUR
 	})
 };
+
+/** Rates the title on the connected TMDB account, or removes the rating with null */
+export async function rateTitle(mediaType: MediaType, tmdbId: number, value: number | null) {
+	const session_id = await getV3Session();
+	if (value === null) {
+		if (mediaType === 'movie') await tmdbDirect.v3.movieDeleteRating(tmdbId, { session_id });
+		else await tmdbDirect.v3.tvSeriesDeleteRating(tmdbId, { session_id });
+	} else {
+		if (mediaType === 'movie')
+			await tmdbDirect.v3.movieAddRating(tmdbId, { value } as any, { session_id });
+		else await tmdbDirect.v3.tvSeriesAddRating(tmdbId, { value } as any, { session_id });
+	}
+	// Set rather than refetched: TMDB can serve the account states from before the write for a while
+	queryClient.setQueryData(tmdbKeys.rating(mediaType, tmdbId), value);
+}
 
 /** The first step of connecting a TMDB account: a token for the user to approve on TMDB */
 export const requestTmdbToken = () => legacyTmdbApi.getConnectAccountLink();
